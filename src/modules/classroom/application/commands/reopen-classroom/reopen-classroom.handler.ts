@@ -1,6 +1,7 @@
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { ClassroomNotFoundError, IClassroomRepository } from '../../../domain';
 import { ReopenClassroomCommand } from './reopen-classroom.command';
+import { assertClassroomTeacherOwnership } from '../teacher-ownership.util';
 
 @CommandHandler(ReopenClassroomCommand)
 export class ReopenClassroomHandler
@@ -15,6 +16,7 @@ export class ReopenClassroomHandler
     if (!classroom || classroom.orgId !== command.payload.orgId) {
       throw new ClassroomNotFoundError();
     }
+    assertClassroomTeacherOwnership(classroom, command.payload);
 
     classroom.reopen();
     await this.classroomRepository.save(classroom);

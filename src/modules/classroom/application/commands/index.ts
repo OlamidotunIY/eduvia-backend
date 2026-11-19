@@ -16,3 +16,4 @@ export * from './set-teacher-availability';
 export * from './add-availability-exception';
 export * from './remove-availability-exception';
 export * from './reopen-classroom';
+export * from './teacher-ownership.util';

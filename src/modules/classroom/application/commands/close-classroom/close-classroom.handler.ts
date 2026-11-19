@@ -1,6 +1,7 @@
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { CloseClassroomCommand } from './close-classroom.command';
 import { ClassroomNotFoundError, IClassroomRepository } from '../../../domain';
+import { assertClassroomTeacherOwnership } from '../teacher-ownership.util';
 
 @CommandHandler(CloseClassroomCommand)
 export class CloseClassroomHandler
@@ -14,6 +15,7 @@ export class CloseClassroomHandler
     if (!classroom || classroom.orgId !== payload.orgId) {
       throw new ClassroomNotFoundError();
     }
+    assertClassroomTeacherOwnership(classroom, payload);
 
     classroom.close(payload.correlationId);
     await this.classroomRepository.save(classroom);

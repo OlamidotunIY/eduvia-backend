@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule, ObserveInstrument } from './app.module';
 import { StructuredExceptionFilter } from './modules/shared/infrastructure/http/filters/structured-exception.filter';
@@ -18,13 +19,25 @@ async function bootstrap() {
     instrument: ObserveInstrument,
   });
 
+  app.useGlobalPipes(
+    new ValidationPipe({
+      transform: true,
+      whitelist: false,
+      forbidUnknownValues: false,
+    }),
+  );
   app.useGlobalFilters(new StructuredExceptionFilter());
 
   app.enableCors({
     origin: allowedOrigins(),
     credentials: true,
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Authorization', 'Content-Type', 'X-Correlation-Id'],
+    allowedHeaders: [
+      'Authorization',
+      'Content-Type',
+      'X-Correlation-Id',
+      'X-Organization-Id',
+    ],
     exposedHeaders: ['X-Correlation-Id'],
     maxAge: 86400,
   });

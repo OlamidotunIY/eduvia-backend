@@ -1,5 +1,6 @@
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { RescheduleLessonCommand } from './reschedule-lesson.command';
+import { assertLessonTeacherOwnership } from '../teacher-ownership.util';
 import {
   ILessonRepository,
   ITeacherAvailabilityRepository,
@@ -26,6 +27,7 @@ export class RescheduleLessonHandler
     if (!lesson || lesson.orgId !== payload.orgId) {
       throw new LessonNotFoundError();
     }
+    assertLessonTeacherOwnership(lesson, payload);
 
     const durationMins = payload.durationMins ?? lesson.durationMins;
     const activeTeacher = lesson.coverTeacherId ?? lesson.teacherId;

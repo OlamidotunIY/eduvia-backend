@@ -1,8 +1,14 @@
-import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
+import {
+  CanActivate,
+  ExecutionContext,
+  Injectable,
+  Optional,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { WsException } from '@nestjs/websockets';
 import { Socket } from 'socket.io';
+import { RedisService } from '@modules/shared';
 
 export interface WsAuthPayload {
   sub: string;
@@ -12,6 +18,8 @@ export interface WsAuthPayload {
   scope?: string;
   orgId?: string;
   deviceId?: string;
+  sessionId?: string;
+  jti?: string;
 }
 
 declare module 'socket.io' {
@@ -27,11 +35,15 @@ export class WsJwtGuard implements CanActivate {
   constructor(
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
+    @Optional() private readonly redisService?: RedisService,
   ) {
-    this.secret =
+    const secret =
       this.configService.get<string>('JWT_SECRET') ??
-      this.configService.get<string>('JWT_ACCESS_SECRET') ??
-      'default-jwt-secret';
+      this.configService.get<string>('JWT_ACCESS_SECRET');
+    if (!secret && process.env.NODE_ENV !== 'test') {
+      throw new Error('JWT_SECRET or JWT_ACCESS_SECRET must be configured');
+    }
+    this.secret = secret ?? 'test-only-ws-jwt-secret';
   }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -56,6 +68,24 @@ export class WsJwtGuard implements CanActivate {
         secret: this.secret,
       });
 
+      if (this.redisService) {
+        const redisClient = this.redisService.getClient();
+        if (payload.jti) {
+          const isRevoked = await redisClient.exists(`revoked:${payload.jti}`);
+          if (isRevoked) {
+            throw new WsException('Authentication token has been revoked');
+          }
+        }
+        if (payload.sessionId) {
+          const sessionExists = await redisClient.exists(
+            `auth:session:${payload.sessionId}`,
+          );
+          if (!sessionExists) {
+            throw new WsException('Authentication session expired');
+          }
+        }
+      }
+
       client.auth = payload;
 
       // Auto-join user room for targeted notifications & direct messages
@@ -67,7 +97,10 @@ export class WsJwtGuard implements CanActivate {
       }
 
       return payload;
-    } catch {
+    } catch (err) {
+      if (err instanceof WsException) {
+        throw err;
+      }
       throw new WsException('Invalid or expired authentication token');
     }
   }

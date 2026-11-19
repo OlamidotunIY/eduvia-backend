@@ -3,6 +3,8 @@ export interface EnrollStudentPayload {
   studentId: string;
   orgId: string;
   correlationId?: string;
+  actorUserId?: string;
+  enforceTeacherOwnership?: boolean;
 }
 
 export class EnrollStudentCommand {

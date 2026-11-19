@@ -64,7 +64,10 @@ export class NotificationsController {
   }
 
   @Delete('devices/tokens/:token')
-  async removeDeviceToken(@Param('token') token: string) {
-    return this.notificationsService.removeDeviceToken(token);
+  async removeDeviceToken(
+    @Param('token') token: string,
+    @CurrentUser() user: CurrentUserPayload,
+  ) {
+    return this.notificationsService.removeDeviceToken(token, user.userId);
   }
 }

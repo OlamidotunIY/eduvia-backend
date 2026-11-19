@@ -20,7 +20,7 @@ export class AddReportCommentHandler
     const report = await this.reportRepository.findById(
       LessonReportId.from(payload.reportId),
     );
-    if (!report) {
+    if (!report || (payload.orgId && report.orgId !== payload.orgId)) {
       throw new LessonReportNotFoundError(payload.reportId);
     }
 

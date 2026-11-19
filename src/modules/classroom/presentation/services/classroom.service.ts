@@ -17,6 +17,7 @@ import {
   MarkStudentNoShowCommand,
   MarkTeacherNoShowCommand,
   AssignCoverTeacherCommand,
+  type TeacherOwnershipActor,
 } from '../../application/commands';
 import {
   GetClassroomByIdQuery,
@@ -53,6 +54,7 @@ export class ClassroomService {
     orgId: string,
     dto: CreateClassroomDto,
     correlationId?: string,
+    actor?: TeacherOwnershipActor,
   ): Promise<CreateClassroomResult> {
     return this.commandBus.execute(
       new CreateClassroomCommand({
@@ -74,6 +76,7 @@ export class ClassroomService {
           ? new Date(dto.recurrenceEffectiveUntil)
           : null,
         correlationId,
+        ...actor,
       }),
     );
   }
@@ -115,6 +118,7 @@ export class ClassroomService {
     classroomId: string,
     dto: UpdateClassroomDto,
     correlationId?: string,
+    actor?: TeacherOwnershipActor,
   ): Promise<{ success: boolean }> {
     return this.commandBus.execute(
       new UpdateClassroomCommand({
@@ -145,6 +149,7 @@ export class ClassroomService {
               ? new Date(dto.recurrenceEffectiveUntil)
               : null,
         correlationId,
+        ...actor,
       }),
     );
   }
@@ -153,12 +158,14 @@ export class ClassroomService {
     orgId: string,
     classroomId: string,
     correlationId?: string,
+    actor?: TeacherOwnershipActor,
   ): Promise<{ success: boolean }> {
     return this.commandBus.execute(
       new PauseClassroomCommand({
         classroomId,
         orgId,
         correlationId,
+        ...actor,
       }),
     );
   }
@@ -167,12 +174,14 @@ export class ClassroomService {
     orgId: string,
     classroomId: string,
     correlationId?: string,
+    actor?: TeacherOwnershipActor,
   ): Promise<{ success: boolean }> {
     return this.commandBus.execute(
       new CloseClassroomCommand({
         classroomId,
         orgId,
         correlationId,
+        ...actor,
       }),
     );
   }
@@ -180,9 +189,10 @@ export class ClassroomService {
   async reopenClassroom(
     orgId: string,
     classroomId: string,
+    actor?: TeacherOwnershipActor,
   ): Promise<{ success: boolean }> {
     return this.commandBus.execute(
-      new ReopenClassroomCommand({ classroomId, orgId }),
+      new ReopenClassroomCommand({ classroomId, orgId, ...actor }),
     );
   }
 
@@ -191,6 +201,7 @@ export class ClassroomService {
     classroomId: string,
     dto: AddStudentDto,
     correlationId?: string,
+    actor?: TeacherOwnershipActor,
   ): Promise<{ id: string }> {
     return this.commandBus.execute(
       new EnrollStudentCommand({
@@ -198,6 +209,7 @@ export class ClassroomService {
         studentId: dto.studentId,
         orgId,
         correlationId,
+        ...actor,
       }),
     );
   }
@@ -207,6 +219,7 @@ export class ClassroomService {
     classroomId: string,
     studentId: string,
     correlationId?: string,
+    actor?: TeacherOwnershipActor,
   ): Promise<{ success: boolean }> {
     return this.commandBus.execute(
       new RemoveStudentCommand({
@@ -214,6 +227,7 @@ export class ClassroomService {
         studentId,
         orgId,
         correlationId,
+        ...actor,
       }),
     );
   }
@@ -250,6 +264,7 @@ export class ClassroomService {
     classroomId: string,
     dto: ScheduleLessonDto,
     correlationId?: string,
+    actor?: TeacherOwnershipActor,
   ): Promise<{ id: string }> {
     return this.commandBus.execute(
       new ScheduleLessonCommand({
@@ -260,6 +275,7 @@ export class ClassroomService {
         teacherId: dto.teacherId,
         isRecurring: dto.isRecurring,
         correlationId,
+        ...actor,
       }),
     );
   }
@@ -269,6 +285,7 @@ export class ClassroomService {
     lessonId: string,
     dto: RescheduleLessonDto,
     correlationId?: string,
+    actor?: TeacherOwnershipActor,
   ): Promise<{ success: boolean }> {
     return this.commandBus.execute(
       new RescheduleLessonCommand({
@@ -277,6 +294,7 @@ export class ClassroomService {
         scheduledAt: new Date(dto.scheduledAt),
         durationMins: dto.durationMins,
         correlationId,
+        ...actor,
       }),
     );
   }
@@ -285,12 +303,14 @@ export class ClassroomService {
     orgId: string,
     lessonId: string,
     correlationId?: string,
+    actor?: TeacherOwnershipActor,
   ): Promise<{ success: boolean; meetLink: string | null }> {
     return this.commandBus.execute(
       new StartLessonCommand({
         lessonId,
         orgId,
         correlationId,
+        ...actor,
       }),
     );
   }
@@ -299,12 +319,14 @@ export class ClassroomService {
     orgId: string,
     lessonId: string,
     correlationId?: string,
+    actor?: TeacherOwnershipActor,
   ): Promise<{ success: boolean }> {
     return this.commandBus.execute(
       new CompleteLessonCommand({
         lessonId,
         orgId,
         correlationId,
+        ...actor,
       }),
     );
   }
@@ -315,6 +337,7 @@ export class ClassroomService {
     dto: CancelLessonDto,
     cancelledBy: string,
     correlationId?: string,
+    actor?: TeacherOwnershipActor,
   ): Promise<{ success: boolean }> {
     return this.commandBus.execute(
       new CancelLessonCommand({
@@ -323,6 +346,7 @@ export class ClassroomService {
         reason: dto.reason,
         cancelledBy,
         correlationId,
+        ...actor,
       }),
     );
   }
@@ -331,12 +355,14 @@ export class ClassroomService {
     orgId: string,
     lessonId: string,
     correlationId?: string,
+    actor?: TeacherOwnershipActor,
   ): Promise<{ success: boolean }> {
     return this.commandBus.execute(
       new MarkStudentNoShowCommand({
         lessonId,
         orgId,
         correlationId,
+        ...actor,
       }),
     );
   }
@@ -346,6 +372,7 @@ export class ClassroomService {
     lessonId: string,
     markedBy: string,
     correlationId?: string,
+    actor?: TeacherOwnershipActor,
   ): Promise<{ success: boolean }> {
     return this.commandBus.execute(
       new MarkTeacherNoShowCommand({
@@ -353,6 +380,7 @@ export class ClassroomService {
         orgId,
         markedBy,
         correlationId,
+        ...actor,
       }),
     );
   }
@@ -362,6 +390,7 @@ export class ClassroomService {
     lessonId: string,
     dto: AssignCoverTeacherDto,
     correlationId?: string,
+    actor?: TeacherOwnershipActor,
   ): Promise<{ success: boolean }> {
     return this.commandBus.execute(
       new AssignCoverTeacherCommand({
@@ -369,6 +398,7 @@ export class ClassroomService {
         orgId,
         coverTeacherId: dto.coverTeacherId,
         correlationId,
+        ...actor,
       }),
     );
   }

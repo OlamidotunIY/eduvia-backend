@@ -12,10 +12,13 @@ import {
 import {
   AuthGuard,
   CorrelationId,
+  CurrentOrganizationAuthorization,
   CurrentUser,
+  hasOrgWideAcademicManagement,
   OrganizationPermissionGuard,
   RequireOrganizationPermissions,
   type CurrentUserPayload,
+  type OrganizationAuthorizationDTO,
 } from '@modules/shared';
 import { ClassroomService } from '../services/classroom.service';
 import {
@@ -35,17 +38,30 @@ import { OrganizationPermission } from '../../../org/domain';
 export class ClassroomController {
   constructor(private readonly classroomService: ClassroomService) {}
 
+  private ownershipActor(
+    user: CurrentUserPayload,
+    auth?: OrganizationAuthorizationDTO,
+  ) {
+    return {
+      actorUserId: user.userId,
+      enforceTeacherOwnership: !hasOrgWideAcademicManagement(auth),
+    };
+  }
+
   @Post('classrooms')
   @RequireOrganizationPermissions(OrganizationPermission.CLASSROOMS_CREATE)
   async createClassroom(
     @Param('organizationId') organizationId: string,
     @Body() dto: CreateClassroomDto,
+    @CurrentUser() currentUser: CurrentUserPayload,
     @CorrelationId() correlationId: string,
+    @CurrentOrganizationAuthorization() auth?: OrganizationAuthorizationDTO,
   ) {
     return this.classroomService.createClassroom(
       organizationId,
       dto,
       correlationId,
+      this.ownershipActor(currentUser, auth),
     );
   }
 
@@ -115,13 +131,16 @@ export class ClassroomController {
     @Param('organizationId') organizationId: string,
     @Param('classroomId') classroomId: string,
     @Body() dto: UpdateClassroomDto,
+    @CurrentUser() currentUser: CurrentUserPayload,
     @CorrelationId() correlationId: string,
+    @CurrentOrganizationAuthorization() auth?: OrganizationAuthorizationDTO,
   ) {
     return this.classroomService.updateClassroom(
       organizationId,
       classroomId,
       dto,
       correlationId,
+      this.ownershipActor(currentUser, auth),
     );
   }
 
@@ -130,12 +149,15 @@ export class ClassroomController {
   async pauseClassroom(
     @Param('organizationId') organizationId: string,
     @Param('classroomId') classroomId: string,
+    @CurrentUser() currentUser: CurrentUserPayload,
     @CorrelationId() correlationId: string,
+    @CurrentOrganizationAuthorization() auth?: OrganizationAuthorizationDTO,
   ) {
     return this.classroomService.pauseClassroom(
       organizationId,
       classroomId,
       correlationId,
+      this.ownershipActor(currentUser, auth),
     );
   }
 
@@ -144,12 +166,15 @@ export class ClassroomController {
   async closeClassroom(
     @Param('organizationId') organizationId: string,
     @Param('classroomId') classroomId: string,
+    @CurrentUser() currentUser: CurrentUserPayload,
     @CorrelationId() correlationId: string,
+    @CurrentOrganizationAuthorization() auth?: OrganizationAuthorizationDTO,
   ) {
     return this.classroomService.closeClassroom(
       organizationId,
       classroomId,
       correlationId,
+      this.ownershipActor(currentUser, auth),
     );
   }
 
@@ -158,8 +183,14 @@ export class ClassroomController {
   async reopenClassroom(
     @Param('organizationId') organizationId: string,
     @Param('classroomId') classroomId: string,
+    @CurrentUser() currentUser: CurrentUserPayload,
+    @CurrentOrganizationAuthorization() auth?: OrganizationAuthorizationDTO,
   ) {
-    return this.classroomService.reopenClassroom(organizationId, classroomId);
+    return this.classroomService.reopenClassroom(
+      organizationId,
+      classroomId,
+      this.ownershipActor(currentUser, auth),
+    );
   }
 
   @Post('classrooms/:classroomId/students')
@@ -170,13 +201,16 @@ export class ClassroomController {
     @Param('organizationId') organizationId: string,
     @Param('classroomId') classroomId: string,
     @Body() dto: AddStudentDto,
+    @CurrentUser() currentUser: CurrentUserPayload,
     @CorrelationId() correlationId: string,
+    @CurrentOrganizationAuthorization() auth?: OrganizationAuthorizationDTO,
   ) {
     return this.classroomService.enrollStudent(
       organizationId,
       classroomId,
       dto,
       correlationId,
+      this.ownershipActor(currentUser, auth),
     );
   }
 
@@ -188,13 +222,16 @@ export class ClassroomController {
     @Param('organizationId') organizationId: string,
     @Param('classroomId') classroomId: string,
     @Param('studentId') studentId: string,
+    @CurrentUser() currentUser: CurrentUserPayload,
     @CorrelationId() correlationId: string,
+    @CurrentOrganizationAuthorization() auth?: OrganizationAuthorizationDTO,
   ) {
     return this.classroomService.removeStudent(
       organizationId,
       classroomId,
       studentId,
       correlationId,
+      this.ownershipActor(currentUser, auth),
     );
   }
 
@@ -204,13 +241,16 @@ export class ClassroomController {
     @Param('organizationId') organizationId: string,
     @Param('classroomId') classroomId: string,
     @Body() dto: ScheduleLessonDto,
+    @CurrentUser() currentUser: CurrentUserPayload,
     @CorrelationId() correlationId: string,
+    @CurrentOrganizationAuthorization() auth?: OrganizationAuthorizationDTO,
   ) {
     return this.classroomService.scheduleLesson(
       organizationId,
       classroomId,
       dto,
       correlationId,
+      this.ownershipActor(currentUser, auth),
     );
   }
 
@@ -246,13 +286,16 @@ export class ClassroomController {
     @Param('organizationId') organizationId: string,
     @Param('lessonId') lessonId: string,
     @Body() dto: RescheduleLessonDto,
+    @CurrentUser() currentUser: CurrentUserPayload,
     @CorrelationId() correlationId: string,
+    @CurrentOrganizationAuthorization() auth?: OrganizationAuthorizationDTO,
   ) {
     return this.classroomService.rescheduleLesson(
       organizationId,
       lessonId,
       dto,
       correlationId,
+      this.ownershipActor(currentUser, auth),
     );
   }
 
@@ -261,12 +304,15 @@ export class ClassroomController {
   async startLesson(
     @Param('organizationId') organizationId: string,
     @Param('lessonId') lessonId: string,
+    @CurrentUser() currentUser: CurrentUserPayload,
     @CorrelationId() correlationId: string,
+    @CurrentOrganizationAuthorization() auth?: OrganizationAuthorizationDTO,
   ) {
     return this.classroomService.startLesson(
       organizationId,
       lessonId,
       correlationId,
+      this.ownershipActor(currentUser, auth),
     );
   }
 
@@ -275,12 +321,15 @@ export class ClassroomController {
   async completeLesson(
     @Param('organizationId') organizationId: string,
     @Param('lessonId') lessonId: string,
+    @CurrentUser() currentUser: CurrentUserPayload,
     @CorrelationId() correlationId: string,
+    @CurrentOrganizationAuthorization() auth?: OrganizationAuthorizationDTO,
   ) {
     return this.classroomService.completeLesson(
       organizationId,
       lessonId,
       correlationId,
+      this.ownershipActor(currentUser, auth),
     );
   }
 
@@ -292,6 +341,7 @@ export class ClassroomController {
     @Body() dto: CancelLessonDto,
     @CurrentUser() currentUser: CurrentUserPayload,
     @CorrelationId() correlationId: string,
+    @CurrentOrganizationAuthorization() auth?: OrganizationAuthorizationDTO,
   ) {
     return this.classroomService.cancelLesson(
       organizationId,
@@ -299,6 +349,7 @@ export class ClassroomController {
       dto,
       currentUser.userId,
       correlationId,
+      this.ownershipActor(currentUser, auth),
     );
   }
 
@@ -307,12 +358,15 @@ export class ClassroomController {
   async markStudentNoShow(
     @Param('organizationId') organizationId: string,
     @Param('lessonId') lessonId: string,
+    @CurrentUser() currentUser: CurrentUserPayload,
     @CorrelationId() correlationId: string,
+    @CurrentOrganizationAuthorization() auth?: OrganizationAuthorizationDTO,
   ) {
     return this.classroomService.markStudentNoShow(
       organizationId,
       lessonId,
       correlationId,
+      this.ownershipActor(currentUser, auth),
     );
   }
 
@@ -323,12 +377,14 @@ export class ClassroomController {
     @Param('lessonId') lessonId: string,
     @CurrentUser() currentUser: CurrentUserPayload,
     @CorrelationId() correlationId: string,
+    @CurrentOrganizationAuthorization() auth?: OrganizationAuthorizationDTO,
   ) {
     return this.classroomService.markTeacherNoShow(
       organizationId,
       lessonId,
       currentUser.userId,
       correlationId,
+      this.ownershipActor(currentUser, auth),
     );
   }
 
@@ -338,13 +394,16 @@ export class ClassroomController {
     @Param('organizationId') organizationId: string,
     @Param('lessonId') lessonId: string,
     @Body() dto: AssignCoverTeacherDto,
+    @CurrentUser() currentUser: CurrentUserPayload,
     @CorrelationId() correlationId: string,
+    @CurrentOrganizationAuthorization() auth?: OrganizationAuthorizationDTO,
   ) {
     return this.classroomService.assignCoverTeacher(
       organizationId,
       lessonId,
       dto,
       correlationId,
+      this.ownershipActor(currentUser, auth),
     );
   }
 }

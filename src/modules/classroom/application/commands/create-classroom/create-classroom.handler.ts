@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import { ForbiddenException } from '@nestjs/common';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { PrismaService } from '@modules/shared';
 import { CreateClassroomCommand } from './create-classroom.command';
@@ -25,6 +26,15 @@ export class CreateClassroomHandler implements ICommandHandler<
     command: CreateClassroomCommand,
   ): Promise<CreateClassroomResult> {
     const { payload } = command;
+
+    if (
+      payload.enforceTeacherOwnership &&
+      (!payload.actorUserId || payload.primaryTeacherId !== payload.actorUserId)
+    ) {
+      throw new ForbiddenException(
+        'You can only create classrooms where you are the primary teacher',
+      );
+    }
 
     const recurrence = RecurrencePattern.create({
       daysOfWeek: payload.recurrenceDaysOfWeek,

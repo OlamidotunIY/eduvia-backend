@@ -89,12 +89,19 @@ export class ProgressEventProcessor extends WorkerHost {
       const { studentId, orgId, subjectId, masteryLevel } = payload;
       if (!studentId || !orgId) return;
 
+      const normalizedMastery =
+        typeof masteryLevel === 'number'
+          ? masteryLevel >= 0 && masteryLevel <= 1
+            ? Number((masteryLevel * 100).toFixed(1))
+            : masteryLevel
+          : null;
+
       await this.commandBus.execute(
         new UpdateStudentProgressSummaryCommand({
           studentId,
           orgId,
           subjectId: subjectId || 'general',
-          overallMasteryLevel: typeof masteryLevel === 'number' ? masteryLevel : null,
+          overallMasteryLevel: normalizedMastery,
         }),
       );
     } else if (name === 'AIJobCompletedEvent') {

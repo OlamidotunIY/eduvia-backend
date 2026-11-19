@@ -50,7 +50,10 @@ export class AuthGuard implements CanActivate {
       }
 
       request['user'] = payload;
-    } catch {
+    } catch (error) {
+      if (error instanceof ForbiddenException) {
+        throw error;
+      }
       throw new UnauthorizedException();
     }
     return true;

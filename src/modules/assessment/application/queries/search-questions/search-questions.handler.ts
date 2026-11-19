@@ -10,7 +10,8 @@ export class SearchQuestionsHandler
   constructor(private readonly questionRepository: IQuestionRepository) {}
 
   async execute(query: SearchQuestionsQuery): Promise<SearchQuestionsResultDto> {
-    const isLearner = query.userRole === 'STUDENT' || query.userRole === 'LEARNER';
+    const roleUpper = query.userRole?.toUpperCase();
+    const isLearner = roleUpper === 'STUDENT' || roleUpper === 'LEARNER';
     const effectiveFilter = isLearner
       ? { ...query.filter, isPublished: true }
       : query.filter;

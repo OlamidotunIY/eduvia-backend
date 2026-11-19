@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { ApproveAiSummaryCommand } from './approve-ai-summary.command';
 import { ApproveAiSummaryResult } from './approve-ai-summary.result';
@@ -19,8 +20,16 @@ export class ApproveAiSummaryHandler
     const report = await this.reportRepository.findById(
       LessonReportId.from(payload.reportId),
     );
-    if (!report) {
+    if (!report || (payload.orgId && report.orgId !== payload.orgId)) {
       throw new LessonReportNotFoundError(payload.reportId);
+    }
+    if (
+      payload.enforceTeacherOwnership &&
+      (!payload.actorUserId || report.teacherId !== payload.actorUserId)
+    ) {
+      throw new ForbiddenException(
+        'You do not have permission to approve another teacher lesson report',
+      );
     }
 
     report.approveAiSummary(payload.editedSummary);

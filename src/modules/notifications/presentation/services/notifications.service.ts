@@ -77,8 +77,11 @@ export class NotificationsService {
     return { success: true };
   }
 
-  async removeDeviceToken(token: string): Promise<{ success: boolean }> {
-    await this.commandBus.execute(new RemoveDeviceTokenCommand(token));
+  async removeDeviceToken(
+    token: string,
+    userId?: string,
+  ): Promise<{ success: boolean }> {
+    await this.commandBus.execute(new RemoveDeviceTokenCommand(token, userId));
     return { success: true };
   }
 }

@@ -4,6 +4,8 @@ export interface CancelLessonPayload {
   reason: string;
   cancelledBy: string;
   correlationId?: string;
+  actorUserId?: string;
+  enforceTeacherOwnership?: boolean;
 }
 
 export class CancelLessonCommand {

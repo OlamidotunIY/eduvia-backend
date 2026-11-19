@@ -6,6 +6,8 @@ export interface ScheduleLessonPayload {
   teacherId?: string;
   isRecurring?: boolean;
   correlationId?: string;
+  actorUserId?: string;
+  enforceTeacherOwnership?: boolean;
 }
 
 export class ScheduleLessonCommand {

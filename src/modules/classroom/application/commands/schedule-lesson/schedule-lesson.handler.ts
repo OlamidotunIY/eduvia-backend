@@ -1,5 +1,7 @@
+import { ForbiddenException } from '@nestjs/common';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { ScheduleLessonCommand } from './schedule-lesson.command';
+import { assertClassroomTeacherOwnership } from '../teacher-ownership.util';
 import {
   ClassroomNotFoundError,
   IClassroomRepository,
@@ -26,6 +28,16 @@ export class ScheduleLessonHandler
     const classroom = await this.classroomRepository.findById(payload.classroomId);
     if (!classroom || classroom.orgId !== payload.orgId) {
       throw new ClassroomNotFoundError();
+    }
+    assertClassroomTeacherOwnership(classroom, payload);
+    if (
+      payload.enforceTeacherOwnership &&
+      payload.teacherId &&
+      payload.teacherId !== payload.actorUserId
+    ) {
+      throw new ForbiddenException(
+        'You can only schedule lessons assigned to yourself',
+      );
     }
 
     const teacherId = payload.teacherId ?? classroom.primaryTeacherId;

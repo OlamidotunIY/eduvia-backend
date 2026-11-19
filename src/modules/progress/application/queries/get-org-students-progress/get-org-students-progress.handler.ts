@@ -190,7 +190,11 @@ export class GetOrgStudentsProgressHandler
             scoreCount++;
           }
           if (s.overallMasteryLevel !== null && s.overallMasteryLevel !== undefined) {
-            masteryLevelSum += s.overallMasteryLevel;
+            const normalizedMastery =
+              s.overallMasteryLevel >= 0 && s.overallMasteryLevel <= 1
+                ? s.overallMasteryLevel * 100
+                : s.overallMasteryLevel;
+            masteryLevelSum += normalizedMastery;
             masteryLevelCount++;
           }
           if (s.lastLessonAt && (!lastLessonAt || s.lastLessonAt > lastLessonAt)) {

@@ -5,7 +5,10 @@ import {
   AuthGuard,
   IBoardQueryPort,
   FirebaseStorageService,
+  OrganizationPermissionGuard,
 } from '@modules/shared';
+import { OrgModule } from '../org/org.module';
+import { ClassroomModule } from '../classroom/classroom.module';
 import {
   CreateBoardHandler,
   SwitchBoardModeHandler,
@@ -120,6 +123,8 @@ const repositories = [
 @Module({
   imports: [
     CqrsModule,
+    OrgModule,
+    ClassroomModule,
     BullModule.registerQueue(
       { name: 'board-events' },
       { name: 'classroom-events' },
@@ -128,6 +133,7 @@ const repositories = [
   controllers: [BoardController],
   providers: [
     AuthGuard,
+    OrganizationPermissionGuard,
     FirebaseStorageService,
     BoardService,
     BoardOtService,

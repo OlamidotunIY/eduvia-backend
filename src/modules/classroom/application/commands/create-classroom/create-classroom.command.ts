@@ -12,6 +12,8 @@ export interface CreateClassroomPayload {
   recurrenceEffectiveFrom: Date;
   recurrenceEffectiveUntil?: Date | null;
   correlationId?: string;
+  actorUserId?: string;
+  enforceTeacherOwnership?: boolean;
 }
 
 export class CreateClassroomCommand {

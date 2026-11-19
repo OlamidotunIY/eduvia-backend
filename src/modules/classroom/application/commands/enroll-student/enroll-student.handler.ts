@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { PrismaService } from '@modules/shared';
 import { EnrollStudentCommand } from './enroll-student.command';
+import { assertClassroomTeacherOwnership } from '../teacher-ownership.util';
 import {
   ClassroomFullError,
   ClassroomNotFoundError,
@@ -28,6 +29,7 @@ export class EnrollStudentHandler
     if (!classroom || classroom.orgId !== payload.orgId) {
       throw new ClassroomNotFoundError();
     }
+    assertClassroomTeacherOwnership(classroom, payload);
     if (classroom.status !== ClassroomStatus.ACTIVE) {
       throw new ClassroomFullError('Cannot enroll in a non-active classroom');
     }

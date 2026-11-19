@@ -3,6 +3,8 @@ import {
   Controller,
   ForbiddenException,
   Get,
+  Inject,
+  Optional,
   Param,
   Post,
   Query,
@@ -11,6 +13,7 @@ import {
 import {
   AuthGuard,
   CurrentUser,
+  IOrganizationQueryPort,
   type CurrentUserPayload,
 } from '@modules/shared';
 import { ConversationsService } from '../services/conversations.service';
@@ -20,7 +23,12 @@ import { ConversationType } from '../../domain';
 @Controller('conversations')
 @UseGuards(AuthGuard)
 export class ConversationsController {
-  constructor(private readonly conversationsService: ConversationsService) {}
+  constructor(
+    private readonly conversationsService: ConversationsService,
+    @Optional()
+    @Inject(IOrganizationQueryPort)
+    private readonly orgQueryPort?: IOrganizationQueryPort,
+  ) {}
 
   @Get()
   async listConversations(
@@ -44,6 +52,15 @@ export class ConversationsController {
       throw new ForbiddenException(
         'Teachers are not permitted to directly message parents from the platform. Communication is restricted to students or classroom chatrooms.',
       );
+    }
+
+    if (dto.orgId && this.orgQueryPort) {
+      const isMember = await this.orgQueryPort.isMember(dto.orgId, userId);
+      if (!isMember) {
+        throw new ForbiddenException(
+          'You must be an active member of the organization to create a conversation',
+        );
+      }
     }
 
     return this.conversationsService.createConversation(userId, dto);

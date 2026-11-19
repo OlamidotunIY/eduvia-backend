@@ -63,10 +63,15 @@ export class UserQueryAdapter implements IUserQueryPort {
     studentIds: string[],
   ): Promise<StudentCurriculumContextDto[]> {
     if (!studentIds.length) return [];
-    return this.prisma.studentProfile.findMany({
+    const profiles = await this.prisma.studentProfile.findMany({
       where: { id: { in: studentIds } },
       select: { id: true, countryCode: true, gradeLevel: true },
     });
+    return profiles.map((p) => ({
+      studentId: p.id,
+      countryCode: p.countryCode,
+      gradeLevel: p.gradeLevel,
+    }));
   }
 
   private toDTO(user: User): UserDTO {

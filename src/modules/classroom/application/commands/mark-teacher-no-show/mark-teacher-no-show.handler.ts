@@ -1,6 +1,7 @@
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { MarkTeacherNoShowCommand } from './mark-teacher-no-show.command';
 import { ILessonRepository, LessonNotFoundError } from '../../../domain';
+import { assertLessonTeacherOwnership } from '../teacher-ownership.util';
 
 @CommandHandler(MarkTeacherNoShowCommand)
 export class MarkTeacherNoShowHandler
@@ -14,6 +15,7 @@ export class MarkTeacherNoShowHandler
     if (!lesson || lesson.orgId !== payload.orgId) {
       throw new LessonNotFoundError();
     }
+    assertLessonTeacherOwnership(lesson, payload);
 
     lesson.markTeacherNoShow(payload.markedBy, payload.correlationId);
     await this.lessonRepository.save(lesson);

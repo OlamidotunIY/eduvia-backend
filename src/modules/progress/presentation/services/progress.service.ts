@@ -46,6 +46,7 @@ export class ProgressService {
     orgId: string,
     dto: CreateLessonReportDto,
     correlationId?: string,
+    actor?: { actorUserId?: string; enforceTeacherOwnership?: boolean },
   ) {
     return this.commandBus.execute(
       new CreateLessonReportCommand({
@@ -61,27 +62,41 @@ export class ProgressService {
         nextSteps: dto.nextSteps,
         overallRating: dto.overallRating,
         correlationId,
+        ...actor,
       }),
     );
   }
 
-  async getReport(reportId: string, requesterRole?: 'teacher' | 'parent' | 'admin') {
-    return this.queryBus.execute(new GetLessonReportQuery(reportId, requesterRole));
+  async getReport(
+    reportId: string,
+    requesterRole?: 'teacher' | 'parent' | 'admin',
+    orgId?: string,
+  ) {
+    return this.queryBus.execute(
+      new GetLessonReportQuery(reportId, requesterRole, orgId),
+    );
   }
 
   async getReportByLesson(
     lessonId: string,
     requesterRole?: 'teacher' | 'parent' | 'admin',
+    orgId?: string,
   ) {
     return this.queryBus.execute(
-      new GetLessonReportByLessonQuery(lessonId, requesterRole),
+      new GetLessonReportByLessonQuery(lessonId, requesterRole, orgId),
     );
   }
 
-  async updateReport(reportId: string, dto: UpdateLessonReportDto) {
+  async updateReport(
+    reportId: string,
+    dto: UpdateLessonReportDto,
+    orgId?: string,
+    actor?: { actorUserId?: string; enforceTeacherOwnership?: boolean },
+  ) {
     return this.commandBus.execute(
       new UpdateLessonReportCommand({
         reportId,
+        orgId,
         teacherNarrative: dto.teacherNarrative,
         topicNodeIds: dto.topicNodeIds,
         attendanceStatus: dto.attendanceStatus,
@@ -89,24 +104,39 @@ export class ProgressService {
         nextSteps: dto.nextSteps,
         overallRating: dto.overallRating,
         parentCanView: dto.parentCanView,
+        ...actor,
       }),
     );
   }
 
-  async approveAiSummary(reportId: string, dto: ApproveAiSummaryDto) {
+  async approveAiSummary(
+    reportId: string,
+    dto: ApproveAiSummaryDto,
+    orgId?: string,
+    actor?: { actorUserId?: string; enforceTeacherOwnership?: boolean },
+  ) {
     return this.commandBus.execute(
       new ApproveAiSummaryCommand({
         reportId,
+        orgId,
         editedSummary: dto.editedSummary,
+        ...actor,
       }),
     );
   }
 
-  async submitReport(reportId: string, correlationId?: string) {
+  async submitReport(
+    reportId: string,
+    correlationId?: string,
+    orgId?: string,
+    actor?: { actorUserId?: string; enforceTeacherOwnership?: boolean },
+  ) {
     return this.commandBus.execute(
       new SubmitLessonReportCommand({
         reportId,
+        orgId,
         correlationId,
+        ...actor,
       }),
     );
   }
@@ -126,10 +156,12 @@ export class ProgressService {
     authorRole: CommentAuthorRole,
     dto: AddReportCommentDto,
     correlationId?: string,
+    orgId?: string,
   ) {
     return this.commandBus.execute(
       new AddReportCommentCommand({
         reportId,
+        orgId,
         authorId,
         authorRole,
         content: dto.content,

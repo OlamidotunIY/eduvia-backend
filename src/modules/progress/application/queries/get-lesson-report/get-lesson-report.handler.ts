@@ -18,7 +18,7 @@ export class GetLessonReportHandler
     const report = await this.reportRepository.findById(
       LessonReportId.from(query.reportId),
     );
-    if (!report) {
+    if (!report || (query.orgId && report.orgId !== query.orgId)) {
       throw new LessonReportNotFoundError(query.reportId);
     }
 

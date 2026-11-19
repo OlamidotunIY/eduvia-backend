@@ -1,7 +1,11 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
+  Headers,
+  Inject,
+  Optional,
   Param,
   Patch,
   Post,
@@ -12,10 +16,14 @@ import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import {
   AuthGuard,
   CorrelationId,
+  CurrentOrganizationAuthorization,
   CurrentUser,
+  hasOrgWideAcademicManagement,
+  IOrganizationAuthorizationQueryPort,
   OrganizationPermissionGuard,
   RequireOrganizationPermissions,
   type CurrentUserPayload,
+  type OrganizationAuthorizationDTO,
 } from '@modules/shared';
 import { ProgressService } from '../services/progress.service';
 import {
@@ -38,7 +46,50 @@ import {
 @Controller()
 @UseGuards(AuthGuard, OrganizationPermissionGuard)
 export class ProgressController {
-  constructor(private readonly progressService: ProgressService) {}
+  constructor(
+    private readonly progressService: ProgressService,
+    @Optional()
+    @Inject(IOrganizationAuthorizationQueryPort)
+    private readonly orgAuthQueryPort?: IOrganizationAuthorizationQueryPort,
+  ) {}
+
+  private ownershipActor(
+    user: CurrentUserPayload,
+    auth?: OrganizationAuthorizationDTO,
+  ) {
+    return {
+      actorUserId: user.userId,
+      enforceTeacherOwnership: !hasOrgWideAcademicManagement(auth),
+    };
+  }
+
+  private async assertStudentReadAccess(
+    studentId: string,
+    user: CurrentUserPayload,
+    orgId?: string,
+  ): Promise<string | undefined> {
+    if (user?.userId === studentId) {
+      return orgId;
+    }
+    if (!orgId) {
+      throw new ForbiddenException(
+        'Organization context is required to view student progress',
+      );
+    }
+    const auth = await this.orgAuthQueryPort?.getEffectiveAuthorization(
+      orgId,
+      user.userId,
+    );
+    if (
+      !auth?.isActive ||
+      !auth.permissions.includes(OrganizationPermission.PROGRESS_READ)
+    ) {
+      throw new ForbiddenException(
+        'You do not have permission to view this student progress',
+      );
+    }
+    return orgId;
+  }
 
   @Get('orgs/:orgId/lessons/:lessonId/report')
   @RequireOrganizationPermissions(OrganizationPermission.REPORTS_READ)
@@ -47,8 +98,8 @@ export class ProgressController {
     @Param('lessonId') lessonId: string,
     @CurrentUser() user: CurrentUserPayload,
   ) {
-    const requesterRole = user?.role === 'parent' ? 'parent' : 'teacher';
-    return this.progressService.getReportByLesson(lessonId, requesterRole);
+    const requesterRole = user?.userType === 'parent' ? 'parent' : 'teacher';
+    return this.progressService.getReportByLesson(lessonId, requesterRole, orgId);
   }
 
   @Get('orgs/:orgId/reports')
@@ -102,8 +153,8 @@ export class ProgressController {
     @Param('reportId') reportId: string,
     @CurrentUser() user: CurrentUserPayload,
   ) {
-    const requesterRole = user?.role === 'parent' ? 'parent' : 'teacher';
-    return this.progressService.getReport(reportId, requesterRole);
+    const requesterRole = user?.userType === 'parent' ? 'parent' : 'teacher';
+    return this.progressService.getReport(reportId, requesterRole, orgId);
   }
 
   @Post('orgs/:orgId/reports')
@@ -111,9 +162,16 @@ export class ProgressController {
   async createReport(
     @Param('orgId') orgId: string,
     @Body() dto: CreateLessonReportDto,
+    @CurrentUser() user: CurrentUserPayload,
     @CorrelationId() correlationId: string,
+    @CurrentOrganizationAuthorization() auth?: OrganizationAuthorizationDTO,
   ) {
-    return this.progressService.createReport(orgId, dto, correlationId);
+    return this.progressService.createReport(
+      orgId,
+      dto,
+      correlationId,
+      this.ownershipActor(user, auth),
+    );
   }
 
   @Patch('orgs/:orgId/reports/:reportId')
@@ -122,8 +180,15 @@ export class ProgressController {
     @Param('orgId') orgId: string,
     @Param('reportId') reportId: string,
     @Body() dto: UpdateLessonReportDto,
+    @CurrentUser() user: CurrentUserPayload,
+    @CurrentOrganizationAuthorization() auth?: OrganizationAuthorizationDTO,
   ) {
-    return this.progressService.updateReport(reportId, dto);
+    return this.progressService.updateReport(
+      reportId,
+      dto,
+      orgId,
+      this.ownershipActor(user, auth),
+    );
   }
 
   @Post('orgs/:orgId/reports/:reportId/approve-ai')
@@ -132,8 +197,15 @@ export class ProgressController {
     @Param('orgId') orgId: string,
     @Param('reportId') reportId: string,
     @Body() dto: ApproveAiSummaryDto,
+    @CurrentUser() user: CurrentUserPayload,
+    @CurrentOrganizationAuthorization() auth?: OrganizationAuthorizationDTO,
   ) {
-    return this.progressService.approveAiSummary(reportId, dto);
+    return this.progressService.approveAiSummary(
+      reportId,
+      dto,
+      orgId,
+      this.ownershipActor(user, auth),
+    );
   }
 
   @Post('orgs/:orgId/reports/:reportId/submit')
@@ -141,9 +213,16 @@ export class ProgressController {
   async submitReport(
     @Param('orgId') orgId: string,
     @Param('reportId') reportId: string,
+    @CurrentUser() user: CurrentUserPayload,
     @CorrelationId() correlationId: string,
+    @CurrentOrganizationAuthorization() auth?: OrganizationAuthorizationDTO,
   ) {
-    return this.progressService.submitReport(reportId, correlationId);
+    return this.progressService.submitReport(
+      reportId,
+      correlationId,
+      orgId,
+      this.ownershipActor(user, auth),
+    );
   }
 
   @Post('orgs/:orgId/reports/:reportId/comments')
@@ -156,7 +235,7 @@ export class ProgressController {
     @CorrelationId() correlationId: string,
   ) {
     const authorRole =
-      user?.role === 'parent' ? CommentAuthorRole.parent : CommentAuthorRole.admin;
+      user?.userType === 'parent' ? CommentAuthorRole.parent : CommentAuthorRole.admin;
     const authorId = user?.userId ?? 'anonymous';
     return this.progressService.addComment(
       reportId,
@@ -164,33 +243,62 @@ export class ProgressController {
       authorRole,
       dto,
       correlationId,
+      orgId,
     );
   }
 
   @Get('students/:studentId/progress')
   async getStudentProgress(
     @Param('studentId') studentId: string,
+    @CurrentUser() user: CurrentUserPayload,
     @Query('orgId') orgId?: string,
+    @Headers('x-organization-id') headerOrgId?: string,
     @Query('subjectId') subjectId?: string,
   ) {
-    return this.progressService.getStudentProgress(studentId, orgId, subjectId);
+    const effectiveOrgId = await this.assertStudentReadAccess(
+      studentId,
+      user,
+      orgId ?? headerOrgId,
+    );
+    return this.progressService.getStudentProgress(
+      studentId,
+      effectiveOrgId,
+      subjectId,
+    );
   }
 
   @Get('students/:studentId/mastery-graph')
   async getStudentMasteryGraph(
     @Param('studentId') studentId: string,
+    @CurrentUser() user: CurrentUserPayload,
     @Query('orgId') orgId?: string,
+    @Headers('x-organization-id') headerOrgId?: string,
   ) {
-    return this.progressService.getStudentMasteryGraph(studentId, orgId);
+    const effectiveOrgId = await this.assertStudentReadAccess(
+      studentId,
+      user,
+      orgId ?? headerOrgId,
+    );
+    return this.progressService.getStudentMasteryGraph(
+      studentId,
+      effectiveOrgId,
+    );
   }
 
   @Get('students/:studentId/lesson-history')
   async getStudentLessonHistory(
     @Param('studentId') studentId: string,
+    @CurrentUser() user: CurrentUserPayload,
     @Query('orgId') orgId?: string,
+    @Headers('x-organization-id') headerOrgId?: string,
     @Query('skip') skip?: number,
     @Query('take') take?: number,
   ) {
+    const effectiveOrgId = await this.assertStudentReadAccess(
+      studentId,
+      user,
+      orgId ?? headerOrgId,
+    );
     const pagination =
       skip !== undefined || take !== undefined
         ? {
@@ -198,7 +306,11 @@ export class ProgressController {
             take: take ? Number(take) : undefined,
           }
         : undefined;
-    return this.progressService.getStudentLessonHistory(studentId, orgId, pagination);
+    return this.progressService.getStudentLessonHistory(
+      studentId,
+      effectiveOrgId,
+      pagination,
+    );
   }
 
   @Get('orgs/:orgId/analytics')
