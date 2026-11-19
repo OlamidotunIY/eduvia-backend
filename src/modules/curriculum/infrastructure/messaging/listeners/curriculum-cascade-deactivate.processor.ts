@@ -8,7 +8,7 @@ import {
 } from '../../../domain';
 import { DeactivateCurriculumNodeCommand } from '../../../application/commands';
 
-@Processor('search-events')
+@Processor('curriculum-events')
 @Injectable()
 export class CurriculumCascadeDeactivateProcessor extends WorkerHost {
   private readonly logger = new Logger(CurriculumCascadeDeactivateProcessor.name);

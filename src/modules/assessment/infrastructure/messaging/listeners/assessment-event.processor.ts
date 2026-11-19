@@ -4,6 +4,8 @@ import { CommandBus } from '@nestjs/cqrs';
 import { Optional, Inject } from '@nestjs/common';
 import { IBoardQueryPort } from '@modules/shared';
 import { CreateAssessmentCommand } from '../../../application/commands';
+import { AssessmentSubmissionProcessor } from './assessment-submission.processor';
+import { AssessmentFinalizedProcessor } from './assessment-finalized.processor';
 
 @Processor('assessment-events')
 export class AssessmentEventProcessor extends WorkerHost {
@@ -12,11 +14,25 @@ export class AssessmentEventProcessor extends WorkerHost {
     @Optional()
     @Inject(IBoardQueryPort)
     private readonly boardQueryPort?: IBoardQueryPort,
+    @Optional()
+    private readonly submissionProcessor?: AssessmentSubmissionProcessor,
+    @Optional()
+    private readonly finalizedProcessor?: AssessmentFinalizedProcessor,
   ) {
     super();
   }
 
   async process(job: Job<any, any, string>): Promise<void> {
+    if (job.name === 'StudentResponseSubmittedEvent' && this.submissionProcessor) {
+      await this.submissionProcessor.process(job);
+      return;
+    }
+
+    if (job.name === 'AssessmentFinalizedEvent' && this.finalizedProcessor) {
+      await this.finalizedProcessor.process(job);
+      return;
+    }
+
     if (job.name === 'LessonCompletedEvent') {
       const payload = job.data.payload;
       const { lessonId, orgId } = payload;

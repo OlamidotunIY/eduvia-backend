@@ -77,7 +77,10 @@ const repositories = [
 @Module({
   imports: [
     CqrsModule,
-    BullModule.registerQueue({ name: 'search-events' }),
+    BullModule.registerQueue(
+      { name: 'search-events' },
+      { name: 'curriculum-events' },
+    ),
     OrgModule,
     ClassroomModule,
     UserModule,

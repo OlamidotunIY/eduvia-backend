@@ -22,6 +22,7 @@ namespace MasteryUpdatedEvent {
       public readonly studentId: string,
       public readonly curriculumNodeId: string,
       public readonly masteryLevel: number,
+      public readonly orgId: string | null = null,
     ) {}
   }
 }

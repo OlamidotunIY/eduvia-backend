@@ -22,6 +22,11 @@ class OutboxPublisherService {
     @InjectQueue('assessment-events') private readonly assessmentEventsQueue: Queue,
     @InjectQueue('search-events') private readonly searchEventsQueue: Queue,
     @InjectQueue('progress-events') private readonly progressEventsQueue: Queue,
+    @InjectQueue('ai-events') private readonly aiEventsQueue: Queue,
+    @InjectQueue('notification-events') private readonly notificationEventsQueue: Queue,
+    @InjectQueue('billing-events') private readonly billingEventsQueue: Queue,
+    @InjectQueue('platform-admin-events') private readonly platformAdminEventsQueue: Queue,
+    @InjectQueue('curriculum-events') private readonly curriculumEventsQueue: Queue,
   ) {}
 
   @Cron(CronExpression.EVERY_5_SECONDS)
@@ -186,6 +191,26 @@ class OutboxPublisherService {
 
     if (queueName === 'progress-events') {
       return this.progressEventsQueue;
+    }
+
+    if (queueName === 'ai-events') {
+      return this.aiEventsQueue;
+    }
+
+    if (queueName === 'notification-events') {
+      return this.notificationEventsQueue;
+    }
+
+    if (queueName === 'billing-events') {
+      return this.billingEventsQueue;
+    }
+
+    if (queueName === 'platform-admin-events') {
+      return this.platformAdminEventsQueue;
+    }
+
+    if (queueName === 'curriculum-events') {
+      return this.curriculumEventsQueue;
     }
 
     return null;

@@ -22,6 +22,8 @@ namespace AssessmentFinalizedEvent {
       public readonly studentId: string,
       public readonly scorePercent: number,
       public readonly curriculumNodeId: string | null = null,
+      public readonly orgId: string | null = null,
+      public readonly lessonId: string | null = null,
     ) {}
   }
 }

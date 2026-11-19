@@ -1,22 +1,19 @@
-import { Processor, WorkerHost } from '@nestjs/bullmq';
-import { Inject, Optional } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
 import { Job } from 'bullmq';
 import { IBoardQueryPort } from '@modules/shared';
 import { CreateAssessmentCommand } from '../../../application/commands';
 import { IAssessmentRepository } from '../../../domain';
 
-@Processor('assessment-events')
-export class AssessmentSubmissionProcessor extends WorkerHost {
+@Injectable()
+export class AssessmentSubmissionProcessor {
   constructor(
     private readonly commandBus: CommandBus,
     private readonly assessmentRepository: IAssessmentRepository,
     @Optional()
     @Inject(IBoardQueryPort)
     private readonly boardQueryPort?: IBoardQueryPort,
-  ) {
-    super();
-  }
+  ) {}
 
   async process(job: Job<any, any, string>): Promise<void> {
     if (job.name !== 'StudentResponseSubmittedEvent' || !this.boardQueryPort) {
