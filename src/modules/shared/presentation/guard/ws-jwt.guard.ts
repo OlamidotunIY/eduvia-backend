@@ -8,7 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { WsException } from '@nestjs/websockets';
 import { Socket } from 'socket.io';
-import { RedisService } from '@modules/shared';
+import { RedisService } from '../../infrastructure/redis/redis.service';
 
 export interface WsAuthPayload {
   sub: string;
@@ -88,7 +88,6 @@ export class WsJwtGuard implements CanActivate {
 
       client.auth = payload;
 
-      // Auto-join user room for targeted notifications & direct messages
       const userId = payload.userId || payload.sub;
       client.join(`user:${userId}`);
 

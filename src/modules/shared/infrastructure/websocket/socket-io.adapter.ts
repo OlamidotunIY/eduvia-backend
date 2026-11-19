@@ -1,8 +1,8 @@
+import { INestApplicationContext, Logger } from '@nestjs/common';
 import { IoAdapter } from '@nestjs/platform-socket.io';
-import { ServerOptions, Server } from 'socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import { Redis } from 'ioredis';
-import { INestApplicationContext, Logger } from '@nestjs/common';
+import { Server, ServerOptions } from 'socket.io';
 
 export class SocketIoAdapter extends IoAdapter {
   private readonly logger = new Logger(SocketIoAdapter.name);
@@ -16,13 +16,17 @@ export class SocketIoAdapter extends IoAdapter {
     super(appOrHttpServer);
     if (pubClient && subClient) {
       this.adapterConstructor = createAdapter(pubClient, subClient);
-      this.logger.log('Redis adapter attached to Socket.io for horizontal scaling');
+      this.logger.log(
+        'Redis adapter attached to Socket.io for horizontal scaling',
+      );
     }
   }
 
   override createIOServer(port: number, options?: ServerOptions): Server {
-    const allowedOrigins = (process.env.CORS_ORIGINS ??
-      'https://app.eduvia.name.ng,https://app.eduvia.name.ng:5173')
+    const allowedOrigins = (
+      process.env.CORS_ORIGINS ??
+      'https://app.eduvia.name.ng,https://app.eduvia.name.ng:5173'
+    )
       .split(',')
       .map((origin) => origin.trim())
       .filter(Boolean);

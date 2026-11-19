@@ -8,7 +8,7 @@ import {
   VideoProvider,
 } from '../../../domain';
 import { VideoProviderFactory } from '../../video';
-import { LessonGateway } from '@modules/websocket';
+import { LessonGateway } from '../../../presentation/gateways/lesson.gateway';
 import { ClassroomLessonMaterializer } from '../../../application/services/classroom-lesson-materializer.service';
 
 @Processor('classroom-events')

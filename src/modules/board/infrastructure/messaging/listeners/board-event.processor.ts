@@ -4,7 +4,7 @@ import { CommandBus } from '@nestjs/cqrs';
 import { Optional } from '@nestjs/common';
 import { CreateBoardCommand } from '../../../application/commands';
 import { BoardDocumentService } from '../../sharedb';
-import { BoardGateway } from '@modules/websocket';
+import { BoardGateway } from '../../../presentation/gateways/board.gateway';
 
 @Processor('board-events')
 export class BoardEventProcessor extends WorkerHost {

@@ -7,3 +7,4 @@ export * from './outbox';
 export * from './services';
 export * from './storage';
 export * from './elasticsearch';
+export * from './websocket';

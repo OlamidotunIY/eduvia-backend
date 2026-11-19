@@ -2,7 +2,7 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { CommandBus } from '@nestjs/cqrs';
 import { Optional } from '@nestjs/common';
-import { UserGateway } from '@modules/websocket';
+import { UserGateway } from '../../../presentation/gateways/user.gateway';
 import { CreatePendingRegistrationCommand, MarkEmailVerifiedCommand, SetActiveOrganizationCommand, SuspendUserCommand } from '../../../application/commands';
 import { AccountSuspendedEvent, AuthEmailVerifiedEvent, InitialActiveOrganizationRequestedEvent, UserActiveOrganizationChangedEvent, UserRegistrationRequestedEvent } from '../events';
 

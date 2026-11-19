@@ -1,5 +1,5 @@
-import { WsJwtGuard } from '../guards/ws-jwt.guard';
 import { WsException } from '@nestjs/websockets';
+import { WsJwtGuard } from '../presentation/guard/ws-jwt.guard';
 
 describe('WsJwtGuard', () => {
   let guard: WsJwtGuard;
@@ -65,7 +65,9 @@ describe('WsJwtGuard', () => {
   it('should throw WsException when token is invalid or expired', async () => {
     mockJwtService.verifyAsync.mockRejectedValue(new Error('jwt expired'));
 
-    const { switchToWs } = createMockContext(undefined, { token: 'expired-token' });
+    const { switchToWs } = createMockContext(undefined, {
+      token: 'expired-token',
+    });
     const context = { switchToWs } as any;
 
     await expect(guard.canActivate(context)).rejects.toThrow(

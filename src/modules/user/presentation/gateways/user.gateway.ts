@@ -6,9 +6,7 @@ import {
 } from '@nestjs/websockets';
 import { Logger, UseFilters, UseGuards } from '@nestjs/common';
 import { Server, Socket } from 'socket.io';
-import { IUserQueryPort } from '@modules/shared';
-import { WsExceptionFilter } from '../filters';
-import { WsJwtGuard } from '../guards';
+import { IUserQueryPort, WsExceptionFilter, WsJwtGuard } from '@modules/shared';
 
 @WebSocketGateway({
   namespace: '/user',

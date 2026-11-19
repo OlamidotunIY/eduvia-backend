@@ -3,7 +3,7 @@ import { Job } from 'bullmq';
 import { CommandBus } from '@nestjs/cqrs';
 import { Injectable, Logger, Optional, Inject } from '@nestjs/common';
 import { IOrganizationQueryPort, IUserQueryPort, RedisService } from '@modules/shared';
-import { NotificationsGateway } from '@modules/websocket';
+import { NotificationsGateway } from '../../../presentation/gateways/notifications.gateway';
 import {
   NotificationType,
   NotificationChannel,

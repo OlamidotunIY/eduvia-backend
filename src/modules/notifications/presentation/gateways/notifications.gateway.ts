@@ -9,8 +9,7 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { Logger, UseGuards, UseFilters } from '@nestjs/common';
-import { WsJwtGuard } from '../guards/ws-jwt.guard';
-import { WsExceptionFilter } from '../filters/ws-exception.filter';
+import { WsJwtGuard, WsExceptionFilter } from '@modules/shared';
 
 @WebSocketGateway({
   namespace: '/notifications',
@@ -73,5 +72,4 @@ export class NotificationsGateway
       unreadCount: count,
     });
   }
-
 }

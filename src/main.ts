@@ -2,8 +2,7 @@ import 'dotenv/config';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { AppModule, ObserveInstrument } from './app.module';
-import { StructuredExceptionFilter } from './modules/shared/infrastructure/http/filters/structured-exception.filter';
-import { SocketIoAdapter } from './modules/websocket/adapters/socket-io.adapter';
+import { SocketIoAdapter, StructuredExceptionFilter } from '@modules/shared';
 import { Redis } from 'ioredis';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 
