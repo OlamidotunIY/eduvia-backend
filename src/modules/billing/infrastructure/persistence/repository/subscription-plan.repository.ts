@@ -1,4 +1,4 @@
-import { PrismaBaseRepository, PrismaService } from '@modules/shared';
+import { OutboxWakeup, PrismaBaseRepository, PrismaService } from '@modules/shared';
 import { Injectable } from '@nestjs/common';
 import {
   SubscriptionPlan,
@@ -108,6 +108,10 @@ export class PrismaSubscriptionPlanRepository
         });
       }
     });
+
+    if (events.length > 0) {
+      OutboxWakeup.notify();
+    }
   }
 
   public override async delete(id: SubscriptionPlanId | string): Promise<void> {

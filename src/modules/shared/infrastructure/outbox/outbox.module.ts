@@ -18,6 +18,7 @@ import { OutboxPublisherService } from './outbox-publisher.service';
       { name: 'billing-events' },
       { name: 'platform-admin-events' },
       { name: 'curriculum-events' },
+      { name: 'messaging-events' },
     ),
   ],
   providers: [OutboxPublisherService],

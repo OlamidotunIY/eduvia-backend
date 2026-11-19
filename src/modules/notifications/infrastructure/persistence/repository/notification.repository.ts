@@ -1,4 +1,4 @@
-import { PrismaBaseRepository, PrismaService } from '@modules/shared';
+import { OutboxWakeup, PrismaBaseRepository, PrismaService } from '@modules/shared';
 import { Injectable } from '@nestjs/common';
 import {
   Notification,
@@ -72,6 +72,10 @@ export class PrismaNotificationRepository
         });
       }
     });
+
+    if (events.length > 0) {
+      OutboxWakeup.notify();
+    }
   }
 
   public async findByRecipientId(

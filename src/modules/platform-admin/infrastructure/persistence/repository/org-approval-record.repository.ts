@@ -1,4 +1,4 @@
-import { PrismaBaseRepository, PrismaService } from '@modules/shared';
+import { OutboxWakeup, PrismaBaseRepository, PrismaService } from '@modules/shared';
 import { Injectable } from '@nestjs/common';
 import {
   OrgApprovalRecord,
@@ -92,6 +92,10 @@ export class PrismaOrgApprovalRecordRepository
         });
       }
     });
+
+    if (events.length > 0) {
+      OutboxWakeup.notify();
+    }
   }
 
   public override async delete(id: OrgApprovalRecordId | string): Promise<void> {

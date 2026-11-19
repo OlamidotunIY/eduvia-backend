@@ -1,4 +1,8 @@
-import { PrismaBaseRepository, PrismaService } from '@modules/shared';
+import {
+  OutboxWakeup,
+  PrismaBaseRepository,
+  PrismaService,
+} from '@modules/shared';
 import { Injectable } from '@nestjs/common';
 import {
   AiJob,
@@ -229,6 +233,10 @@ export class PrismaAiJobRepository
         });
       }
     });
+
+    if (events.length > 0) {
+      OutboxWakeup.notify();
+    }
   }
 
   public override async delete(id: AiJobId | string): Promise<void> {

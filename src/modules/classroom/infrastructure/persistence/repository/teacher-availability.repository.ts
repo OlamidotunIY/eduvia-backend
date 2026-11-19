@@ -1,4 +1,9 @@
-import { PrismaBaseRepository, PrismaService, OutboxMessageId } from '@modules/shared';
+import {
+  PrismaBaseRepository,
+  PrismaService,
+  OutboxMessageId,
+  OutboxWakeup,
+} from '@modules/shared';
 import { Injectable } from '@nestjs/common';
 import {
   ITeacherAvailabilityRepository,
@@ -111,13 +116,16 @@ export class PrismaTeacherAvailabilityRepository
             aggregateType: entity.constructor.name,
             aggregateId: entity.id.value,
             payload: event.payload as any,
-            occurredOn: event.occurredOn,
+            occurredAt: event.occurredAt,
             correlationId: event.correlationId,
-            causationId: event.causationId,
             status: 'PENDING' as any,
           },
         });
       }
     });
+
+    if (events.length > 0) {
+      OutboxWakeup.notify();
+    }
   }
 }

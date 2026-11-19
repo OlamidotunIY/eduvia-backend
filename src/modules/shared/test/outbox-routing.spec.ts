@@ -21,6 +21,7 @@ describe('Outbox Event Routing', () => {
       makeQueue('billing-events'),
       makeQueue('platform-admin-events'),
       makeQueue('curriculum-events'),
+      makeQueue('messaging-events'),
     );
 
     const resolveQueues = (publisher as any).resolveQueues.bind(publisher);

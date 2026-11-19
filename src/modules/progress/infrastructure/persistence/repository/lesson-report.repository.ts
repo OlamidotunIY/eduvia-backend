@@ -1,4 +1,4 @@
-import { PrismaBaseRepository, PrismaService } from '@modules/shared';
+import { OutboxWakeup, PrismaBaseRepository, PrismaService } from '@modules/shared';
 import { Injectable } from '@nestjs/common';
 import {
   LessonReport,
@@ -93,6 +93,10 @@ export class PrismaLessonReportRepository
         await write;
       }
     });
+
+    if (events.length > 0) {
+      OutboxWakeup.notify();
+    }
   }
 
   public async findByLessonId(lessonId: string): Promise<LessonReport | null> {
