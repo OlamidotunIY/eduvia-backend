@@ -18,6 +18,7 @@ import {
   ExchangeGoogleOAuthHandler,
   AuthenticateGoogleNativeHandler,
   FinalizeRegistrationHandler,
+  CreateCredentialsAccountHandler,
   StartEmailRegistrationHandler,
   GetRegistrationStatusHandler,
 } from './application';
@@ -72,6 +73,7 @@ const CommandHandlers = [
   ExchangeGoogleOAuthHandler,
   AuthenticateGoogleNativeHandler,
   FinalizeRegistrationHandler,
+  CreateCredentialsAccountHandler,
   StartEmailRegistrationHandler,
 ];
 

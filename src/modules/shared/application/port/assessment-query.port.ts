@@ -9,6 +9,23 @@ export interface SharedQuestionDto {
   isPublished: boolean;
 }
 
+export interface SharedQuestionOptionDto {
+  id: string;
+  key: string;
+  text: string;
+  imageUrl: string | null;
+}
+
+export interface SharedQuestionDetailDto {
+  id: string;
+  type: string;
+  stem: string;
+  subject: string;
+  difficultyLevel: number;
+  maxMarks: number;
+  options: SharedQuestionOptionDto[];
+}
+
 export interface SharedAssessmentDto {
   id: string;
   lessonId: string;
@@ -34,6 +51,7 @@ export interface SharedMasteryDto {
 
 export abstract class IAssessmentQueryPort {
   public abstract getQuestionById(id: string): Promise<SharedQuestionDto | null>;
+  public abstract getQuestionsByIds(ids: string[]): Promise<SharedQuestionDetailDto[]>;
   public abstract getAssessmentById(id: string): Promise<SharedAssessmentDto | null>;
   public abstract getAssessmentByLessonAndStudent(
     lessonId: string,

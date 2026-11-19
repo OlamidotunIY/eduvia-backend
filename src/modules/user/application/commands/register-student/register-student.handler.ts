@@ -15,7 +15,7 @@ import {
   UserType,
 } from '../../../domain';
 import { RegisterStudentResult } from './register-student.result';
-import { IPasswordHashPort, PrismaService } from '@modules/shared';
+import { IPasswordHashPort } from '@modules/shared';
 
 @Injectable()
 @CommandHandler(RegisterStudentCommand)
@@ -27,7 +27,6 @@ export class RegisterStudentHandler
     private readonly studentProfileRepository: IStudentProfileRepository,
     private readonly userRepository: IUserRepository,
     private readonly passwordHashPort: IPasswordHashPort,
-    private readonly prisma: PrismaService,
   ) {}
 
   async execute(command: RegisterStudentCommand): Promise<RegisterStudentResult> {
@@ -73,6 +72,10 @@ export class RegisterStudentHandler
       timezone: payload.timezone || 'UTC',
       onboardingStatus: OnboardingStatus.COMPLETED,
     });
+    studentUser.requestStudentCredentialsAccount({
+      passwordHash,
+      correlationId: studentUserId.value,
+    });
 
     await this.userRepository.save(studentUser);
 
@@ -86,18 +89,6 @@ export class RegisterStudentHandler
     });
 
     await this.studentProfileRepository.save(studentProfile);
-
-    await this.prisma.account.create({
-      data: {
-        accountId: normalizedEmail,
-        providerId: 'credentials',
-        userId: studentUserId.value,
-        password: passwordHash,
-        scope: 'student',
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-    });
 
     return {
       id: studentUserId.value,

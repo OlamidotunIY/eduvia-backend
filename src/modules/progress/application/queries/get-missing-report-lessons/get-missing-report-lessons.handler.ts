@@ -1,5 +1,5 @@
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
-import { PrismaService } from '@modules/shared';
+import { IProgressReadRepository } from '../../../domain';
 import { GetMissingReportLessonsQuery } from './get-missing-report-lessons.query';
 import { MissingReportLessonItemDto } from './missing-report-lessons.dto';
 
@@ -8,86 +8,23 @@ export class GetMissingReportLessonsHandler
   implements
     IQueryHandler<GetMissingReportLessonsQuery, MissingReportLessonItemDto[]>
 {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly progressReadRepo: IProgressReadRepository) {}
 
   async execute(
     query: GetMissingReportLessonsQuery,
   ): Promise<MissingReportLessonItemDto[]> {
     const { orgId, filters } = query;
-    const now = new Date();
 
-    // 1. Fetch existing report lesson IDs & subjects in parallel
-    const [existingReports, orgSubjects] = await Promise.all([
-      this.prisma.lessonReport.findMany({
-        where: { orgId },
-        select: { lessonId: true },
-      }),
-      this.prisma.organizationSubject.findMany({
-        where: { orgId },
-        select: { id: true, name: true },
-      }),
-    ]);
-
-    const reportedLessonIds = existingReports.map((r) => r.lessonId);
-    const subjectMap = new Map(orgSubjects.map((s) => [s.id, s.name]));
-
-    // 2. Fetch past / completed lessons without a report
-    const lessons = await this.prisma.lesson.findMany({
-      where: {
-        orgId,
-        ...(filters?.classroomId ? { classroomId: filters.classroomId } : {}),
-        ...(filters?.teacherId ? { teacherId: filters.teacherId } : {}),
-        ...(reportedLessonIds.length > 0
-          ? { id: { notIn: reportedLessonIds } }
-          : {}),
-        OR: [
-          { status: { in: ['COMPLETED', 'MARKING'] } },
-          { status: 'SCHEDULED', scheduledAt: { lt: now } },
-        ],
-      },
-      include: {
-        classroom: {
-          select: {
-            id: true,
-            name: true,
-            subjectId: true,
-            enrollments: {
-              where: { status: 'active' },
-              select: { studentId: true },
-            },
-          },
-        },
-      },
-      orderBy: { scheduledAt: 'desc' },
-    });
+    const { orgSubjects, lessons, users } =
+      await this.progressReadRepo.getMissingReportLessonsData(orgId, filters);
 
     if (lessons.length === 0) {
       return [];
     }
 
-    // 3. Batch fetch teachers and enrolled students
-    const userIds = Array.from(
-      new Set([
-        ...lessons.map((l) => l.teacherId),
-        ...lessons.flatMap((l) =>
-          l.classroom.enrollments.map((e) => e.studentId),
-        ),
-      ]),
-    );
-
-    const users = await this.prisma.user.findMany({
-      where: { id: { in: userIds } },
-      select: {
-        id: true,
-        firstName: true,
-        lastName: true,
-        email: true,
-        image: true,
-      },
-    });
+    const subjectMap = new Map(orgSubjects.map((s) => [s.id, s.name]));
     const userMap = new Map(users.map((u) => [u.id, u]));
 
-    // 4. Map results
     let items: MissingReportLessonItemDto[] = lessons.map((l) => {
       const teacher = userMap.get(l.teacherId);
       const teacherName = teacher

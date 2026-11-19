@@ -6,6 +6,7 @@ import {
   BcryptPasswordHashAdapter,
   IPasswordHashPort,
   IUserQueryPort,
+  WsJwtGuard,
 } from '@modules/shared';
 import { UserEventProcessor } from './infrastructure/messaging';
 import { CreatePendingRegistrationHandler } from './application/commands/create-pending-registration/create-pending-registration.handler';
@@ -23,6 +24,7 @@ import {
   IParentProfileRepository,
   IStudentProfileRepository,
   ITeacherProfileRepository,
+  IUserReadRepository,
   IUserRepository,
 } from './domain/repository';
 import {
@@ -30,6 +32,7 @@ import {
   PrismaParentProfileRepository,
   PrismaStudentProfileRepository,
   PrismaTeacherProfileRepository,
+  PrismaUserReadRepository,
   PrismaUserRepository,
   StudentProfileMapper,
   TeacherProfileMapper,
@@ -37,6 +40,7 @@ import {
   UserQueryAdapter,
 } from './infrastructure';
 import { UserController, UserService } from './presentation';
+import { UserGateway } from './presentation/gateways/user.gateway';
 
 const CommandHandlers = [
   CreatePendingRegistrationHandler,
@@ -54,6 +58,8 @@ const QueryHandlers = [GetUserByEmailHandler, GetUserByIdHandler, GetParentStude
   controllers: [UserController],
   providers: [
     AuthGuard,
+    WsJwtGuard,
+    UserGateway,
     UserService,
     UserMapper,
     ParentProfileMapper,
@@ -61,6 +67,7 @@ const QueryHandlers = [GetUserByEmailHandler, GetUserByIdHandler, GetParentStude
     TeacherProfileMapper,
     { provide: IPasswordHashPort, useClass: BcryptPasswordHashAdapter },
     { provide: IUserRepository, useClass: PrismaUserRepository },
+    { provide: IUserReadRepository, useClass: PrismaUserReadRepository },
     { provide: IParentProfileRepository, useClass: PrismaParentProfileRepository },
     { provide: IStudentProfileRepository, useClass: PrismaStudentProfileRepository },
     { provide: ITeacherProfileRepository, useClass: PrismaTeacherProfileRepository },
@@ -69,6 +76,6 @@ const QueryHandlers = [GetUserByEmailHandler, GetUserByIdHandler, GetParentStude
     ...EventProcessors,
     ...QueryHandlers,
   ],
-  exports: [IUserQueryPort],
+  exports: [IUserQueryPort, UserGateway],
 })
 export class UserModule {}

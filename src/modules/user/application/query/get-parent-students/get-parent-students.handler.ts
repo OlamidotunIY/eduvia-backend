@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
+import { IUserReadRepository } from '../../../domain';
 import { GetParentStudentsQuery } from './get-parent-students.query';
-import { PrismaService } from '@modules/shared';
 
 export interface ParentChildDto {
   id: string;
@@ -26,65 +26,33 @@ export interface ParentChildDto {
 export class GetParentStudentsHandler
   implements IQueryHandler<GetParentStudentsQuery, ParentChildDto[]>
 {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly userReadRepository: IUserReadRepository) {}
 
   async execute(query: GetParentStudentsQuery): Promise<ParentChildDto[]> {
-    const parent = await this.prisma.parentProfile.findUnique({
-      where: { userId: query.parentUserId },
-    });
+    const data = await this.userReadRepository.findParentStudentsReadData(
+      query.parentUserId,
+    );
 
-    if (!parent) {
+    if (!data || data.profiles.length === 0) {
       return [];
     }
 
-    const profiles = await this.prisma.studentProfile.findMany({
-      where: { parentId: parent.id },
-      orderBy: { createdAt: 'desc' },
-    });
+    const userMap = new Map(data.users.map((u) => [u.id, u]));
+    const subjectMap = new Map(data.subjects.map((s) => [s.id, s.name]));
 
-    if (profiles.length === 0) {
-      return [];
-    }
-
-    const studentIds = profiles.map((p) => p.id);
-
-    const [users, enrollments, summaries] = await Promise.all([
-      this.prisma.user.findMany({
-        where: { id: { in: studentIds } },
-      }),
-      this.prisma.studentEnrollment.findMany({
-        where: { studentId: { in: studentIds }, status: 'active' },
-        include: { classroom: true },
-      }),
-      this.prisma.studentProgressSummary.findMany({
-        where: { studentId: { in: studentIds } },
-      }),
-    ]);
-
-    const userMap = new Map(users.map((u) => [u.id, u]));
-
-    const subjectIds = [
-      ...new Set(enrollments.map((e) => e.classroom.subjectId).filter(Boolean)),
-    ];
-    const subjects =
-      subjectIds.length > 0
-        ? await this.prisma.platformSubject.findMany({
-            where: { id: { in: subjectIds } },
-          })
-        : [];
-    const subjectMap = new Map(subjects.map((s) => [s.id, s.name]));
-
-    return profiles.map((profile) => {
+    return data.profiles.map((profile) => {
       const user = userMap.get(profile.id);
-      const childEnrollments = enrollments.filter(
+      const childEnrollments = data.enrollments.filter(
         (e) => e.studentId === profile.id,
       );
       const enrolledSubjectNames = childEnrollments.map(
         (e) =>
-          subjectMap.get(e.classroom.subjectId) || e.classroom.name || 'General Studies',
+          subjectMap.get(e.classroom.subjectId) ||
+          e.classroom.name ||
+          'General Studies',
       );
 
-      const childSummaries = summaries.filter(
+      const childSummaries = data.summaries.filter(
         (s) => s.studentId === profile.id,
       );
       const totalLessons = childSummaries.reduce(
@@ -103,7 +71,9 @@ export class GetParentStudentsHandler
         .filter((v): v is number => v !== null && v !== undefined);
       const masteryPercentage =
         validScores.length > 0
-          ? Math.round(validScores.reduce((a, b) => a + b, 0) / validScores.length)
+          ? Math.round(
+              validScores.reduce((a, b) => a + b, 0) / validScores.length,
+            )
           : 75;
 
       return {

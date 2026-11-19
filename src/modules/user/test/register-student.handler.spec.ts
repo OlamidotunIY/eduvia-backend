@@ -7,9 +7,10 @@ import {
   IUserRepository,
   ParentProfile,
   ParentProfileId,
+  StudentCredentialsAccountRequestedEvent,
   UserId,
 } from '../domain';
-import { IPasswordHashPort, PrismaService } from '@modules/shared';
+import { IPasswordHashPort } from '@modules/shared';
 
 describe('RegisterStudentHandler', () => {
   let handler: RegisterStudentHandler;
@@ -17,9 +18,6 @@ describe('RegisterStudentHandler', () => {
   let studentProfileRepository: jest.Mocked<IStudentProfileRepository>;
   let userRepository: jest.Mocked<IUserRepository>;
   let passwordHashPort: jest.Mocked<IPasswordHashPort>;
-  let prisma: {
-    account: { create: jest.Mock };
-  };
 
   beforeEach(() => {
     parentProfileRepository = {
@@ -41,22 +39,15 @@ describe('RegisterStudentHandler', () => {
       compare: jest.fn(),
     };
 
-    prisma = {
-      account: {
-        create: jest.fn().mockResolvedValue({ id: 'acc-1' }),
-      },
-    };
-
     handler = new RegisterStudentHandler(
       parentProfileRepository,
       studentProfileRepository,
       userRepository,
       passwordHashPort,
-      prisma as unknown as PrismaService,
     );
   });
 
-  it('should successfully register a student with credentials and student profile', async () => {
+  it('should successfully register a student and request credentials account creation via domain event', async () => {
     const parentUserId = UserId.create();
     const parentProfile = ParentProfile.create({
       id: ParentProfileId.create(),
@@ -88,28 +79,28 @@ describe('RegisterStudentHandler', () => {
     expect(result.lastName).toBe('Adebayo');
     expect(result.gradeLevel).toBe('Grade 6');
 
-    // Verify user saved with active status
+    // Verify user saved with active status and domain event for AuthModule
     expect(userRepository.save).toHaveBeenCalledTimes(1);
     const savedUser = userRepository.save.mock.calls[0][0];
     expect(savedUser.email).toBe('timi@adebayo.family');
     expect(savedUser.emailVerified).toBe(true);
+    const events = savedUser.pullDomainEvents();
+    expect(events).toHaveLength(1);
+    expect(events[0]).toBeInstanceOf(StudentCredentialsAccountRequestedEvent);
+    expect((events[0] as StudentCredentialsAccountRequestedEvent).payload).toEqual(
+      expect.objectContaining({
+        userId: result.id,
+        email: 'timi@adebayo.family',
+        passwordHash: 'hashed_secret_password',
+        scope: 'student',
+      }),
+    );
 
     // Verify student profile saved
     expect(studentProfileRepository.save).toHaveBeenCalledTimes(1);
     const savedProfile = studentProfileRepository.save.mock.calls[0][0];
     expect(savedProfile.parentId.value).toBe(parentProfile.id.value);
-
-    // Verify password hashed and credentials account created
     expect(passwordHashPort.hash).toHaveBeenCalledWith('Secret123!');
-    expect(prisma.account.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        accountId: 'timi@adebayo.family',
-        providerId: 'credentials',
-        userId: result.id,
-        password: 'hashed_secret_password',
-        scope: 'student',
-      }),
-    });
   });
 
   it('should throw ConflictException if email is already registered', async () => {
@@ -134,7 +125,6 @@ describe('RegisterStudentHandler', () => {
 
     await expect(handler.execute(command)).rejects.toThrow(ConflictException);
     expect(userRepository.save).not.toHaveBeenCalled();
-    expect(prisma.account.create).not.toHaveBeenCalled();
   });
 
   it('should auto-create ParentProfile if parent profile does not exist yet', async () => {

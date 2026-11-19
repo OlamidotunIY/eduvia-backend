@@ -1,6 +1,6 @@
-import { Optional } from '@nestjs/common';
+import { Inject, Optional } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
-import { PrismaService } from '@modules/shared';
+import { IAssessmentQueryPort } from '@modules/shared';
 import { ListBoardQuestionsQuery } from './list-board-questions.query';
 import { BoardQuestionDto } from './list-board-questions.dto';
 import { enrichBoardQuestions } from '../enrich-board-questions';
@@ -12,11 +12,13 @@ export class ListBoardQuestionsHandler
 {
   constructor(
     private readonly questionRepository: IBoardQuestionRepository,
-    @Optional() private readonly prisma?: PrismaService,
+    @Optional()
+    @Inject(IAssessmentQueryPort)
+    private readonly assessmentQueryPort?: IAssessmentQueryPort,
   ) {}
 
   async execute(query: ListBoardQuestionsQuery): Promise<BoardQuestionDto[]> {
     const questions = await this.questionRepository.findByBoardId(query.boardId);
-    return enrichBoardQuestions(questions, this.prisma);
+    return enrichBoardQuestions(questions, this.assessmentQueryPort);
   }
 }

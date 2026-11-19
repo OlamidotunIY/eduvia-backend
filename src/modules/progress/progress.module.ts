@@ -20,12 +20,14 @@ import {
   IReportCommentRepository,
   IStudentProgressSummaryRepository,
   IOrgAnalyticsSnapshotRepository,
+  IProgressReadRepository,
 } from './domain/repository';
 import {
   PrismaLessonReportRepository,
   PrismaReportCommentRepository,
   PrismaStudentProgressSummaryRepository,
   PrismaOrgAnalyticsSnapshotRepository,
+  PrismaProgressReadRepository,
 } from './infrastructure/persistence/repository';
 import { ProgressEventProcessor } from './infrastructure/messaging/listeners';
 import { ProgressAnalyticsScheduler } from './infrastructure/messaging/scheduler';
@@ -60,6 +62,10 @@ const repositories = [
   {
     provide: IOrgAnalyticsSnapshotRepository,
     useClass: PrismaOrgAnalyticsSnapshotRepository,
+  },
+  {
+    provide: IProgressReadRepository,
+    useClass: PrismaProgressReadRepository,
   },
 ];
 

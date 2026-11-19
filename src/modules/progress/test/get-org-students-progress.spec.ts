@@ -3,17 +3,11 @@ import { GetOrgStudentsProgressQuery } from '../application/queries/get-org-stud
 
 describe('GetOrgStudentsProgressHandler mastery scale normalization', () => {
   it('normalizes 0-1 mastery decimals to 0-100 percentages for tier classification', async () => {
-    const mockPrisma: any = {
-      classroom: {
-        findMany: jest
-          .fn()
-          .mockResolvedValue([{ id: 'c1', name: 'Math', subjectId: 's1' }]),
-      },
-      organizationSubject: {
-        findMany: jest.fn().mockResolvedValue([{ id: 's1', name: 'Math' }]),
-      },
-      studentEnrollment: {
-        findMany: jest.fn().mockResolvedValue([
+    const mockReadRepo: any = {
+      getOrgStudentsProgressData: jest.fn().mockResolvedValue({
+        orgClassrooms: [{ id: 'c1', name: 'Math', subjectId: 's1' }],
+        orgSubjects: [{ id: 's1', name: 'Math' }],
+        enrollments: [
           {
             studentId: 'stu-1',
             classroom: { id: 'c1', name: 'Math', subjectId: 's1' },
@@ -22,17 +16,13 @@ describe('GetOrgStudentsProgressHandler mastery scale normalization', () => {
             studentId: 'stu-2',
             classroom: { id: 'c1', name: 'Math', subjectId: 's1' },
           },
-        ]),
-      },
-      user: {
-        findMany: jest.fn().mockResolvedValue([
+        ],
+        users: [
           { id: 'stu-1', firstName: 'Alice', lastName: 'A', email: 'a@t.com', image: null },
           { id: 'stu-2', firstName: 'Bob', lastName: 'B', email: 'b@t.com', image: null },
-        ]),
-      },
-      studentProfile: { findMany: jest.fn().mockResolvedValue([]) },
-      studentProgressSummary: {
-        findMany: jest.fn().mockResolvedValue([
+        ],
+        profiles: [],
+        progressSummaries: [
           {
             studentId: 'stu-1',
             totalLessonsAttended: 4,
@@ -59,12 +49,12 @@ describe('GetOrgStudentsProgressHandler mastery scale normalization', () => {
             lastLessonAt: new Date(),
             lastUpdatedAt: new Date(),
           },
-        ]),
-      },
-      lessonReport: { findMany: jest.fn().mockResolvedValue([]) },
+        ],
+        submittedReports: [],
+      }),
     };
 
-    const handler = new GetOrgStudentsProgressHandler(mockPrisma);
+    const handler = new GetOrgStudentsProgressHandler(mockReadRepo);
     const result = await handler.execute(new GetOrgStudentsProgressQuery('org-1'));
 
     const alice = result.students.find((s) => s.studentId === 'stu-1')!;

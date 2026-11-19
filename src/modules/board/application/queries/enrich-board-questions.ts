@@ -1,10 +1,10 @@
-import type { PrismaService } from '@modules/shared';
+import type { IAssessmentQueryPort } from '@modules/shared';
 import type { BoardQuestion } from '../../domain';
 import type { BoardQuestionDto } from './get-board-by-id/get-board-by-id.dto';
 
 export async function enrichBoardQuestions(
   questions: BoardQuestion[],
-  prisma?: PrismaService,
+  assessmentQueryPort?: IAssessmentQueryPort,
 ): Promise<BoardQuestionDto[]> {
   const base: BoardQuestionDto[] = questions.map((q) => ({
     id: q.id.unpack(),
@@ -18,16 +18,12 @@ export async function enrichBoardQuestions(
     maxMarks: q.maxMarks,
   }));
 
-  if (!prisma || base.length === 0) {
+  if (!assessmentQueryPort || base.length === 0) {
     return base;
   }
 
   const ids = [...new Set(base.map((q) => q.questionId))];
-  const records = await prisma.question.findMany({
-    where: { id: { in: ids } },
-    include: { options: true },
-  });
-
+  const records = await assessmentQueryPort.getQuestionsByIds(ids);
   const byId = new Map(records.map((r) => [r.id, r]));
 
   return base.map((item) => {

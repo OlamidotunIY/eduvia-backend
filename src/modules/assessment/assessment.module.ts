@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { CqrsModule } from '@nestjs/cqrs';
 import { BullModule } from '@nestjs/bullmq';
 import {
@@ -81,7 +81,7 @@ const repositories = [
   imports: [
     CqrsModule,
     OrgModule,
-    BoardModule,
+    forwardRef(() => BoardModule),
     ClassroomModule,
     UserModule,
     BullModule.registerQueue(

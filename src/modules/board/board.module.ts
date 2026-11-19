@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { CqrsModule } from '@nestjs/cqrs';
 import { BullModule } from '@nestjs/bullmq';
 import {
@@ -6,9 +6,12 @@ import {
   IBoardQueryPort,
   FirebaseStorageService,
   OrganizationPermissionGuard,
+  WsJwtGuard,
 } from '@modules/shared';
+import { UserModule } from '@modules/user';
 import { OrgModule } from '../org/org.module';
 import { ClassroomModule } from '../classroom/classroom.module';
+import { AssessmentModule } from '../assessment/assessment.module';
 import {
   CreateBoardHandler,
   SwitchBoardModeHandler,
@@ -62,6 +65,7 @@ import {
   BoardDocumentService,
 } from './infrastructure/sharedb';
 import { BoardController } from './presentation/controllers';
+import { BoardGateway } from './presentation/gateways/board.gateway';
 import { BoardService } from './presentation/services';
 
 const commandHandlers = [
@@ -125,6 +129,8 @@ const repositories = [
     CqrsModule,
     OrgModule,
     ClassroomModule,
+    UserModule,
+    forwardRef(() => AssessmentModule),
     BullModule.registerQueue(
       { name: 'board-events' },
       { name: 'classroom-events' },
@@ -133,7 +139,9 @@ const repositories = [
   controllers: [BoardController],
   providers: [
     AuthGuard,
+    WsJwtGuard,
     OrganizationPermissionGuard,
+    BoardGateway,
     FirebaseStorageService,
     BoardService,
     BoardOtService,
@@ -161,6 +169,7 @@ const repositories = [
     BoardStorageService,
     ShareDBBackendService,
     BoardDocumentService,
+    BoardGateway,
   ],
 })
 export class BoardModule {}
