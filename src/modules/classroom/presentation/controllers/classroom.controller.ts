@@ -178,6 +178,23 @@ export class ClassroomController {
     );
   }
 
+  @Delete('classrooms/:classroomId')
+  @RequireOrganizationPermissions(OrganizationPermission.CLASSROOMS_UPDATE)
+  async deleteClassroom(
+    @Param('organizationId') organizationId: string,
+    @Param('classroomId') classroomId: string,
+    @CurrentUser() currentUser: CurrentUserPayload,
+    @CorrelationId() correlationId: string,
+    @CurrentOrganizationAuthorization() auth?: OrganizationAuthorizationDTO,
+  ) {
+    return this.classroomService.deleteClassroom(
+      organizationId,
+      classroomId,
+      correlationId,
+      this.ownershipActor(currentUser, auth),
+    );
+  }
+
   @Post('classrooms/:classroomId/reopen')
   @RequireOrganizationPermissions(OrganizationPermission.CLASSROOMS_UPDATE)
   async reopenClassroom(

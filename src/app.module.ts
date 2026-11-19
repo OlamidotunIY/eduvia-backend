@@ -24,10 +24,10 @@ import { AssessmentModule } from './modules/assessment/assessment.module';
 import { CurriculumModule } from './modules/curriculum/curriculum.module';
 import { ProgressModule } from './modules/progress/progress.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { MessagingModule } from './modules/messaging/messaging.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { PlatformAdminModule } from './modules/platform-admin/platform-admin.module';
 import { AiModule } from './modules/ai/ai.module';
-import { WebSocketModule } from './modules/websocket/websocket.module';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -67,10 +67,10 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     CurriculumModule,
     ProgressModule,
     NotificationsModule,
+    MessagingModule,
     BillingModule,
     PlatformAdminModule,
     AiModule,
-    WebSocketModule,
   ],
   controllers: [AppController],
   providers: [

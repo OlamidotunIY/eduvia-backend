@@ -5,6 +5,7 @@ import { RecurrencePattern } from '../value-objects/recurrence-pattern.vo';
 import { ClassroomCreatedEvent } from '../events/classroom-created.event';
 import { ClassroomPausedEvent } from '../events/classroom-paused.event';
 import { ClassroomClosedEvent } from '../events/classroom-closed.event';
+import { ClassroomDeletedEvent } from '../events/classroom-deleted.event';
 import { ClassroomTeacherChangedEvent } from '../events/classroom-teacher-changed.event';
 import { ClassroomRecurrenceUpdatedEvent } from '../events/classroom-recurrence-updated.event';
 import { ClassroomInvariantError } from '../errors/classroom-invariant.error';
@@ -117,6 +118,7 @@ export class Classroom extends AggregateRoot<ClassroomId> {
           props.orgId,
           props.primaryTeacherId,
           props.subjectId,
+          props.name.trim(),
         ),
         props.correlationId ?? id.value,
       ),
@@ -167,6 +169,16 @@ export class Classroom extends AggregateRoot<ClassroomId> {
       new ClassroomClosedEvent(
         this.id.value,
         new ClassroomClosedEvent.Payload(this.id.value, this.orgId),
+        correlationId ?? this.id.value,
+      ),
+    );
+  }
+
+  public delete(correlationId?: string): void {
+    this.addDomainEvent(
+      new ClassroomDeletedEvent(
+        this.id.value,
+        new ClassroomDeletedEvent.Payload(this.id.value, this.orgId),
         correlationId ?? this.id.value,
       ),
     );

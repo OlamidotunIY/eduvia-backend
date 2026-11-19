@@ -17,4 +17,6 @@ export abstract class IConversationRepository extends BaseRepository<Conversatio
   ): Promise<Conversation | null>;
 
   public abstract findByClassroomId(classroomId: string): Promise<Conversation | null>;
+
+  public abstract deleteByClassroomId(classroomId: string): Promise<void>;
 }

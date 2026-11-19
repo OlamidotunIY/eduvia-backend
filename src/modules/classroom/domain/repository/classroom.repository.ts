@@ -6,4 +6,5 @@ export abstract class IClassroomRepository extends BaseRepository<Classroom, Cla
   public abstract findByOrgId(orgId: string): Promise<Classroom[]>;
   public abstract findByTeacherId(orgId: string, teacherId: string): Promise<Classroom[]>;
   public abstract findActive(): Promise<Classroom[]>;
+  public abstract deleteAggregate(classroom: Classroom): Promise<void>;
 }

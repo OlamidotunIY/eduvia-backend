@@ -5,6 +5,7 @@ import {
   CreateClassroomResult,
   PauseClassroomCommand,
   CloseClassroomCommand,
+  DeleteClassroomCommand,
   ReopenClassroomCommand,
   UpdateClassroomCommand,
   EnrollStudentCommand,
@@ -178,6 +179,22 @@ export class ClassroomService {
   ): Promise<{ success: boolean }> {
     return this.commandBus.execute(
       new CloseClassroomCommand({
+        classroomId,
+        orgId,
+        correlationId,
+        ...actor,
+      }),
+    );
+  }
+
+  async deleteClassroom(
+    orgId: string,
+    classroomId: string,
+    correlationId?: string,
+    actor?: TeacherOwnershipActor,
+  ): Promise<{ success: boolean }> {
+    return this.commandBus.execute(
+      new DeleteClassroomCommand({
         classroomId,
         orgId,
         correlationId,

@@ -1,6 +1,7 @@
 export * from './create-classroom';
 export * from './pause-classroom';
 export * from './close-classroom';
+export * from './delete-classroom';
 export * from './update-classroom';
 export * from './enroll-student';
 export * from './remove-student';

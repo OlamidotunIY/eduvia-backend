@@ -10,7 +10,6 @@ describe('Classroom & Lesson Teacher Ownership Enforcement', () => {
     const handler = new CreateClassroomHandler(
       { save: jest.fn() } as any,
       { materializeClassroom: jest.fn() } as any,
-      {} as any,
     );
 
     await expect(

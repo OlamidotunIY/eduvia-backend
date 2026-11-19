@@ -1,4 +1,4 @@
-import { PrismaBaseRepository, PrismaService } from '@modules/shared';
+import { OutboxWakeup, PrismaBaseRepository, PrismaService } from '@modules/shared';
 import { Injectable } from '@nestjs/common';
 import {
   Conversation,
@@ -6,7 +6,7 @@ import {
   IConversationRepository,
   ConversationType,
 } from '../../../domain';
-import { Conversation as PrismaConversation } from '@generated/prisma/client';
+import { Conversation as PrismaConversation, Prisma } from '@generated/prisma/client';
 import { ConversationMapper } from '../mappers/conversation.mapper';
 import { MessageMapper } from '../mappers/message.mapper';
 
@@ -23,7 +23,7 @@ export class PrismaConversationRepository
     super(prisma, conversationMapper);
   }
 
-  protected get delegate() {
+  protected get delegate(): any {
     return this.prisma.conversation;
   }
 
@@ -57,14 +57,16 @@ export class PrismaConversationRepository
     const conversationId = entity.id.unpack();
     const events = entity.pullDomainEvents();
 
+    const persistenceData = {
+      ...data,
+      participants: data.participants as Prisma.InputJsonValue,
+    };
+
     await this.prisma.$transaction(async (tx) => {
       await tx.conversation.upsert({
         where: { id: conversationId },
-        create: {
-          id: conversationId,
-          ...data,
-        },
-        update: data,
+        create: persistenceData,
+        update: persistenceData,
       });
 
       for (const message of entity.messages) {
@@ -72,10 +74,7 @@ export class PrismaConversationRepository
         const messageId = message.id.unpack();
         await tx.message.upsert({
           where: { id: messageId },
-          create: {
-            id: messageId,
-            ...messageData,
-          },
+          create: messageData,
           update: messageData,
         });
       }
@@ -96,6 +95,10 @@ export class PrismaConversationRepository
         });
       }
     });
+
+    if (events.length > 0) {
+      OutboxWakeup.notify();
+    }
   }
 
   public async findByParticipant(userId: string, orgId?: string): Promise<Conversation[]> {
@@ -179,5 +182,11 @@ export class PrismaConversationRepository
     });
 
     return record ? this.conversationMapper.toDomain(record) : null;
+  }
+
+  public async deleteByClassroomId(classroomId: string): Promise<void> {
+    await this.prisma.conversation.deleteMany({
+      where: { classroomId },
+    });
   }
 }

@@ -37,10 +37,7 @@ export class PrismaMessageRepository implements IMessageRepository {
 
     await this.prisma.message.upsert({
       where: { id: messageId },
-      create: {
-        id: messageId,
-        ...data,
-      },
+      create: data,
       update: data,
     });
   }
