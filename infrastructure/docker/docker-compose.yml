@@ -1,7 +1,7 @@
 # ==============================================================================
 # Eduvia — Local Development Stack
 # Usage: docker compose -f infrastructure/docker/docker-compose.yml up -d
-# Services: MySQL 8.0, Redis 7 (BullMQ & Cache)
+# Services: MySQL 8.0, Redis 7 (BullMQ & Cache), Elasticsearch 8.17.0 (Search & AI RAG)
 #
 # All data is persisted in named volumes so containers can be recreated without data loss.
 # Stop and remove everything (including volumes): docker compose -f infrastructure/docker/docker-compose.yml down -v
@@ -57,6 +57,28 @@ services:
       timeout: 5s
       retries: 5
 
+  # ── Elasticsearch 8.x ──────────────────────────────────────────────────────
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.17.0
+    container_name: eduvia-elasticsearch
+    restart: unless-stopped
+    networks:
+      - eduvia-net
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    ports:
+      - "9200:9200"
+    volumes:
+      - es_data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
 # ── Shared network ────────────────────────────────────────────────────────────
 networks:
   eduvia-net:
@@ -67,3 +89,4 @@ networks:
 volumes:
   mysql_data:
   redis_data:
+  es_data:
