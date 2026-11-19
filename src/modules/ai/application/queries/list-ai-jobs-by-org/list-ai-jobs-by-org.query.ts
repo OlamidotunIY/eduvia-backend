@@ -6,6 +6,7 @@ export class ListAiJobsByOrgQuery {
     public readonly options?: {
       type?: AiJobType;
       status?: AiJobStatus;
+      requestedBy?: string;
       limit?: number;
       offset?: number;
     },

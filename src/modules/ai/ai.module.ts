@@ -2,7 +2,18 @@ import { Module } from '@nestjs/common';
 import { CqrsModule } from '@nestjs/cqrs';
 import { BullModule } from '@nestjs/bullmq';
 import { ConfigModule } from '@nestjs/config';
-import { IAiQueryPort } from '@modules/shared';
+import {
+  AuthGuard,
+  IAiQueryPort,
+  OrganizationPermissionGuard,
+} from '@modules/shared';
+import { OrgModule } from '../org/org.module';
+import { BillingModule } from '../billing/billing.module';
+import { PlatformAdminModule } from '../platform-admin/platform-admin.module';
+import { ClassroomModule } from '../classroom/classroom.module';
+import { BoardModule } from '../board/board.module';
+import { AssessmentModule } from '../assessment/assessment.module';
+import { UserModule } from '../user/user.module';
 
 // Domain Repositories & Ports
 import {
@@ -40,12 +51,20 @@ import {
   AiController,
   AiPromptTemplateController,
 } from './presentation/controllers';
+import { PlatformSuperAdminGuard } from './presentation/guards/platform-super-admin.guard';
 import { AiService } from './presentation/services';
 
 @Module({
   imports: [
     CqrsModule,
     ConfigModule,
+    OrgModule,
+    BillingModule,
+    PlatformAdminModule,
+    ClassroomModule,
+    BoardModule,
+    AssessmentModule,
+    UserModule,
     BullModule.registerQueue({
       name: 'ai-events',
     }),
@@ -55,6 +74,9 @@ import { AiService } from './presentation/services';
     AiPromptTemplateController,
   ],
   providers: [
+    AuthGuard,
+    OrganizationPermissionGuard,
+    PlatformSuperAdminGuard,
     // Presentation Service
     AiService,
 

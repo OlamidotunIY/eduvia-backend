@@ -14,6 +14,7 @@ import {
   Prisma,
 } from '@generated/prisma/client';
 import { AiJobMapper } from '../mappers/ai-job.mapper';
+import { estimateCostFromTotalTokens } from '../../services/ai-provider.utils';
 
 @Injectable()
 export class PrismaAiJobRepository
@@ -76,6 +77,9 @@ export class PrismaAiJobRepository
     if (options?.status) {
       where.status = options.status as any;
     }
+    if (options?.requestedBy) {
+      where.requestedBy = options.requestedBy;
+    }
 
     const records = await this.prisma.aIJob.findMany({
       where,
@@ -88,7 +92,7 @@ export class PrismaAiJobRepository
 
   public async countByOrg(
     orgId: string,
-    options?: { type?: AiJobType; status?: AiJobStatus },
+    options?: { type?: AiJobType; status?: AiJobStatus; requestedBy?: string },
   ): Promise<number> {
     const where: Prisma.AIJobWhereInput = { orgId };
     if (options?.type) {
@@ -97,13 +101,17 @@ export class PrismaAiJobRepository
     if (options?.status) {
       where.status = options.status as any;
     }
+    if (options?.requestedBy) {
+      where.requestedBy = options.requestedBy;
+    }
 
     return this.prisma.aIJob.count({ where });
   }
 
-  public async getCostSummaryByOrg(): Promise<AiCostSummary[]> {
+  public async getCostSummaryByOrg(orgId?: string): Promise<AiCostSummary[]> {
     const grouped = await this.prisma.aIJob.groupBy({
-      by: ['orgId'],
+      by: ['orgId', 'provider', 'model'],
+      ...(orgId ? { where: { orgId } } : {}),
       _sum: {
         tokensUsed: true,
       },
@@ -112,11 +120,29 @@ export class PrismaAiJobRepository
       },
     });
 
-    return grouped.map((g) => ({
-      orgId: g.orgId,
-      totalTokens: g._sum.tokensUsed ?? 0,
-      totalJobs: g._count.id,
-    }));
+    const byOrg = new Map<string, AiCostSummary>();
+    for (const g of grouped) {
+      const tokens = g._sum.tokensUsed ?? 0;
+      const estimatedCost = estimateCostFromTotalTokens(
+        String(g.provider),
+        g.model,
+        tokens,
+      );
+      const existing = byOrg.get(g.orgId) ?? {
+        orgId: g.orgId,
+        totalTokens: 0,
+        totalJobs: 0,
+        estimatedCostUsd: 0,
+      };
+      existing.totalTokens += tokens;
+      existing.totalJobs += g._count.id;
+      existing.estimatedCostUsd = Number(
+        (existing.estimatedCostUsd + estimatedCost).toFixed(6),
+      );
+      byOrg.set(g.orgId, existing);
+    }
+
+    return Array.from(byOrg.values());
   }
 
   public async findLatestCompleted(

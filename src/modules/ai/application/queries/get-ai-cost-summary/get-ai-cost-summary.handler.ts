@@ -10,13 +10,14 @@ export class GetAiCostSummaryHandler
   constructor(private readonly jobRepository: IAiJobRepository) {}
 
   public async execute(
-    _query: GetAiCostSummaryQuery,
+    query: GetAiCostSummaryQuery,
   ): Promise<AiCostSummaryDto[]> {
-    const summaries = await this.jobRepository.getCostSummaryByOrg();
+    const summaries = await this.jobRepository.getCostSummaryByOrg(query.orgId);
     return summaries.map((s) => ({
       orgId: s.orgId,
       totalTokens: s.totalTokens,
       totalJobs: s.totalJobs,
+      estimatedCostUsd: s.estimatedCostUsd,
     }));
   }
 }

@@ -11,6 +11,9 @@ export interface GenerateTextParams {
 export interface AiGenerationResult {
   text: string;
   tokensUsed: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  estimatedCostUsd?: number;
   model: string;
   provider: AiProvider;
 }

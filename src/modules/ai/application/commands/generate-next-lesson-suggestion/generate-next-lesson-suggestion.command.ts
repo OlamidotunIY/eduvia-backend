@@ -31,6 +31,8 @@ export class GenerateNextLessonSuggestionCommand {
       provider?: AiProvider;
       model?: string;
       correlationId?: string;
+      sync?: boolean;
+      existingJobId?: string;
     },
   ) {}
 }

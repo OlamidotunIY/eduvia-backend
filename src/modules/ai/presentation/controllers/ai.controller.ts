@@ -1,68 +1,138 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Param,
   Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
-import { AuthGuard, CurrentUser, type CurrentUserPayload } from '@modules/shared';
+import { ApiTags } from '@nestjs/swagger';
+import {
+  AuthGuard,
+  CurrentOrganizationAuthorization,
+  CurrentOrganizationId,
+  CurrentUser,
+  hasOrgWideAcademicManagement,
+  OrganizationPermissionGuard,
+  RequireOrganizationPermissions,
+  type CurrentUserPayload,
+  type OrganizationAuthorizationDTO,
+} from '@modules/shared';
 import { AiService } from '../services/ai.service';
 import {
   GenerateQuestionsRequestDto,
   GenerateNextLessonSuggestionRequestDto,
 } from '../dto';
 import { AiJobType, AiJobStatus } from '../../domain';
+import { OrganizationPermission } from '../../../org/domain';
 
+@ApiTags('AI')
 @Controller('ai')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, OrganizationPermissionGuard)
 export class AiController {
   constructor(private readonly aiService: AiService) {}
 
+  private requireOrgId(orgId?: string): string {
+    if (!orgId) {
+      throw new ForbiddenException('Organization context is required');
+    }
+    return orgId;
+  }
+
   @Post('questions/generate')
+  @RequireOrganizationPermissions(
+    OrganizationPermission.AI_ASSISTANT_USE,
+    OrganizationPermission.QUESTIONS_CREATE,
+  )
   async generateQuestions(
     @CurrentUser() user: CurrentUserPayload,
+    @CurrentOrganizationId() orgId: string | undefined,
     @Body() dto: GenerateQuestionsRequestDto,
   ) {
-    const orgId = user.orgId;
+    const resolvedOrgId = this.requireOrgId(orgId);
     const requestedBy = user.userId || user.sub;
-    return this.aiService.generateQuestions(orgId, requestedBy, dto);
+    return this.aiService.generateQuestions(resolvedOrgId, requestedBy, dto);
   }
 
   @Post('suggestions/next-lesson')
+  @RequireOrganizationPermissions(OrganizationPermission.AI_ASSISTANT_USE)
   async generateNextLessonSuggestion(
     @CurrentUser() user: CurrentUserPayload,
+    @CurrentOrganizationId() orgId: string | undefined,
     @Body() dto: GenerateNextLessonSuggestionRequestDto,
   ) {
-    const orgId = user.orgId;
+    const resolvedOrgId = this.requireOrgId(orgId);
     const requestedBy = user.userId || user.sub;
-    return this.aiService.generateNextLessonSuggestion(orgId, requestedBy, dto);
+    return this.aiService.generateNextLessonSuggestion(
+      resolvedOrgId,
+      requestedBy,
+      dto,
+    );
   }
 
   @Get('jobs/:jobId')
-  async getJobById(@Param('jobId') jobId: string) {
-    return this.aiService.getJobById(jobId);
+  @RequireOrganizationPermissions(OrganizationPermission.AI_ASSISTANT_USE)
+  async getJobById(
+    @Param('jobId') jobId: string,
+    @CurrentUser() user: CurrentUserPayload,
+    @CurrentOrganizationId() orgId: string | undefined,
+    @CurrentOrganizationAuthorization() auth?: OrganizationAuthorizationDTO,
+  ) {
+    const resolvedOrgId = this.requireOrgId(orgId);
+    const actorUserId = user.userId || user.sub;
+    return this.aiService.getJobById(
+      jobId,
+      resolvedOrgId,
+      actorUserId,
+      !hasOrgWideAcademicManagement(auth),
+    );
   }
 
   @Get('jobs')
+  @RequireOrganizationPermissions(OrganizationPermission.AI_ASSISTANT_USE)
   async listJobs(
     @CurrentUser() user: CurrentUserPayload,
+    @CurrentOrganizationId() orgId: string | undefined,
+    @CurrentOrganizationAuthorization() auth?: OrganizationAuthorizationDTO,
     @Query('type') type?: AiJobType,
     @Query('status') status?: AiJobStatus,
     @Query('limit') limit?: number,
     @Query('offset') offset?: number,
   ) {
-    return this.aiService.listJobs(user.orgId, {
+    const resolvedOrgId = this.requireOrgId(orgId);
+    const actorUserId = user.userId || user.sub;
+    return this.aiService.listJobs(resolvedOrgId, {
       type,
       status,
+      requestedBy: hasOrgWideAcademicManagement(auth) ? undefined : actorUserId,
       limit: limit ? Number(limit) : undefined,
       offset: offset ? Number(offset) : undefined,
     });
   }
 
   @Post('jobs/:id/cancel')
-  async cancelJob(@Param('id') id: string) {
-    return this.aiService.cancelJob(id);
+  @RequireOrganizationPermissions(OrganizationPermission.AI_ASSISTANT_USE)
+  async cancelJob(
+    @Param('id') id: string,
+    @CurrentUser() user: CurrentUserPayload,
+    @CurrentOrganizationId() orgId: string | undefined,
+    @CurrentOrganizationAuthorization() auth?: OrganizationAuthorizationDTO,
+  ) {
+    const resolvedOrgId = this.requireOrgId(orgId);
+    const actorUserId = user.userId || user.sub;
+    return this.aiService.cancelJob(
+      id,
+      resolvedOrgId,
+      actorUserId,
+      !hasOrgWideAcademicManagement(auth),
+    );
+  }
+
+  @Get('orgs/:orgId/cost-summary')
+  @RequireOrganizationPermissions(OrganizationPermission.ANALYTICS_READ)
+  async getOrgCostSummary(@Param('orgId') orgId: string) {
+    return this.aiService.getCostSummary(orgId);
   }
 }
