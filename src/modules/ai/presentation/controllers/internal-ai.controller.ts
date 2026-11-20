@@ -14,13 +14,22 @@ import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { ApiExcludeController } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { AiInputMode } from '../../domain';
-import { AppendAiMessageCommand } from '../../application/commands';
+import {
+  AppendAiMessageCommand,
+  ExecuteAiReadToolCommand,
+  ExecuteAiReadToolResult,
+} from '../../application/commands';
 import {
   AiMessageDto,
+  GetAiToolsCatalogQuery,
+  GetAiToolsCatalogResult,
   GetInternalAiContextQuery,
   InternalAiContextDto,
 } from '../../application/queries';
-import { InternalAppendAiMessageRequestDto } from '../dto';
+import {
+  InternalAppendAiMessageRequestDto,
+  InternalExecuteAiToolRequestDto,
+} from '../dto';
 import {
   AiInternalGuard,
   AiInternalRequestContext,
@@ -44,6 +53,14 @@ export class InternalAiController {
       throw new ForbiddenException('Missing internal AI request context.');
     }
     return req.aiInternalContext;
+  }
+
+  private readHeader(
+    req: Request,
+    name: string,
+  ): string | undefined {
+    const val = req.headers[name] ?? req.headers[name.toLowerCase()];
+    return Array.isArray(val) ? val[0] : val;
   }
 
   @Get('context')
@@ -106,16 +123,39 @@ export class InternalAiController {
   }
 
   @Get('tools/catalog')
-  public getToolsCatalog(@Req() req: InternalAiHttpRequest): {
-    phase: number;
-    readOnlyMode: boolean;
-    tools: unknown[];
-  } {
-    this.requireContext(req);
-    return {
-      phase: 3,
-      readOnlyMode: true,
-      tools: [],
-    };
+  public async getToolsCatalog(
+    @Req() req: InternalAiHttpRequest,
+  ): Promise<GetAiToolsCatalogResult> {
+    const ctx = this.requireContext(req);
+    return this.queryBus.execute(
+      new GetAiToolsCatalogQuery(ctx.livePermissions),
+    );
+  }
+
+  @Post('tools/execute')
+  public async executeReadTool(
+    @Req() req: InternalAiHttpRequest,
+    @Body() dto: InternalExecuteAiToolRequestDto,
+  ): Promise<ExecuteAiReadToolResult> {
+    const ctx = this.requireContext(req);
+    const correlationId =
+      this.readHeader(req, 'x-correlation-id') ||
+      ctx.teacherContext.correlation_id ||
+      ctx.jti;
+    const idempotencyKey =
+      dto.idempotencyKey || this.readHeader(req, 'idempotency-key');
+
+    return this.commandBus.execute(
+      new ExecuteAiReadToolCommand(
+        ctx.teacherContext.org_id,
+        ctx.teacherContext.teacher_id,
+        ctx.teacherContext.conversation_id,
+        correlationId,
+        ctx.livePermissions,
+        dto.toolName,
+        dto.arguments ?? {},
+        idempotencyKey,
+      ),
+    );
   }
 }

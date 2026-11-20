@@ -1,0 +1,544 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
+import { QueryBus } from '@nestjs/cqrs';
+import {
+  IClassroomQueryPort,
+  IOrganizationQueryPort,
+  IUserQueryPort,
+} from '@modules/shared';
+import {
+  AI_READ_TOOL_CATALOG,
+  AiToolDescriptor,
+  findAiToolDescriptor,
+  stripToolIdentityOverrides,
+} from '../../domain';
+import { GetClassroomByIdQuery } from '../../../classroom/application/queries/get-classroom-by-id/get-classroom-by-id.query';
+import { GetClassroomStudentsQuery } from '../../../classroom/application/queries/get-classroom-students/get-classroom-students.query';
+import { GetLessonByIdQuery } from '../../../classroom/application/queries/get-lesson-by-id/get-lesson-by-id.query';
+import { ListClassroomsQuery } from '../../../classroom/application/queries/list-classrooms/list-classrooms.query';
+import { ListLessonsQuery } from '../../../classroom/application/queries/list-lessons/list-lessons.query';
+import { GetBoardByLessonIdQuery } from '../../../board/application/queries/get-board-by-lesson-id/get-board-by-lesson-id.query';
+import { ListBoardQuestionsQuery } from '../../../board/application/queries/list-board-questions/list-board-questions.query';
+import { ListStudentResponsesQuery } from '../../../board/application/queries/list-student-responses/list-student-responses.query';
+import { GetStudentMasteryQuery } from '../../../assessment/application/queries/get-student-mastery/get-student-mastery.query';
+import { GetLessonReportByLessonQuery } from '../../../progress/application/queries/get-lesson-report-by-lesson/get-lesson-report-by-lesson.query';
+import { GetMissingReportLessonsQuery } from '../../../progress/application/queries/get-missing-report-lessons/get-missing-report-lessons.query';
+import { GetOrgAnalyticsQuery } from '../../../progress/application/queries/get-org-analytics/get-org-analytics.query';
+import { GetStudentLessonHistoryQuery } from '../../../progress/application/queries/get-student-lesson-history/get-student-lesson-history.query';
+import { GetStudentProgressQuery } from '../../../progress/application/queries/get-student-progress/get-student-progress.query';
+import { GetOrganizationMembersQuery } from '../../../org/application/queries/get-org-members/get-org-members.query';
+import { GetConversationDetailQuery } from '../../../messaging/application/queries/get-conversation-detail/get-conversation-detail.query';
+import { GetUserConversationsQuery } from '../../../messaging/application/queries/get-user-conversations/get-user-conversations.query';
+import { OrganizationPermission } from '../../../org/domain';
+
+export interface AiToolExecutionScope {
+  orgId: string;
+  teacherId: string;
+  livePermissions: string[];
+}
+
+@Injectable()
+export class AiToolGatewayService {
+  constructor(
+    private readonly queryBus: QueryBus,
+    private readonly orgQueryPort: IOrganizationQueryPort,
+    private readonly userQueryPort: IUserQueryPort,
+    private readonly classroomQueryPort: IClassroomQueryPort,
+  ) {}
+
+  public listPermittedReadTools(livePermissions: string[]): AiToolDescriptor[] {
+    const allowedSet = new Set(livePermissions);
+    return AI_READ_TOOL_CATALOG.filter(
+      (tool) =>
+        tool.mode === 'read' && allowedSet.has(tool.requiredPermission),
+    );
+  }
+
+  public async executeReadTool(
+    scope: AiToolExecutionScope,
+    toolName: string,
+    rawArguments: Record<string, any>,
+  ): Promise<Record<string, any>> {
+    const descriptor = findAiToolDescriptor(toolName);
+    if (!descriptor) {
+      throw new ForbiddenException(`Unknown or unauthorized tool '${toolName}'.`);
+    }
+    if (descriptor.mode !== 'read') {
+      throw new ForbiddenException(
+        `Tool '${toolName}' requires approval workflow and is disabled in Read-Only mode.`,
+      );
+    }
+    if (!scope.livePermissions.includes(descriptor.requiredPermission)) {
+      throw new ForbiddenException(
+        `Teacher lacks permission '${descriptor.requiredPermission}' required by '${toolName}'.`,
+      );
+    }
+
+    const args = stripToolIdentityOverrides(rawArguments);
+
+    switch (descriptor.name) {
+      case 'get_my_classrooms':
+        return this.getMyClassrooms(scope, args);
+      case 'get_classroom_details':
+        return this.getClassroomDetails(scope, args);
+      case 'get_classroom_students':
+        return this.getClassroomStudents(scope, args);
+      case 'search_organization_students':
+        return this.searchOrganizationStudents(scope, args);
+      case 'get_student_academic_profile':
+        return this.getStudentAcademicProfile(scope, args);
+      case 'get_my_lessons':
+        return this.getMyLessons(scope, args);
+      case 'get_lesson_details':
+        return this.getLessonDetails(scope, args);
+      case 'get_assignment_details':
+        return this.getAssignmentDetails(scope, args);
+      case 'get_assignment_submissions':
+        return this.getAssignmentSubmissions(scope, args);
+      case 'get_student_progress':
+        return this.getStudentProgress(scope, args);
+      case 'get_lesson_report':
+        return this.getLessonReport(scope, args);
+      case 'get_organization_analytics':
+        return this.getOrganizationAnalytics(scope, args);
+      case 'get_classroom_messages':
+        return this.getClassroomMessages(scope, args);
+      default:
+        throw new ForbiddenException(`Tool '${toolName}' is not registered.`);
+    }
+  }
+
+  private hasOrgWideView(permissions: string[]): boolean {
+    return (
+      permissions.includes(OrganizationPermission.ANALYTICS_READ) &&
+      permissions.includes(OrganizationPermission.MEMBERS_MANAGE)
+    );
+  }
+
+  private requireStringArg(args: Record<string, any>, key: string): string {
+    const val = args[key];
+    if (typeof val !== 'string' || !val.trim()) {
+      throw new BadRequestException(`Tool argument '${key}' is required.`);
+    }
+    return val.trim();
+  }
+
+  private boundedLimit(raw: unknown, fallback = 20, max = 50): number {
+    const num = Number(raw);
+    if (!Number.isFinite(num) || num <= 0) {
+      return fallback;
+    }
+    return Math.min(Math.floor(num), max);
+  }
+
+  private async assertClassroomReadable(
+    scope: AiToolExecutionScope,
+    classroomId: string,
+  ): Promise<any> {
+    const classroom = await this.queryBus.execute(
+      new GetClassroomByIdQuery(classroomId, scope.orgId),
+    );
+    if (
+      !this.hasOrgWideView(scope.livePermissions) &&
+      classroom.primaryTeacherId !== scope.teacherId
+    ) {
+      throw new ForbiddenException(
+        'Teachers may only inspect classrooms they teach.',
+      );
+    }
+    return classroom;
+  }
+
+  private async assertLessonReadable(
+    scope: AiToolExecutionScope,
+    lessonId: string,
+  ): Promise<any> {
+    const lesson = await this.queryBus.execute(
+      new GetLessonByIdQuery(lessonId, scope.orgId),
+    );
+    if (
+      !this.hasOrgWideView(scope.livePermissions) &&
+      lesson.teacherId !== scope.teacherId &&
+      lesson.coverTeacherId !== scope.teacherId
+    ) {
+      throw new ForbiddenException(
+        'Teachers may only inspect lessons they teach or cover.',
+      );
+    }
+    return lesson;
+  }
+
+  private async assertStudentInOrg(
+    orgId: string,
+    studentId: string,
+  ): Promise<void> {
+    const isMember = await this.orgQueryPort.isMember(orgId, studentId);
+    if (isMember) {
+      return;
+    }
+    const classrooms =
+      await this.classroomQueryPort.getStudentClassrooms(studentId);
+    const inOrg = classrooms.some((cls) => cls.orgId === orgId);
+    if (!inOrg) {
+      throw new ForbiddenException(
+        `Student '${studentId}' is not enrolled or a member in this organization.`,
+      );
+    }
+  }
+
+  private async getMyClassrooms(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+  ) {
+    const items: any[] = await this.queryBus.execute(
+      new ListClassroomsQuery(scope.orgId, scope.teacherId),
+    );
+    const statusFilter =
+      typeof args.status === 'string' ? args.status.trim() : null;
+    const filtered = statusFilter
+      ? items.filter((c) => c.status === statusFilter)
+      : items;
+    const limit = this.boundedLimit(args.limit, 25, 50);
+    return {
+      total: filtered.length,
+      classrooms: filtered.slice(0, limit),
+    };
+  }
+
+  private async getClassroomDetails(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+  ) {
+    const classroomId = this.requireStringArg(args, 'classroomId');
+    const classroom = await this.assertClassroomReadable(scope, classroomId);
+    return { classroom };
+  }
+
+  private async getClassroomStudents(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+  ) {
+    const classroomId = this.requireStringArg(args, 'classroomId');
+    await this.assertClassroomReadable(scope, classroomId);
+    const students = await this.queryBus.execute(
+      new GetClassroomStudentsQuery(classroomId, scope.orgId),
+    );
+    return {
+      classroomId,
+      total: students.length,
+      students,
+    };
+  }
+
+  private async searchOrganizationStudents(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+  ) {
+    const members: any[] = await this.queryBus.execute(
+      new GetOrganizationMembersQuery(scope.orgId, scope.teacherId),
+    );
+    const queryStr =
+      typeof args.query === 'string' ? args.query.trim().toLowerCase() : '';
+    const limit = this.boundedLimit(args.limit, 20, 50);
+
+    const students = members
+      .filter((m) => String(m.role ?? '').toLowerCase() === 'student')
+      .filter((m) => {
+        if (!queryStr) {
+          return true;
+        }
+        const name = String(
+          m.fullName ||
+            `${m.firstName ?? ''} ${m.lastName ?? ''}` ||
+            m.user?.fullName ||
+            '',
+        ).toLowerCase();
+        const email = String(m.email || m.user?.email || '').toLowerCase();
+        return name.includes(queryStr) || email.includes(queryStr);
+      })
+      .slice(0, limit)
+      .map((m) => ({
+        userId: m.userId,
+        status: m.status,
+        fullName:
+          m.fullName ||
+          m.user?.fullName ||
+          `${m.firstName ?? ''} ${m.lastName ?? ''}`.trim(),
+        email: m.email || m.user?.email || null,
+      }));
+
+    return {
+      total: students.length,
+      students,
+    };
+  }
+
+  private async getStudentAcademicProfile(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+  ) {
+    const studentId = this.requireStringArg(args, 'studentId');
+    await this.assertStudentInOrg(scope.orgId, studentId);
+
+    const [user, allClassrooms, progress, mastery, recentLessons] =
+      await Promise.all([
+        this.userQueryPort.getUserById(studentId),
+        this.classroomQueryPort.getStudentClassrooms(studentId),
+        this.queryBus.execute(
+          new GetStudentProgressQuery(studentId, scope.orgId),
+        ),
+        this.queryBus.execute(
+          new GetStudentMasteryQuery(studentId, scope.orgId),
+        ),
+        this.queryBus.execute(
+          new GetStudentLessonHistoryQuery(studentId, scope.orgId, {
+            skip: 0,
+            take: 10,
+          }),
+        ),
+      ]);
+
+    return {
+      student: user
+        ? {
+            id: user.id,
+            firstName: user.firstName,
+            lastName: user.lastName,
+            email: user.email,
+            timezone: user.timezone,
+          }
+        : { id: studentId },
+      classrooms: allClassrooms.filter((c) => c.orgId === scope.orgId),
+      progress,
+      masteryRecords: Array.isArray(mastery) ? mastery.slice(0, 20) : mastery,
+      recentLessons,
+    };
+  }
+
+  private async getMyLessons(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+  ) {
+    const fromDate =
+      typeof args.fromDate === 'string' && args.fromDate
+        ? new Date(args.fromDate)
+        : undefined;
+    const toDate =
+      typeof args.toDate === 'string' && args.toDate
+        ? new Date(args.toDate)
+        : undefined;
+
+    if (fromDate && Number.isNaN(fromDate.getTime())) {
+      throw new BadRequestException('Invalid fromDate timestamp.');
+    }
+    if (toDate && Number.isNaN(toDate.getTime())) {
+      throw new BadRequestException('Invalid toDate timestamp.');
+    }
+
+    const lessons: any[] = await this.queryBus.execute(
+      new ListLessonsQuery(scope.orgId, {
+        teacherId: scope.teacherId,
+        status: typeof args.status === 'string' ? (args.status as any) : undefined,
+        fromDate,
+        toDate,
+      }),
+    );
+
+    const classroomFilter =
+      typeof args.classroomId === 'string' && args.classroomId.trim()
+        ? args.classroomId.trim()
+        : null;
+    const filtered = classroomFilter
+      ? lessons.filter((l) => l.classroomId === classroomFilter)
+      : lessons;
+
+    const limit = this.boundedLimit(args.limit, 25, 50);
+    return {
+      total: filtered.length,
+      lessons: filtered.slice(0, limit),
+    };
+  }
+
+  private async getLessonDetails(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+  ) {
+    const lessonId = this.requireStringArg(args, 'lessonId');
+    const lesson = await this.assertLessonReadable(scope, lessonId);
+    return { lesson };
+  }
+
+  private async getAssignmentDetails(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+  ) {
+    const lessonId = this.requireStringArg(args, 'lessonId');
+    await this.assertLessonReadable(scope, lessonId);
+    const board = await this.queryBus.execute(
+      new GetBoardByLessonIdQuery(lessonId, scope.orgId),
+    );
+    const questions = await this.queryBus.execute(
+      new ListBoardQuestionsQuery(board.id),
+    );
+    return {
+      board,
+      questions,
+    };
+  }
+
+  private async getAssignmentSubmissions(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+  ) {
+    const lessonId = this.requireStringArg(args, 'lessonId');
+    await this.assertLessonReadable(scope, lessonId);
+    const board = await this.queryBus.execute(
+      new GetBoardByLessonIdQuery(lessonId, scope.orgId),
+    );
+    const questions: any[] = await this.queryBus.execute(
+      new ListBoardQuestionsQuery(board.id),
+    );
+
+    const targetQuestionId =
+      typeof args.boardQuestionId === 'string' && args.boardQuestionId.trim()
+        ? args.boardQuestionId.trim()
+        : null;
+
+    if (targetQuestionId) {
+      const ownsQuestion = questions.some((q) => q.id === targetQuestionId);
+      if (!ownsQuestion) {
+        throw new ForbiddenException(
+          `Board question '${targetQuestionId}' does not belong to lesson '${lessonId}'.`,
+        );
+      }
+      const responses = await this.queryBus.execute(
+        new ListStudentResponsesQuery(targetQuestionId),
+      );
+      return {
+        lessonId,
+        boardId: board.id,
+        submissions: [{ boardQuestionId: targetQuestionId, responses }],
+      };
+    }
+
+    const submissions = await Promise.all(
+      questions.slice(0, 15).map(async (q) => ({
+        boardQuestionId: q.id,
+        responses: await this.queryBus.execute(
+          new ListStudentResponsesQuery(q.id),
+        ),
+      })),
+    );
+
+    return {
+      lessonId,
+      boardId: board.id,
+      submissions,
+    };
+  }
+
+  private async getStudentProgress(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+  ) {
+    const studentId = this.requireStringArg(args, 'studentId');
+    await this.assertStudentInOrg(scope.orgId, studentId);
+    const subjectId =
+      typeof args.subjectId === 'string' && args.subjectId.trim()
+        ? args.subjectId.trim()
+        : undefined;
+
+    const [progress, mastery] = await Promise.all([
+      this.queryBus.execute(
+        new GetStudentProgressQuery(studentId, scope.orgId, subjectId),
+      ),
+      this.queryBus.execute(new GetStudentMasteryQuery(studentId, scope.orgId)),
+    ]);
+
+    return {
+      studentId,
+      progress,
+      masteryRecords: Array.isArray(mastery) ? mastery.slice(0, 25) : mastery,
+    };
+  }
+
+  private async getLessonReport(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+  ) {
+    const lessonId = this.requireStringArg(args, 'lessonId');
+    await this.assertLessonReadable(scope, lessonId);
+    const report = await this.queryBus.execute(
+      new GetLessonReportByLessonQuery(lessonId, 'teacher', scope.orgId),
+    );
+    return { report };
+  }
+
+  private async getOrganizationAnalytics(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+  ) {
+    const analytics = await this.queryBus.execute(
+      new GetOrgAnalyticsQuery(scope.orgId),
+    );
+    const includeMissing = args.includeMissingReports !== false;
+    const missingReports = includeMissing
+      ? await this.queryBus.execute(
+          new GetMissingReportLessonsQuery(scope.orgId, {
+            teacherId: scope.teacherId,
+          }),
+        )
+      : [];
+
+    return {
+      analytics,
+      missingReports: Array.isArray(missingReports)
+        ? missingReports.slice(0, 20)
+        : missingReports,
+    };
+  }
+
+  private async getClassroomMessages(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+  ) {
+    const limit = this.boundedLimit(args.limit, 10, 20);
+    const targetConversationId =
+      typeof args.conversationId === 'string' && args.conversationId.trim()
+        ? args.conversationId.trim()
+        : null;
+
+    if (targetConversationId) {
+      const detail = await this.queryBus.execute(
+        new GetConversationDetailQuery(targetConversationId, scope.teacherId),
+      );
+      if (detail.orgId !== scope.orgId) {
+        throw new ForbiddenException(
+          'Conversation does not belong to active organization.',
+        );
+      }
+      return {
+        conversation: detail,
+      };
+    }
+
+    const conversations: any[] = await this.queryBus.execute(
+      new GetUserConversationsQuery(scope.teacherId, scope.orgId),
+    );
+    const classroomId =
+      typeof args.classroomId === 'string' && args.classroomId.trim()
+        ? args.classroomId.trim()
+        : null;
+    const filtered = classroomId
+      ? conversations.filter((c) => c.classroomId === classroomId)
+      : conversations;
+
+    return {
+      total: filtered.length,
+      conversations: filtered.slice(0, limit),
+    };
+  }
+}

@@ -12,6 +12,7 @@ import { UpsertTeacherAiPreferenceHandler } from './upsert-teacher-ai-preference
 import { SendTeacherAiTurnHandler } from './send-teacher-ai-turn/send-teacher-ai-turn.handler';
 import { PrepareTeacherAiStreamHandler } from './prepare-teacher-ai-stream/prepare-teacher-ai-stream.handler';
 import { RecordAiTurnAuditHandler } from './record-ai-turn-audit/record-ai-turn-audit.handler';
+import { ExecuteAiReadToolHandler } from './execute-ai-read-tool/execute-ai-read-tool.handler';
 
 export * from './generate-questions/generate-questions.command';
 export * from './generate-questions/generate-questions.handler';
@@ -41,6 +42,8 @@ export * from './prepare-teacher-ai-stream/prepare-teacher-ai-stream.command';
 export * from './prepare-teacher-ai-stream/prepare-teacher-ai-stream.handler';
 export * from './record-ai-turn-audit/record-ai-turn-audit.command';
 export * from './record-ai-turn-audit/record-ai-turn-audit.handler';
+export * from './execute-ai-read-tool/execute-ai-read-tool.command';
+export * from './execute-ai-read-tool/execute-ai-read-tool.handler';
 
 export const COMMAND_HANDLERS = [
   GenerateQuestionsHandler,
@@ -57,4 +60,5 @@ export const COMMAND_HANDLERS = [
   SendTeacherAiTurnHandler,
   PrepareTeacherAiStreamHandler,
   RecordAiTurnAuditHandler,
+  ExecuteAiReadToolHandler,
 ];

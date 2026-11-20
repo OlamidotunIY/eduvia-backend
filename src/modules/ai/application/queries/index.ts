@@ -7,6 +7,7 @@ import { ListAiConversationsHandler } from './list-ai-conversations/list-ai-conv
 import { GetAiConversationDetailHandler } from './get-ai-conversation-detail/get-ai-conversation-detail.handler';
 import { GetTeacherAiPreferencesHandler } from './get-teacher-ai-preferences/get-teacher-ai-preferences.handler';
 import { GetInternalAiContextHandler } from './get-internal-ai-context/get-internal-ai-context.handler';
+import { GetAiToolsCatalogHandler } from './get-ai-tools-catalog/get-ai-tools-catalog.handler';
 
 export * from './dto';
 export * from './get-ai-job-by-id/get-ai-job-by-id.query';
@@ -27,6 +28,8 @@ export * from './get-teacher-ai-preferences/get-teacher-ai-preferences.query';
 export * from './get-teacher-ai-preferences/get-teacher-ai-preferences.handler';
 export * from './get-internal-ai-context/get-internal-ai-context.query';
 export * from './get-internal-ai-context/get-internal-ai-context.handler';
+export * from './get-ai-tools-catalog/get-ai-tools-catalog.query';
+export * from './get-ai-tools-catalog/get-ai-tools-catalog.handler';
 
 export const QUERY_HANDLERS = [
   GetAiJobByIdHandler,
@@ -38,4 +41,5 @@ export const QUERY_HANDLERS = [
   GetAiConversationDetailHandler,
   GetTeacherAiPreferencesHandler,
   GetInternalAiContextHandler,
+  GetAiToolsCatalogHandler,
 ];

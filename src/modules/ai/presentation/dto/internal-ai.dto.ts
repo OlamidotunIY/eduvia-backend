@@ -27,3 +27,21 @@ export class InternalAppendAiMessageRequestDto {
   @IsString()
   summaryUpdate?: string;
 }
+
+export class InternalExecuteAiToolRequestDto {
+  @IsString()
+  @IsNotEmpty()
+  toolName: string;
+
+  @IsOptional()
+  @IsObject()
+  arguments?: Record<string, any>;
+
+  @IsOptional()
+  @IsString()
+  idempotencyKey?: string;
+
+  @IsOptional()
+  @IsString()
+  proposalId?: string;
+}

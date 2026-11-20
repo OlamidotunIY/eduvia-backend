@@ -14,6 +14,8 @@ import { ClassroomModule } from '../classroom/classroom.module';
 import { BoardModule } from '../board/board.module';
 import { AssessmentModule } from '../assessment/assessment.module';
 import { UserModule } from '../user/user.module';
+import { ProgressModule } from '../progress/progress.module';
+import { MessagingModule } from '../messaging/messaging.module';
 
 // Domain Repositories & Ports
 import {
@@ -56,6 +58,7 @@ import { AiEventProcessor } from './infrastructure/messaging';
 // Application CQRS
 import { COMMAND_HANDLERS } from './application/commands';
 import { QUERY_HANDLERS } from './application/queries';
+import { AiToolGatewayService } from './application/services';
 
 // Presentation
 import {
@@ -79,6 +82,8 @@ import { AiService } from './presentation/services';
     BoardModule,
     AssessmentModule,
     UserModule,
+    ProgressModule,
+    MessagingModule,
     BullModule.registerQueue({
       name: 'ai-events',
     }),
@@ -97,9 +102,10 @@ import { AiService } from './presentation/services';
     // Presentation Service
     AiService,
 
-    // CQRS Handlers
+    // CQRS Handlers & Application Services
     ...COMMAND_HANDLERS,
     ...QUERY_HANDLERS,
+    AiToolGatewayService,
 
     // Mappers
     AiJobMapper,
