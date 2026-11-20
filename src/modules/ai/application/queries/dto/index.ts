@@ -1,3 +1,4 @@
 export * from './ai-job.dto';
 export * from './ai-prompt-template.dto';
 export * from './ai-cost-summary.dto';
+export * from './ai-conversation.dto';

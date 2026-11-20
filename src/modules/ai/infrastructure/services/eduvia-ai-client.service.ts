@@ -1,0 +1,209 @@
+import {
+  BadGatewayException,
+  GatewayTimeoutException,
+  Injectable,
+  Logger,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import {
+  AiServiceAuthService,
+  canonicalJson,
+} from './ai-service-auth.service';
+
+export interface RunAgentTurnRemoteRequest {
+  conversationId: string;
+  message: string;
+  inputMode: 'text' | 'voice';
+  correlationId: string;
+  teacherContextToken: string;
+  modelOverride?: string | null;
+  metadata?: Record<string, any>;
+}
+
+export interface AgentUsageDto {
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+  estimatedCostUsd: number;
+  latencyMs: number;
+}
+
+export interface AgentTurnRemoteResponse {
+  conversationId: string;
+  assistantMessage: string;
+  citations: Array<Record<string, any>>;
+  proposalsCreated: Array<Record<string, any>>;
+  toolExecutionsSummary: Array<Record<string, any>>;
+  usage: AgentUsageDto;
+  provider: string;
+  model: string;
+  finishReason: string;
+  outOfScope: boolean;
+  summaryUpdate?: string | null;
+  correlationId: string;
+}
+
+@Injectable()
+export class EduviaAiClientService {
+  private readonly logger = new Logger(EduviaAiClientService.name);
+  private readonly baseUrl: string;
+  private readonly timeoutMs: number;
+
+  constructor(
+    private readonly configService: ConfigService,
+    private readonly authService: AiServiceAuthService,
+  ) {
+    this.baseUrl = (
+      this.configService.get<string>('EDUVIA_AI_INTERNAL_URL') ??
+      'http://localhost:8000'
+    ).replace(/\/+$/, '');
+    this.timeoutMs = Number(
+      this.configService.get<string>('AI_REQUEST_TIMEOUT_MS') ?? 25000,
+    );
+  }
+
+  public async runTurn(
+    req: RunAgentTurnRemoteRequest,
+  ): Promise<AgentTurnRemoteResponse> {
+    const path = '/v1/agent/turn';
+    const payload: Record<string, any> = {
+      conversation_id: req.conversationId,
+      message: req.message,
+      input_mode: req.inputMode,
+      correlation_id: req.correlationId,
+      metadata: req.metadata ?? {},
+    };
+    if (req.modelOverride) {
+      payload.model_override = req.modelOverride;
+    }
+
+    const headers = this.authService.signOutboundHeaders({
+      method: 'POST',
+      path,
+      body: payload,
+      correlationId: req.correlationId,
+      teacherContextToken: req.teacherContextToken,
+    });
+    headers['Content-Type'] = 'application/json';
+    headers['Accept'] = 'application/json';
+
+    const response = await this.performFetch(
+      `${this.baseUrl}${path}`,
+      {
+        method: 'POST',
+        headers,
+        body: canonicalJson(payload),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      },
+      path,
+    );
+
+    const data = (await response.json()) as Record<string, any>;
+    const usage = (data.usage ?? {}) as Record<string, any>;
+
+    return {
+      conversationId: String(data.conversation_id ?? req.conversationId),
+      assistantMessage: String(data.assistant_message ?? ''),
+      citations: Array.isArray(data.citations) ? data.citations : [],
+      proposalsCreated: Array.isArray(data.proposals_created)
+        ? data.proposals_created
+        : [],
+      toolExecutionsSummary: Array.isArray(data.tool_executions_summary)
+        ? data.tool_executions_summary
+        : [],
+      usage: {
+        inputTokens: Number(usage.input_tokens ?? 0),
+        outputTokens: Number(usage.output_tokens ?? 0),
+        totalTokens: Number(usage.total_tokens ?? 0),
+        estimatedCostUsd: Number(usage.estimated_cost_usd ?? 0),
+        latencyMs: Number(usage.latency_ms ?? 0),
+      },
+      provider: String(data.provider ?? 'unknown'),
+      model: String(data.model ?? 'unknown'),
+      finishReason: String(data.finish_reason ?? 'completed'),
+      outOfScope: Boolean(data.out_of_scope),
+      summaryUpdate:
+        typeof data.summary_update === 'string' ? data.summary_update : null,
+      correlationId: String(data.correlation_id ?? req.correlationId),
+    };
+  }
+
+  public async streamTurn(
+    req: RunAgentTurnRemoteRequest,
+  ): Promise<ReadableStream<Uint8Array>> {
+    const path = '/v1/agent/turn/stream';
+    const payload: Record<string, any> = {
+      conversation_id: req.conversationId,
+      message: req.message,
+      input_mode: req.inputMode,
+      correlation_id: req.correlationId,
+      metadata: req.metadata ?? {},
+    };
+    if (req.modelOverride) {
+      payload.model_override = req.modelOverride;
+    }
+
+    const headers = this.authService.signOutboundHeaders({
+      method: 'POST',
+      path,
+      body: payload,
+      correlationId: req.correlationId,
+      teacherContextToken: req.teacherContextToken,
+    });
+    headers['Content-Type'] = 'application/json';
+    headers['Accept'] = 'text/event-stream';
+
+    const response = await this.performFetch(
+      `${this.baseUrl}${path}`,
+      {
+        method: 'POST',
+        headers,
+        body: canonicalJson(payload),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      },
+      path,
+    );
+
+    if (!response.body) {
+      throw new BadGatewayException(
+        'eduvia-ai SSE stream returned an empty response body.',
+      );
+    }
+
+    return response.body;
+  }
+
+  private async performFetch(
+    url: string,
+    init: RequestInit,
+    path: string,
+  ): Promise<Response> {
+    let response: Response;
+    try {
+      response = await fetch(url, init);
+    } catch (error) {
+      const err = error as Error;
+      if (err.name === 'TimeoutError' || err.name === 'AbortError') {
+        throw new GatewayTimeoutException(
+          `Timed out waiting for eduvia-ai at ${path}.`,
+        );
+      }
+      this.logger.error(`Failed calling eduvia-ai ${path}: ${err.message}`);
+      throw new BadGatewayException(
+        'Eduvia AI service is currently unavailable.',
+      );
+    }
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => '');
+      this.logger.warn(
+        `eduvia-ai returned HTTP ${response.status} for ${path}: ${text.slice(0, 300)}`,
+      );
+      throw new BadGatewayException(
+        `Eduvia AI service returned HTTP ${response.status}.`,
+      );
+    }
+
+    return response;
+  }
+}

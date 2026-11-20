@@ -5,6 +5,13 @@ import { CreatePromptTemplateHandler } from './create-prompt-template/create-pro
 import { UpdatePromptTemplateHandler } from './update-prompt-template/update-prompt-template.handler';
 import { DeprecatePromptTemplateHandler } from './deprecate-prompt-template/deprecate-prompt-template.handler';
 import { CancelAiJobHandler } from './cancel-ai-job/cancel-ai-job.handler';
+import { CreateAiConversationHandler } from './create-ai-conversation/create-ai-conversation.handler';
+import { ArchiveAiConversationHandler } from './archive-ai-conversation/archive-ai-conversation.handler';
+import { AppendAiMessageHandler } from './append-ai-message/append-ai-message.handler';
+import { UpsertTeacherAiPreferenceHandler } from './upsert-teacher-ai-preference/upsert-teacher-ai-preference.handler';
+import { SendTeacherAiTurnHandler } from './send-teacher-ai-turn/send-teacher-ai-turn.handler';
+import { PrepareTeacherAiStreamHandler } from './prepare-teacher-ai-stream/prepare-teacher-ai-stream.handler';
+import { RecordAiTurnAuditHandler } from './record-ai-turn-audit/record-ai-turn-audit.handler';
 
 export * from './generate-questions/generate-questions.command';
 export * from './generate-questions/generate-questions.handler';
@@ -20,6 +27,20 @@ export * from './deprecate-prompt-template/deprecate-prompt-template.command';
 export * from './deprecate-prompt-template/deprecate-prompt-template.handler';
 export * from './cancel-ai-job/cancel-ai-job.command';
 export * from './cancel-ai-job/cancel-ai-job.handler';
+export * from './create-ai-conversation/create-ai-conversation.command';
+export * from './create-ai-conversation/create-ai-conversation.handler';
+export * from './archive-ai-conversation/archive-ai-conversation.command';
+export * from './archive-ai-conversation/archive-ai-conversation.handler';
+export * from './append-ai-message/append-ai-message.command';
+export * from './append-ai-message/append-ai-message.handler';
+export * from './upsert-teacher-ai-preference/upsert-teacher-ai-preference.command';
+export * from './upsert-teacher-ai-preference/upsert-teacher-ai-preference.handler';
+export * from './send-teacher-ai-turn/send-teacher-ai-turn.command';
+export * from './send-teacher-ai-turn/send-teacher-ai-turn.handler';
+export * from './prepare-teacher-ai-stream/prepare-teacher-ai-stream.command';
+export * from './prepare-teacher-ai-stream/prepare-teacher-ai-stream.handler';
+export * from './record-ai-turn-audit/record-ai-turn-audit.command';
+export * from './record-ai-turn-audit/record-ai-turn-audit.handler';
 
 export const COMMAND_HANDLERS = [
   GenerateQuestionsHandler,
@@ -29,4 +50,11 @@ export const COMMAND_HANDLERS = [
   UpdatePromptTemplateHandler,
   DeprecatePromptTemplateHandler,
   CancelAiJobHandler,
+  CreateAiConversationHandler,
+  ArchiveAiConversationHandler,
+  AppendAiMessageHandler,
+  UpsertTeacherAiPreferenceHandler,
+  SendTeacherAiTurnHandler,
+  PrepareTeacherAiStreamHandler,
+  RecordAiTurnAuditHandler,
 ];

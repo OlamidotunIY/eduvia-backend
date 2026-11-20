@@ -19,6 +19,9 @@ import { UserModule } from '../user/user.module';
 import {
   IAiJobRepository,
   IAiPromptTemplateRepository,
+  IAiConversationRepository,
+  IAiTeacherPreferenceRepository,
+  IAiAuditLogRepository,
   IAiProviderPort,
   IAiProviderFactory,
 } from './domain';
@@ -27,8 +30,14 @@ import {
 import {
   AiJobMapper,
   AiPromptTemplateMapper,
+  AiConversationMapper,
+  AiTeacherPreferenceMapper,
+  AiAuditLogMapper,
   PrismaAiJobRepository,
   PrismaAiPromptTemplateRepository,
+  PrismaAiConversationRepository,
+  PrismaAiTeacherPreferenceRepository,
+  PrismaAiAuditLogRepository,
 } from './infrastructure/persistence';
 
 // Infrastructure Services & Adapters
@@ -37,6 +46,8 @@ import {
   GeminiAdapter,
   AiProviderFactory,
   AiQueryAdapter,
+  AiServiceAuthService,
+  EduviaAiClientService,
 } from './infrastructure/services';
 
 // Infrastructure Messaging
@@ -50,8 +61,11 @@ import { QUERY_HANDLERS } from './application/queries';
 import {
   AiController,
   AiPromptTemplateController,
+  TeacherAiController,
+  InternalAiController,
 } from './presentation/controllers';
 import { PlatformSuperAdminGuard } from './presentation/guards/platform-super-admin.guard';
+import { AiInternalGuard } from './presentation/guards/ai-internal.guard';
 import { AiService } from './presentation/services';
 
 @Module({
@@ -72,11 +86,14 @@ import { AiService } from './presentation/services';
   controllers: [
     AiController,
     AiPromptTemplateController,
+    TeacherAiController,
+    InternalAiController,
   ],
   providers: [
     AuthGuard,
     OrganizationPermissionGuard,
     PlatformSuperAdminGuard,
+    AiInternalGuard,
     // Presentation Service
     AiService,
 
@@ -87,6 +104,9 @@ import { AiService } from './presentation/services';
     // Mappers
     AiJobMapper,
     AiPromptTemplateMapper,
+    AiConversationMapper,
+    AiTeacherPreferenceMapper,
+    AiAuditLogMapper,
 
     // Repositories
     {
@@ -97,12 +117,29 @@ import { AiService } from './presentation/services';
       provide: IAiPromptTemplateRepository,
       useClass: PrismaAiPromptTemplateRepository,
     },
+    {
+      provide: IAiConversationRepository,
+      useClass: PrismaAiConversationRepository,
+    },
+    {
+      provide: IAiTeacherPreferenceRepository,
+      useClass: PrismaAiTeacherPreferenceRepository,
+    },
+    {
+      provide: IAiAuditLogRepository,
+      useClass: PrismaAiAuditLogRepository,
+    },
     PrismaAiJobRepository,
     PrismaAiPromptTemplateRepository,
+    PrismaAiConversationRepository,
+    PrismaAiTeacherPreferenceRepository,
+    PrismaAiAuditLogRepository,
 
-    // AI Providers & Ports
+    // AI Providers & Internal Bridge Services
     OpenAiAdapter,
     GeminiAdapter,
+    AiServiceAuthService,
+    EduviaAiClientService,
     {
       provide: IAiProviderPort,
       useClass: OpenAiAdapter,
@@ -128,6 +165,11 @@ import { AiService } from './presentation/services';
     AiQueryAdapter,
     IAiJobRepository,
     IAiPromptTemplateRepository,
+    IAiConversationRepository,
+    IAiTeacherPreferenceRepository,
+    IAiAuditLogRepository,
+    AiServiceAuthService,
+    EduviaAiClientService,
   ],
 })
 export class AiModule {}
