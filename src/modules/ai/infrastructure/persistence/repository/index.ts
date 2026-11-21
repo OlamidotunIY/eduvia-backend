@@ -6,3 +6,4 @@ export * from './prisma-ai-audit-log.repository';
 export * from './prisma-ai-action-proposal.repository';
 export * from './prisma-ai-action-execution.repository';
 export * from './prisma-ai-teacher-delegation-policy.repository';
+export * from './prisma-ai-knowledge-document.repository';

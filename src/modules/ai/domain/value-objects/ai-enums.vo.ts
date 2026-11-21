@@ -95,3 +95,22 @@ export enum AiActionExecutionStatus {
   SUCCEEDED = 'succeeded',
   FAILED = 'failed',
 }
+
+export enum AiKnowledgeScope {
+  GLOBAL = 'global',
+  ORGANIZATION = 'organization',
+}
+
+export enum AiKnowledgeDocType {
+  PLATFORM_GUIDE = 'platform_guide',
+  BUSINESS_RULE = 'business_rule',
+  ORG_POLICY = 'org_policy',
+  CURRICULUM_REF = 'curriculum_ref',
+}
+
+export enum AiKnowledgeDocumentStatus {
+  PENDING = 'pending',
+  INDEXED = 'indexed',
+  FAILED = 'failed',
+  DELETED = 'deleted',
+}

@@ -28,6 +28,7 @@ import {
   IAiActionProposalRepository,
   IAiActionExecutionRepository,
   IAiTeacherDelegationPolicyRepository,
+  IAiKnowledgeDocumentRepository,
   IAiProviderPort,
   IAiProviderFactory,
 } from './domain';
@@ -42,6 +43,7 @@ import {
   AiActionProposalMapper,
   AiActionExecutionMapper,
   AiTeacherDelegationPolicyMapper,
+  AiKnowledgeDocumentMapper,
   PrismaAiJobRepository,
   PrismaAiPromptTemplateRepository,
   PrismaAiConversationRepository,
@@ -50,6 +52,7 @@ import {
   PrismaAiActionProposalRepository,
   PrismaAiActionExecutionRepository,
   PrismaAiTeacherDelegationPolicyRepository,
+  PrismaAiKnowledgeDocumentRepository,
 } from './infrastructure/persistence';
 
 // Infrastructure Services & Adapters
@@ -76,6 +79,7 @@ import {
 // Presentation
 import {
   AiController,
+  AiKnowledgeController,
   AiPromptTemplateController,
   TeacherAiController,
   InternalAiController,
@@ -103,6 +107,7 @@ import { AiService } from './presentation/services';
   ],
   controllers: [
     AiController,
+    AiKnowledgeController,
     AiPromptTemplateController,
     TeacherAiController,
     InternalAiController,
@@ -131,6 +136,7 @@ import { AiService } from './presentation/services';
     AiActionProposalMapper,
     AiActionExecutionMapper,
     AiTeacherDelegationPolicyMapper,
+    AiKnowledgeDocumentMapper,
 
     // Repositories
     {
@@ -165,6 +171,10 @@ import { AiService } from './presentation/services';
       provide: IAiTeacherDelegationPolicyRepository,
       useClass: PrismaAiTeacherDelegationPolicyRepository,
     },
+    {
+      provide: IAiKnowledgeDocumentRepository,
+      useClass: PrismaAiKnowledgeDocumentRepository,
+    },
     PrismaAiJobRepository,
     PrismaAiPromptTemplateRepository,
     PrismaAiConversationRepository,
@@ -173,6 +183,7 @@ import { AiService } from './presentation/services';
     PrismaAiActionProposalRepository,
     PrismaAiActionExecutionRepository,
     PrismaAiTeacherDelegationPolicyRepository,
+    PrismaAiKnowledgeDocumentRepository,
 
     // AI Providers & Internal Bridge Services
     OpenAiAdapter,
@@ -210,6 +221,7 @@ import { AiService } from './presentation/services';
     IAiActionProposalRepository,
     IAiActionExecutionRepository,
     IAiTeacherDelegationPolicyRepository,
+    IAiKnowledgeDocumentRepository,
     AiServiceAuthService,
     EduviaAiClientService,
   ],

@@ -18,6 +18,8 @@ import { ProposeAiActionHandler } from './propose-ai-action/propose-ai-action.ha
 import { ApproveAiActionProposalHandler } from './approve-ai-action-proposal/approve-ai-action-proposal.handler';
 import { RejectAiActionProposalHandler } from './reject-ai-action-proposal/reject-ai-action-proposal.handler';
 import { UpsertAiDelegationPolicyHandler } from './upsert-ai-delegation-policy/upsert-ai-delegation-policy.handler';
+import { IngestKnowledgeDocumentHandler } from './ingest-knowledge-document/ingest-knowledge-document.handler';
+import { DeleteKnowledgeDocumentHandler } from './delete-knowledge-document/delete-knowledge-document.handler';
 
 export * from './generate-questions/generate-questions.command';
 export * from './generate-questions/generate-questions.handler';
@@ -59,6 +61,10 @@ export * from './reject-ai-action-proposal/reject-ai-action-proposal.command';
 export * from './reject-ai-action-proposal/reject-ai-action-proposal.handler';
 export * from './upsert-ai-delegation-policy/upsert-ai-delegation-policy.command';
 export * from './upsert-ai-delegation-policy/upsert-ai-delegation-policy.handler';
+export * from './ingest-knowledge-document/ingest-knowledge-document.command';
+export * from './ingest-knowledge-document/ingest-knowledge-document.handler';
+export * from './delete-knowledge-document/delete-knowledge-document.command';
+export * from './delete-knowledge-document/delete-knowledge-document.handler';
 
 export const COMMAND_HANDLERS = [
   GenerateQuestionsHandler,
@@ -81,4 +87,6 @@ export const COMMAND_HANDLERS = [
   ApproveAiActionProposalHandler,
   RejectAiActionProposalHandler,
   UpsertAiDelegationPolicyHandler,
+  IngestKnowledgeDocumentHandler,
+  DeleteKnowledgeDocumentHandler,
 ];

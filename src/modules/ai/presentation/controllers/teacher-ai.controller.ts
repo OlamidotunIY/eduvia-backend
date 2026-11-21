@@ -39,6 +39,8 @@ import {
   AiConversationStatus,
   AiDelegationCategory,
   AiInputMode,
+  AiKnowledgeDocumentStatus,
+  AiKnowledgeScope,
   AiMessageRole,
 } from '../../domain';
 import { OrganizationPermission } from '../../../org/domain';
@@ -47,6 +49,8 @@ import {
   ApproveAiActionProposalCommand,
   ArchiveAiConversationCommand,
   CreateAiConversationCommand,
+  DeleteKnowledgeDocumentCommand,
+  IngestKnowledgeDocumentCommand,
   PrepareTeacherAiStreamCommand,
   PreparedTeacherAiStreamResult,
   RecordAiTurnAuditCommand,
@@ -60,6 +64,7 @@ import {
   AiActionProposalDto,
   AiConversationDetailDto,
   AiConversationSummaryDto,
+  AiKnowledgeDocumentDto,
   AiTeacherDelegationPolicyDto,
   AiTeacherPreferenceDto,
   GetAiActionProposalByIdQuery,
@@ -70,10 +75,12 @@ import {
   ListAiConversationsQuery,
   ListAiConversationsResult,
   ListAiDelegationPoliciesQuery,
+  ListKnowledgeDocumentsQuery,
 } from '../../application/queries';
 import { EduviaAiClientService } from '../../infrastructure/services';
 import {
   CreateAiConversationRequestDto,
+  IngestKnowledgeDocumentRequestDto,
   RejectAiProposalRequestDto,
   SendTeacherAiMessageRequestDto,
   UpsertAiDelegationPolicyRequestDto,
@@ -549,6 +556,71 @@ export class TeacherAiController {
         dto.mode,
         dto.constraints,
       ),
+    );
+  }
+
+  @Post('knowledge/documents')
+  @AllowWithoutAiQuota()
+  @RequireOrganizationPermissions(
+    OrganizationPermission.ORGANIZATION_POLICY_UPDATE,
+  )
+  public async ingestKnowledgeDocument(
+    @Param('organizationId') paramOrgId: string,
+    @CurrentOrganizationId() currentOrgId: string | undefined,
+    @CurrentUser() user: CurrentUserPayload,
+    @Body() dto: IngestKnowledgeDocumentRequestDto,
+  ): Promise<AiKnowledgeDocumentDto> {
+    const orgId = this.requireOrgId(paramOrgId, currentOrgId);
+    const actorId = user.userId || user.sub;
+    return this.commandBus.execute(
+      new IngestKnowledgeDocumentCommand(
+        orgId,
+        AiKnowledgeScope.ORGANIZATION,
+        dto.docType,
+        dto.title,
+        dto.sourceUri,
+        dto.content,
+        actorId,
+      ),
+    );
+  }
+
+  @Get('knowledge/documents')
+  @AllowWithoutAiQuota()
+  @RequireOrganizationPermissions(OrganizationPermission.AI_ASSISTANT_USE)
+  public async listKnowledgeDocuments(
+    @Param('organizationId') paramOrgId: string,
+    @CurrentOrganizationId() currentOrgId: string | undefined,
+    @Query('includeGlobal') includeGlobal?: string,
+    @Query('status') status?: AiKnowledgeDocumentStatus,
+    @Query('limit', new ParseIntPipe({ optional: true })) limit?: number,
+    @Query('offset', new ParseIntPipe({ optional: true })) offset?: number,
+  ): Promise<AiKnowledgeDocumentDto[]> {
+    const orgId = this.requireOrgId(paramOrgId, currentOrgId);
+    return this.queryBus.execute(
+      new ListKnowledgeDocumentsQuery(
+        orgId,
+        includeGlobal !== 'false',
+        status,
+        limit ?? 50,
+        offset ?? 0,
+      ),
+    );
+  }
+
+  @Delete('knowledge/documents/:documentId')
+  @AllowWithoutAiQuota()
+  @RequireOrganizationPermissions(
+    OrganizationPermission.ORGANIZATION_POLICY_UPDATE,
+  )
+  public async deleteKnowledgeDocument(
+    @Param('organizationId') paramOrgId: string,
+    @Param('documentId') documentId: string,
+    @CurrentOrganizationId() currentOrgId: string | undefined,
+  ): Promise<{ deleted: boolean }> {
+    const orgId = this.requireOrgId(paramOrgId, currentOrgId);
+    return this.commandBus.execute(
+      new DeleteKnowledgeDocumentCommand(documentId, orgId, false),
     );
   }
 

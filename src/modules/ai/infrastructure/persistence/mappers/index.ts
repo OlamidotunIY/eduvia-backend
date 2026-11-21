@@ -6,3 +6,4 @@ export * from './ai-audit-log.mapper';
 export * from './ai-action-proposal.mapper';
 export * from './ai-action-execution.mapper';
 export * from './ai-teacher-delegation-policy.mapper';
+export * from './ai-knowledge-document.mapper';

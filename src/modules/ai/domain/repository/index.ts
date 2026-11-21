@@ -6,3 +6,4 @@ export * from './ai-audit-log.repository';
 export * from './ai-action-proposal.repository';
 export * from './ai-action-execution.repository';
 export * from './ai-teacher-delegation-policy.repository';
+export * from './ai-knowledge-document.repository';

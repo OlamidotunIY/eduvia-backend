@@ -7,4 +7,5 @@ export * from './ai-audit-log-id.vo';
 export * from './ai-action-proposal-id.vo';
 export * from './ai-action-execution-id.vo';
 export * from './ai-delegation-policy-id.vo';
+export * from './ai-knowledge-document-id.vo';
 export * from './ai-enums.vo';

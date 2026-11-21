@@ -12,6 +12,7 @@ import {
   AiDelegationConstraints,
   AiDelegationMode,
   AiInputMode,
+  AiKnowledgeDocType,
 } from '../../domain';
 
 export class CreateAiConversationRequestDto {
@@ -76,4 +77,28 @@ export class UpsertAiDelegationPolicyRequestDto {
   @IsOptional()
   @IsObject()
   constraints?: AiDelegationConstraints | null;
+}
+
+export class IngestKnowledgeDocumentRequestDto {
+  @ApiProperty({ enum: AiKnowledgeDocType, default: AiKnowledgeDocType.ORG_POLICY })
+  @IsEnum(AiKnowledgeDocType)
+  docType: AiKnowledgeDocType;
+
+  @ApiProperty({ maxLength: 255 })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(255)
+  title: string;
+
+  @ApiProperty({ maxLength: 512, example: 'org-policy://attendance-rules' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(512)
+  sourceUri: string;
+
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100000)
+  content: string;
 }

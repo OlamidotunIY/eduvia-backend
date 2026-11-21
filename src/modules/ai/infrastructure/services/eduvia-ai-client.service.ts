@@ -46,6 +46,26 @@ export interface AgentTurnRemoteResponse {
   correlationId: string;
 }
 
+export interface IngestKnowledgeDocumentRemoteRequest {
+  documentId: string;
+  orgId: string | null;
+  scope: 'global' | 'organization';
+  docType: string;
+  title: string;
+  sourceUri: string;
+  content: string;
+  contentHash: string;
+  version: number;
+  correlationId: string;
+}
+
+export interface IngestKnowledgeDocumentRemoteResponse {
+  documentId: string;
+  chunkCount: number;
+  status: string;
+  indexName: string;
+}
+
 @Injectable()
 export class EduviaAiClientService {
   private readonly logger = new Logger(EduviaAiClientService.name);
@@ -176,6 +196,74 @@ export class EduviaAiClientService {
     }
 
     return response.body;
+  }
+
+  public async ingestKnowledgeDocument(
+    req: IngestKnowledgeDocumentRemoteRequest,
+  ): Promise<IngestKnowledgeDocumentRemoteResponse> {
+    const path = '/v1/knowledge/ingest';
+    const payload = {
+      document_id: req.documentId,
+      org_id: req.orgId,
+      scope: req.scope,
+      doc_type: req.docType,
+      title: req.title,
+      source_uri: req.sourceUri,
+      content: req.content,
+      content_hash: req.contentHash,
+      version: req.version,
+    };
+    const headers = this.authService.signOutboundHeaders({
+      method: 'POST',
+      path,
+      body: payload,
+      correlationId: req.correlationId,
+    });
+    headers['Content-Type'] = 'application/json';
+
+    const response = await this.performFetch(
+      `${this.baseUrl}${path}`,
+      {
+        method: 'POST',
+        headers,
+        body: canonicalJson(payload),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      },
+      path,
+    );
+    const data = (await response.json()) as Record<string, any>;
+    return {
+      documentId: String(data.document_id ?? req.documentId),
+      chunkCount: Number(data.chunk_count ?? 0),
+      status: String(data.status ?? 'indexed'),
+      indexName: String(data.index_name ?? 'eduvia_ai_knowledge_v1'),
+    };
+  }
+
+  public async deleteKnowledgeDocument(params: {
+    documentId: string;
+    orgId: string | null;
+    correlationId: string;
+  }): Promise<void> {
+    const query = params.orgId
+      ? `?org_id=${encodeURIComponent(params.orgId)}`
+      : '';
+    const path = `/v1/knowledge/${encodeURIComponent(params.documentId)}${query}`;
+    const headers = this.authService.signOutboundHeaders({
+      method: 'DELETE',
+      path,
+      body: '',
+      correlationId: params.correlationId,
+    });
+    await this.performFetch(
+      `${this.baseUrl}${path}`,
+      {
+        method: 'DELETE',
+        headers,
+        signal: AbortSignal.timeout(this.timeoutMs),
+      },
+      path,
+    );
   }
 
   private async performFetch(

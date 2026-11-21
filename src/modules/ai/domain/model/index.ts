@@ -7,3 +7,4 @@ export * from './AiAuditLog';
 export * from './AiActionProposal';
 export * from './AiActionExecution';
 export * from './AiTeacherDelegationPolicy';
+export * from './AiKnowledgeDocument';
