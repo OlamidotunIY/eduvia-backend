@@ -176,3 +176,38 @@ model SeatUsageRecord {
   @@unique([orgId, month])
   @@map("seat_usage_records")
 }
+
+enum AiTokenTxType {
+  allocation_reset
+  plan_upgrade_adjustment
+  top_up_purchase
+  ai_usage
+}
+
+model OrgAiTokenBalance {
+  id                 String   @id
+  orgId              String   @unique @map("org_id")
+  billingPeriodMonth String   @map("billing_period_month")
+  monthlyLimit       Int      @default(0) @map("monthly_limit")
+  monthlyUsed        Int      @default(0) @map("monthly_used")
+  purchasedBalance   Int      @default(0) @map("purchased_balance")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  @@map("org_ai_token_balances")
+}
+
+model OrgAiTokenTransaction {
+  id            String        @id
+  orgId         String        @map("org_id")
+  type          AiTokenTxType
+  delta         Int
+  balanceAfter  Int           @map("balance_after")
+  correlationId String?       @map("correlation_id")
+  metadata      Json?
+  createdAt     DateTime      @default(now()) @map("created_at")
+
+  @@index([orgId, createdAt])
+  @@index([correlationId])
+  @@map("org_ai_token_transactions")
+}

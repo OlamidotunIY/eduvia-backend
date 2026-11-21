@@ -16,12 +16,31 @@ import {
   UpgradeOrgTierDto,
   CreateSubscriptionPlanDto,
   AddPlanDiscountDto,
+  PurchaseAiTokenPackDto,
 } from '../dto';
 
 @Controller('orgs/:orgId')
 @UseGuards(AuthGuard)
 export class OrgBillingController {
   constructor(private readonly billingService: BillingService) {}
+
+  @Get('billing/plans')
+  getPlanCatalog() {
+    return this.billingService.getPlanCatalog();
+  }
+
+  @Get('billing/ai-quota')
+  async getOrgAiQuota(@Param('orgId') orgId: string) {
+    return this.billingService.getOrgAiQuota(orgId);
+  }
+
+  @Post('billing/ai-tokens/top-up')
+  async purchaseAiTokenPack(
+    @Param('orgId') orgId: string,
+    @Body() dto: PurchaseAiTokenPackDto,
+  ) {
+    return this.billingService.purchaseAiTokenPack(orgId, dto);
+  }
 
   @Post('billing/setup')
   async setupOrgBilling(

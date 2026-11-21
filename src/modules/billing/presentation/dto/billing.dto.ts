@@ -59,3 +59,9 @@ export class SubscribeParentDto {
 export class CancelSubscriptionDto {
   reason?: string;
 }
+
+export class PurchaseAiTokenPackDto {
+  packId?: string;
+  customTokens?: number;
+  paymentReference?: string;
+}

@@ -11,6 +11,7 @@ import {
   IParentSubscriptionRepository,
   IBillingEventRepository,
   ISeatUsageRecordRepository,
+  IOrgAiTokenBalanceRepository,
   IPaymentGatewayPort,
 } from './domain';
 
@@ -27,6 +28,7 @@ import {
   PrismaParentSubscriptionRepository,
   PrismaBillingEventRepository,
   PrismaSeatUsageRecordRepository,
+  PrismaOrgAiTokenBalanceRepository,
 } from './infrastructure/persistence';
 
 // Infrastructure Services & Adapters
@@ -103,6 +105,10 @@ import { BillingService } from './presentation/services';
       provide: ISeatUsageRecordRepository,
       useClass: PrismaSeatUsageRecordRepository,
     },
+    {
+      provide: IOrgAiTokenBalanceRepository,
+      useClass: PrismaOrgAiTokenBalanceRepository,
+    },
 
     // External Services & Ports
     {
@@ -123,6 +129,7 @@ import { BillingService } from './presentation/services';
   exports: [
     IBillingQueryPort,
     IOrgBillingAccountRepository,
+    IOrgAiTokenBalanceRepository,
     ISubscriptionPlanRepository,
     IParentSubscriptionRepository,
     BillingService,

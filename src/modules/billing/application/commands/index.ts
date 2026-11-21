@@ -36,6 +36,8 @@ export * from './process-billing-webhook/process-billing-webhook.handler';
 
 export * from './sync-billing-event/sync-billing-event.command';
 export * from './sync-billing-event/sync-billing-event.handler';
+export * from './purchase-ai-token-pack/purchase-ai-token-pack.command';
+export * from './purchase-ai-token-pack/purchase-ai-token-pack.handler';
 
 import { SetupOrgBillingHandler } from './setup-org-billing/setup-org-billing.handler';
 import { ConnectStripeHandler } from './connect-stripe/connect-stripe.handler';
@@ -50,6 +52,7 @@ import { PauseParentSubscriptionHandler } from './pause-parent-subscription/paus
 import { ResumeParentSubscriptionHandler } from './resume-parent-subscription/resume-parent-subscription.handler';
 import { ProcessBillingWebhookHandler } from './process-billing-webhook/process-billing-webhook.handler';
 import { SyncBillingEventHandler } from './sync-billing-event/sync-billing-event.handler';
+import { PurchaseAiTokenPackHandler } from './purchase-ai-token-pack/purchase-ai-token-pack.handler';
 
 export const COMMAND_HANDLERS = [
   SetupOrgBillingHandler,
@@ -65,4 +68,5 @@ export const COMMAND_HANDLERS = [
   ResumeParentSubscriptionHandler,
   ProcessBillingWebhookHandler,
   SyncBillingEventHandler,
+  PurchaseAiTokenPackHandler,
 ];

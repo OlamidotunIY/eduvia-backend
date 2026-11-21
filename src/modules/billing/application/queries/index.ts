@@ -17,6 +17,8 @@ export * from './get-parent-subscription-by-id/get-parent-subscription-by-id.han
 
 export * from './get-billing-history/get-billing-history.query';
 export * from './get-billing-history/get-billing-history.handler';
+export * from './get-org-ai-quota/get-org-ai-quota.query';
+export * from './get-org-ai-quota/get-org-ai-quota.handler';
 
 import { GetOrgBillingAccountHandler } from './get-org-billing-account/get-org-billing-account.handler';
 import { GetSubscriptionPlanHandler } from './get-subscription-plan/get-subscription-plan.handler';
@@ -24,6 +26,7 @@ import { ListOrgSubscriptionPlansHandler } from './list-org-subscription-plans/l
 import { GetParentSubscriptionsHandler } from './get-parent-subscriptions/get-parent-subscriptions.handler';
 import { GetParentSubscriptionByIdHandler } from './get-parent-subscription-by-id/get-parent-subscription-by-id.handler';
 import { GetBillingHistoryHandler } from './get-billing-history/get-billing-history.handler';
+import { GetOrgAiQuotaHandler } from './get-org-ai-quota/get-org-ai-quota.handler';
 
 export const QUERY_HANDLERS = [
   GetOrgBillingAccountHandler,
@@ -32,4 +35,5 @@ export const QUERY_HANDLERS = [
   GetParentSubscriptionsHandler,
   GetParentSubscriptionByIdHandler,
   GetBillingHistoryHandler,
+  GetOrgAiQuotaHandler,
 ];

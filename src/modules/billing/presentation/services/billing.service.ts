@@ -13,6 +13,7 @@ import {
   PauseParentSubscriptionCommand,
   ResumeParentSubscriptionCommand,
   ProcessBillingWebhookCommand,
+  PurchaseAiTokenPackCommand,
 } from '../../application/commands';
 import {
   GetOrgBillingAccountQuery,
@@ -21,10 +22,12 @@ import {
   GetParentSubscriptionsQuery,
   GetParentSubscriptionByIdQuery,
   GetBillingHistoryQuery,
+  GetOrgAiQuotaQuery,
   OrgBillingAccountDto,
   SubscriptionPlanDto,
   ParentSubscriptionDto,
   BillingEventDto,
+  OrgAiQuotaSummaryDto,
 } from '../../application/queries';
 import {
   SetupOrgBillingDto,
@@ -34,8 +37,15 @@ import {
   CreateSubscriptionPlanDto,
   AddPlanDiscountDto,
   SubscribeParentDto,
+  PurchaseAiTokenPackDto,
 } from '../dto';
-import { IPaymentGatewayPort, PaymentProvider, BillingEventType } from '../../domain';
+import {
+  IPaymentGatewayPort,
+  ORG_PLAN_ENTITLEMENTS,
+  AI_TOKEN_TOP_UP_PACKS,
+  PaymentProvider,
+  BillingEventType,
+} from '../../domain';
 
 @Injectable()
 export class BillingService {
@@ -225,5 +235,27 @@ export class BillingService {
       ),
     );
     return { id };
+  }
+
+  async getOrgAiQuota(orgId: string): Promise<OrgAiQuotaSummaryDto> {
+    return this.queryBus.execute(new GetOrgAiQuotaQuery(orgId));
+  }
+
+  async purchaseAiTokenPack(orgId: string, dto: PurchaseAiTokenPackDto) {
+    return this.commandBus.execute(
+      new PurchaseAiTokenPackCommand(
+        orgId,
+        dto.packId,
+        dto.customTokens,
+        dto.paymentReference,
+      ),
+    );
+  }
+
+  getPlanCatalog() {
+    return {
+      tiers: Object.values(ORG_PLAN_ENTITLEMENTS),
+      topUpPacks: Object.values(AI_TOKEN_TOP_UP_PACKS),
+    };
   }
 }
