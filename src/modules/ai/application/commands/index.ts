@@ -13,6 +13,7 @@ import { SendTeacherAiTurnHandler } from './send-teacher-ai-turn/send-teacher-ai
 import { PrepareTeacherAiStreamHandler } from './prepare-teacher-ai-stream/prepare-teacher-ai-stream.handler';
 import { RecordAiTurnAuditHandler } from './record-ai-turn-audit/record-ai-turn-audit.handler';
 import { ExecuteAiReadToolHandler } from './execute-ai-read-tool/execute-ai-read-tool.handler';
+import { SyncAiEventHandler } from './sync-ai-event/sync-ai-event.handler';
 
 export * from './generate-questions/generate-questions.command';
 export * from './generate-questions/generate-questions.handler';
@@ -44,6 +45,8 @@ export * from './record-ai-turn-audit/record-ai-turn-audit.command';
 export * from './record-ai-turn-audit/record-ai-turn-audit.handler';
 export * from './execute-ai-read-tool/execute-ai-read-tool.command';
 export * from './execute-ai-read-tool/execute-ai-read-tool.handler';
+export * from './sync-ai-event/sync-ai-event.command';
+export * from './sync-ai-event/sync-ai-event.handler';
 
 export const COMMAND_HANDLERS = [
   GenerateQuestionsHandler,
@@ -61,4 +64,5 @@ export const COMMAND_HANDLERS = [
   PrepareTeacherAiStreamHandler,
   RecordAiTurnAuditHandler,
   ExecuteAiReadToolHandler,
+  SyncAiEventHandler,
 ];

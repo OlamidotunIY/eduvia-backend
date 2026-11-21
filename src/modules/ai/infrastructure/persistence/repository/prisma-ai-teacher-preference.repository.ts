@@ -51,7 +51,6 @@ export class PrismaAiTeacherPreferenceRepository
         orgId: data.orgId,
         teacherId: data.teacherId,
         tone: data.tone,
-        defaultModel: data.defaultModel,
         voiceEnabled: data.voiceEnabled,
         customNotes: data.customNotes,
         createdAt: data.createdAt,
@@ -59,7 +58,6 @@ export class PrismaAiTeacherPreferenceRepository
       },
       update: {
         tone: data.tone,
-        defaultModel: data.defaultModel,
         voiceEnabled: data.voiceEnabled,
         customNotes: data.customNotes,
         updatedAt: data.updatedAt,

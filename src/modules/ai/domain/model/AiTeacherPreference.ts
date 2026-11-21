@@ -6,7 +6,6 @@ export interface AiTeacherPreferenceProps {
   orgId: string;
   teacherId: string;
   tone: string;
-  defaultModel: string | null;
   voiceEnabled: boolean;
   customNotes: string | null;
   createdAt: Date;
@@ -17,7 +16,6 @@ export class AiTeacherPreference extends AggregateRoot<AiTeacherPreferenceId> {
   private readonly _orgId: string;
   private readonly _teacherId: string;
   private _tone: string;
-  private _defaultModel: string | null;
   private _voiceEnabled: boolean;
   private _customNotes: string | null;
   private readonly _createdAt: Date;
@@ -28,7 +26,6 @@ export class AiTeacherPreference extends AggregateRoot<AiTeacherPreferenceId> {
     this._orgId = props.orgId;
     this._teacherId = props.teacherId;
     this._tone = props.tone;
-    this._defaultModel = props.defaultModel;
     this._voiceEnabled = props.voiceEnabled;
     this._customNotes = props.customNotes;
     this._createdAt = new Date(props.createdAt);
@@ -40,7 +37,6 @@ export class AiTeacherPreference extends AggregateRoot<AiTeacherPreferenceId> {
     orgId: string;
     teacherId: string;
     tone?: string;
-    defaultModel?: string | null;
     voiceEnabled?: boolean;
     customNotes?: string | null;
   }): AiTeacherPreference {
@@ -50,7 +46,6 @@ export class AiTeacherPreference extends AggregateRoot<AiTeacherPreferenceId> {
       orgId: props.orgId,
       teacherId: props.teacherId,
       tone: props.tone?.trim() || 'warm',
-      defaultModel: props.defaultModel?.trim() || null,
       voiceEnabled: props.voiceEnabled ?? false,
       customNotes: props.customNotes?.trim() || null,
       createdAt: now,
@@ -66,15 +61,11 @@ export class AiTeacherPreference extends AggregateRoot<AiTeacherPreferenceId> {
 
   public update(props: {
     tone?: string;
-    defaultModel?: string | null;
     voiceEnabled?: boolean;
     customNotes?: string | null;
   }): void {
     if (props.tone !== undefined) {
       this._tone = props.tone.trim() || 'warm';
-    }
-    if (props.defaultModel !== undefined) {
-      this._defaultModel = props.defaultModel ? props.defaultModel.trim() : null;
     }
     if (props.voiceEnabled !== undefined) {
       this._voiceEnabled = props.voiceEnabled;
@@ -95,10 +86,6 @@ export class AiTeacherPreference extends AggregateRoot<AiTeacherPreferenceId> {
 
   public get tone(): string {
     return this._tone;
-  }
-
-  public get defaultModel(): string | null {
-    return this._defaultModel;
   }
 
   public get voiceEnabled(): boolean {
