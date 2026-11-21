@@ -1,14 +1,19 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
+import { Injectable } from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
 import {
   CreateCredentialsAccountCommand,
   FinalizeRegistrationCommand,
 } from '../../../application';
-import { UserRegistrationCreatedEvent } from '../events';
+import {
+  StudentCredentialsAccountRequestedEvent,
+  UserRegistrationCreatedEvent,
+} from '../events';
 import { RegistrationGateway } from '../../../presentation/gateways';
 
 @Processor('auth-events')
+@Injectable()
 export class AuthRegistrationEventProcessor extends WorkerHost {
   constructor(
     private readonly commandBus: CommandBus,
@@ -30,13 +35,8 @@ export class AuthRegistrationEventProcessor extends WorkerHost {
       return;
     }
 
-    if (job.name === 'StudentCredentialsAccountRequestedEvent') {
-      const payload = job.data.payload as {
-        userId: string;
-        email: string;
-        passwordHash: string;
-        scope?: string;
-      };
+    if (job.name === StudentCredentialsAccountRequestedEvent.eventName) {
+      const payload = job.data.payload as StudentCredentialsAccountRequestedEvent['payload'];
       await this.commandBus.execute(
         new CreateCredentialsAccountCommand({
           userId: payload.userId,
@@ -45,6 +45,7 @@ export class AuthRegistrationEventProcessor extends WorkerHost {
           scope: payload.scope ?? 'student',
         }),
       );
+      return;
     }
   }
 }

@@ -77,7 +77,9 @@ const CommandHandlers = [
   StartEmailRegistrationHandler,
 ];
 
-const EventProcessors = [AuthRegistrationEventProcessor];
+const EventProcessors = [
+  AuthRegistrationEventProcessor,
+];
 
 const QueryHandlers = [
   GetSessionHandler,
