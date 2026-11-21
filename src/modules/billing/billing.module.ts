@@ -37,8 +37,8 @@ import {
 
 // Infrastructure Messaging
 import {
-  BillingEventProcessor,
   BillingDunningScheduler,
+  BillingEventProcessor,
 } from './infrastructure/messaging';
 
 // Application CQRS

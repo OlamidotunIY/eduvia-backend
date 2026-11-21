@@ -1,92 +1,52 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
-import { Injectable, Logger, Optional, Inject } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
+import { CommandBus } from '@nestjs/cqrs';
 import {
-  IPaymentGatewayPort,
-  ISubscriptionPlanRepository,
-  IOrgBillingAccountRepository,
-  BillingModel,
-} from '../../../domain';
+  OrgBillingAccountCreatedEvent,
+  SubscriptionPlanCreatedEvent,
+} from '../events';
+import { SyncBillingEventCommand } from '../../application/commands';
 
 @Processor('billing-events')
 @Injectable()
 export class BillingEventProcessor extends WorkerHost {
   private readonly logger = new Logger(BillingEventProcessor.name);
 
-  constructor(
-    private readonly planRepository: ISubscriptionPlanRepository,
-    private readonly accountRepository: IOrgBillingAccountRepository,
-    @Optional()
-    @Inject(IPaymentGatewayPort)
-    private readonly paymentGateway?: IPaymentGatewayPort,
-  ) {
+  constructor(private readonly commandBus: CommandBus) {
     super();
   }
 
   async process(job: Job<any, any, string>): Promise<void> {
-    const { name, data } = job;
-    const payload = data?.payload || {};
-
+    const { name } = job;
     this.logger.log(`Processing billing domain event: ${name}`);
 
+    const payload = job.data?.payload ?? job.data;
+
     switch (name) {
-      case 'SubscriptionPlanCreatedEvent': {
-        if (!this.paymentGateway) {
-          break;
-        }
-        const { planId, orgId, name: planName, priceAmount, currency, billingInterval } = payload;
-        const account = await this.accountRepository.findByOrgId(orgId);
-        if (!account) {
-          break;
-        }
+      case SubscriptionPlanCreatedEvent.eventName:
+        await this.commandBus.execute(
+          new SyncBillingEventCommand({
+            type: 'plan-created',
+            data: payload,
+            correlationId: job.data?.correlationId ?? job.id,
+          }),
+        );
+        return;
 
-        try {
-          const stripePriceId = await this.paymentGateway.createPlanPrice({
-            name: planName,
-            amount: priceAmount,
-            currency,
-            interval: billingInterval,
-            stripeAccountId: account.stripeAccountId ?? undefined,
-          });
-
-          const plan = await this.planRepository.findById(planId);
-          if (plan) {
-            plan.setStripePriceId(stripePriceId);
-            await this.planRepository.save(plan);
-            this.logger.log(`Synced plan ${planId} to Stripe price ${stripePriceId}`);
-          }
-        } catch (err: any) {
-          this.logger.warn(`Failed to sync plan ${planId} to payment gateway: ${err.message}`);
-        }
-        break;
-      }
-
-      case 'OrgBillingAccountCreatedEvent': {
-        const { orgId, billingModel } = payload;
-        this.logger.log(`OrgBillingAccount created for org ${orgId} with model ${billingModel}`);
-
-        if (billingModel === BillingModel.saas && this.paymentGateway) {
-          try {
-            const customerId = await this.paymentGateway.createCustomer({
-              email: `billing@org-${orgId}.eduvia.local`,
-              name: `Org ${orgId}`,
-              orgId,
-            });
-            const account = await this.accountRepository.findByOrgId(orgId);
-            if (account) {
-              account.setStripeCustomerId(customerId);
-              await this.accountRepository.save(account);
-            }
-          } catch (err: any) {
-            this.logger.warn(`Failed to create Stripe customer for SaaS org ${orgId}: ${err.message}`);
-          }
-        }
-        break;
-      }
+      case OrgBillingAccountCreatedEvent.eventName:
+        await this.commandBus.execute(
+          new SyncBillingEventCommand({
+            type: 'account-created',
+            data: payload,
+            correlationId: job.data?.correlationId ?? job.id,
+          }),
+        );
+        return;
 
       default:
         this.logger.debug(`Unhandled billing event: ${name}`);
-        break;
+        return;
     }
   }
 }

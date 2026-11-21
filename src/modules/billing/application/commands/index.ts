@@ -34,6 +34,9 @@ export * from './resume-parent-subscription/resume-parent-subscription.handler';
 export * from './process-billing-webhook/process-billing-webhook.command';
 export * from './process-billing-webhook/process-billing-webhook.handler';
 
+export * from './sync-billing-event/sync-billing-event.command';
+export * from './sync-billing-event/sync-billing-event.handler';
+
 import { SetupOrgBillingHandler } from './setup-org-billing/setup-org-billing.handler';
 import { ConnectStripeHandler } from './connect-stripe/connect-stripe.handler';
 import { ConnectPayPalHandler } from './connect-paypal/connect-paypal.handler';
@@ -46,6 +49,7 @@ import { CancelParentSubscriptionHandler } from './cancel-parent-subscription/ca
 import { PauseParentSubscriptionHandler } from './pause-parent-subscription/pause-parent-subscription.handler';
 import { ResumeParentSubscriptionHandler } from './resume-parent-subscription/resume-parent-subscription.handler';
 import { ProcessBillingWebhookHandler } from './process-billing-webhook/process-billing-webhook.handler';
+import { SyncBillingEventHandler } from './sync-billing-event/sync-billing-event.handler';
 
 export const COMMAND_HANDLERS = [
   SetupOrgBillingHandler,
@@ -60,4 +64,5 @@ export const COMMAND_HANDLERS = [
   PauseParentSubscriptionHandler,
   ResumeParentSubscriptionHandler,
   ProcessBillingWebhookHandler,
+  SyncBillingEventHandler,
 ];
