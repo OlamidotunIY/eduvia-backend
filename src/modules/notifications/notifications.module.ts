@@ -30,8 +30,8 @@ import {
 
 // Infrastructure Messaging
 import {
-  NotificationEventProcessor,
   NotificationCleanupScheduler,
+  NotificationEventProcessor,
 } from './infrastructure/messaging';
 
 // Application CQRS
@@ -93,7 +93,7 @@ import { NotificationsGateway } from './presentation/gateways/notifications.gate
       useClass: NotificationQueryAdapter,
     },
 
-    // Messaging Processor & Schedulers
+    // Messaging Processors & Schedulers
     NotificationEventProcessor,
     NotificationCleanupScheduler,
   ],
