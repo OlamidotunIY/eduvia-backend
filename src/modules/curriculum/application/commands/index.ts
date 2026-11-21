@@ -7,6 +7,8 @@ export * from './update-curriculum-node';
 export * from './deactivate-curriculum-node';
 export * from './create-platform-subject';
 export * from './create-subject-curriculum-mapping';
+export * from './cascade-deactivate-curriculum-node/cascade-deactivate-curriculum-node.command';
+export * from './cascade-deactivate-curriculum-node/cascade-deactivate-curriculum-node.handler';
 
 import { CreateCurriculumProfileHandler } from './create-curriculum-profile';
 import { UpdateCurriculumProfileHandler } from './update-curriculum-profile';
@@ -17,6 +19,7 @@ import { UpdateCurriculumNodeHandler } from './update-curriculum-node';
 import { DeactivateCurriculumNodeHandler } from './deactivate-curriculum-node';
 import { CreatePlatformSubjectHandler } from './create-platform-subject';
 import { CreateSubjectCurriculumMappingHandler } from './create-subject-curriculum-mapping';
+import { CascadeDeactivateCurriculumNodeHandler } from './cascade-deactivate-curriculum-node/cascade-deactivate-curriculum-node.handler';
 
 export const CURRICULUM_COMMAND_HANDLERS = [
   CreateCurriculumProfileHandler,
@@ -28,4 +31,5 @@ export const CURRICULUM_COMMAND_HANDLERS = [
   DeactivateCurriculumNodeHandler,
   CreatePlatformSubjectHandler,
   CreateSubjectCurriculumMappingHandler,
+  CascadeDeactivateCurriculumNodeHandler,
 ];

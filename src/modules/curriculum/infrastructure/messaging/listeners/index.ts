@@ -1,1 +1,1 @@
-export * from './curriculum-cascade-deactivate.processor';
+export * from './curriculum-event.processor';
