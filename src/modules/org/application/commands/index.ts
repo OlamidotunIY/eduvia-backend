@@ -20,3 +20,5 @@ export * from './create-organization-role';
 export * from './update-organization-role';
 export * from './assign-organization-role';
 export * from './update-teacher-application-settings';
+export * from './sync-org-event/sync-org-event.command';
+export * from './sync-org-event/sync-org-event.handler';

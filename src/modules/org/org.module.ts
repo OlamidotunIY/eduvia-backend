@@ -31,6 +31,7 @@ import {
   UpdateOrganizationProfileHandler,
   UpdateOrganizationSubjectHandler,
   UpdateTeacherApplicationSettingsHandler,
+  SyncOrgEventHandler,
 } from './application/commands';
 import {
   GetOrganizationBySlugHandler,
@@ -93,6 +94,7 @@ const commandHandlers = [
   CreateOrganizationRoleHandler,
   UpdateOrganizationRoleHandler,
   UpdateTeacherApplicationSettingsHandler,
+  SyncOrgEventHandler,
 ];
 
 const queryHandlers = [
