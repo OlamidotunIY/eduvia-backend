@@ -150,10 +150,46 @@ export class BillingQueryAdapter implements IBillingQueryPort {
     );
     await this.invalidateOrgBillingCache(orgId);
 
+    const monthlyTokensUsed =
+      updated.monthlyLimit > 0 ? updated.monthlyUsed : 0;
+    if (updated.tokensRemaining <= 0) {
+      this.logger.warn(
+        JSON.stringify({
+          event: 'ai_token_budget_exhausted',
+          orgId,
+          planTier,
+          monthlyTokensUsed,
+          monthlyTokenLimit: updated.monthlyLimit,
+          purchasedTokensBalance: updated.purchasedBalance,
+          tokensRemaining: updated.tokensRemaining,
+          correlationId: correlationId ?? null,
+        }),
+      );
+    } else if (
+      updated.monthlyLimit > 0 &&
+      monthlyTokensUsed / updated.monthlyLimit >= 0.8
+    ) {
+      this.logger.warn(
+        JSON.stringify({
+          event: 'ai_token_budget_warning',
+          orgId,
+          planTier,
+          usageRatio: Number(
+            (monthlyTokensUsed / updated.monthlyLimit).toFixed(4),
+          ),
+          monthlyTokensUsed,
+          monthlyTokenLimit: updated.monthlyLimit,
+          purchasedTokensBalance: updated.purchasedBalance,
+          tokensRemaining: updated.tokensRemaining,
+          correlationId: correlationId ?? null,
+        }),
+      );
+    }
+
     return {
       orgId,
       tokensConsumed: safeTokens,
-      monthlyTokensUsed: updated.monthlyLimit > 0 ? updated.monthlyUsed : 0,
+      monthlyTokensUsed,
       monthlyTokenLimit: updated.monthlyLimit,
       purchasedTokensBalance: updated.purchasedBalance,
       tokensRemaining: updated.tokensRemaining,
