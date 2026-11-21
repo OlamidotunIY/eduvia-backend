@@ -1,84 +1,129 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
+import { Injectable, Logger } from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
-import { Optional } from '@nestjs/common';
-import { CreateBoardCommand } from '../../../application/commands';
-import { BoardDocumentService } from '../../sharedb';
-import { BoardGateway } from '../../../presentation/gateways/board.gateway';
+import {
+  BoardLockedEvent,
+  BoardModeChangedEvent,
+  BoardSectionAddedEvent,
+  BoardSectionRemovedEvent,
+  BoardSectionUpdatedEvent,
+  BoardUnlockedEvent,
+  LessonCreatedEvent,
+} from '../events';
+import { CreateBoardCommand, SyncBoardDocumentCommand } from '../../application/commands';
+import { BoardGateway } from '../../presentation/gateways/board.gateway';
 
 @Processor('board-events')
+@Injectable()
 export class BoardEventProcessor extends WorkerHost {
+  private readonly logger = new Logger(BoardEventProcessor.name);
+
   constructor(
     private readonly commandBus: CommandBus,
-    private readonly boardDocumentService: BoardDocumentService,
-    @Optional() private readonly boardGateway?: BoardGateway,
+    private readonly boardGateway: BoardGateway,
   ) {
     super();
   }
 
   async process(job: Job<any, any, string>): Promise<void> {
-    if (job.name === 'LessonCreatedEvent') {
-      const payload = job.data.payload;
-      const board = await this.commandBus.execute(
-        new CreateBoardCommand({
-          lessonId: payload.lessonId,
-          orgId: payload.orgId,
-          correlationId: job.data.correlationId,
-        }),
-      );
+    this.logger.debug(`Processing board-event job ${job.name} (id: ${job.id})`);
 
-      if (board?.id) {
-        await this.boardDocumentService.createBoardDocument(board.id, {
-          id: board.id,
-          lessonId: payload.lessonId,
-          orgId: payload.orgId,
-          mode: 'teach',
-          isLocked: false,
-          sections: [],
-          attachedQuestions: [],
-          version: 0,
-        });
+    switch (job.name) {
+      case LessonCreatedEvent.eventName: {
+        const payload = job.data?.payload ?? job.data;
+        if (payload?.lessonId && payload?.orgId) {
+          const result = await this.commandBus.execute(
+            new CreateBoardCommand({
+              lessonId: payload.lessonId,
+              orgId: payload.orgId,
+              correlationId: job.data?.correlationId ?? job.id,
+            }),
+          );
+          if (result?.id) {
+            await this.commandBus.execute(
+              new SyncBoardDocumentCommand({
+                action: 'create-doc',
+                boardId: result.id,
+                lessonId: payload.lessonId,
+              }),
+            );
+          }
+        }
+        return;
       }
-      return;
-    }
 
-    if (job.name === 'BoardModeChangedEvent') {
-      const payload = job.data.payload;
-      await this.boardDocumentService.switchMode(payload.boardId, payload.mode);
-      this.boardGateway?.broadcastModeChange(payload.boardId, payload.mode);
-      return;
-    }
+      case BoardModeChangedEvent.eventName: {
+        const payload = job.data?.payload ?? job.data;
+        if (payload?.boardId && payload?.mode) {
+          await this.commandBus.execute(
+            new SyncBoardDocumentCommand({
+              action: 'switch-mode',
+              boardId: payload.boardId,
+              mode: payload.mode,
+            }),
+          );
+          this.boardGateway.broadcastModeChange(payload.boardId, payload.mode);
+        }
+        return;
+      }
 
-    if (job.name === 'BoardLockedEvent') {
-      const payload = job.data.payload;
-      await this.boardDocumentService.setLocked(payload.boardId, true);
-      this.boardGateway?.broadcastLockChange(payload.boardId, true);
-      return;
-    }
+      case BoardLockedEvent.eventName: {
+        const payload = job.data?.payload ?? job.data;
+        if (payload?.boardId) {
+          await this.commandBus.execute(
+            new SyncBoardDocumentCommand({
+              action: 'set-locked',
+              boardId: payload.boardId,
+              isLocked: true,
+            }),
+          );
+          this.boardGateway.broadcastLockChange(payload.boardId, true);
+        }
+        return;
+      }
 
-    if (job.name === 'BoardUnlockedEvent') {
-      const payload = job.data.payload;
-      await this.boardDocumentService.setLocked(payload.boardId, false);
-      this.boardGateway?.broadcastLockChange(payload.boardId, false);
-      return;
-    }
+      case BoardUnlockedEvent.eventName: {
+        const payload = job.data?.payload ?? job.data;
+        if (payload?.boardId) {
+          await this.commandBus.execute(
+            new SyncBoardDocumentCommand({
+              action: 'set-locked',
+              boardId: payload.boardId,
+              isLocked: false,
+            }),
+          );
+          this.boardGateway.broadcastLockChange(payload.boardId, false);
+        }
+        return;
+      }
 
-    if (job.name === 'BoardSectionAddedEvent') {
-      const payload = job.data.payload;
-      this.boardGateway?.broadcastSectionAdded(payload.boardId, payload.section);
-      return;
-    }
+      case BoardSectionAddedEvent.eventName: {
+        const payload = job.data?.payload ?? job.data;
+        if (payload?.boardId && payload?.section) {
+          this.boardGateway.broadcastSectionAdded(payload.boardId, payload.section);
+        }
+        return;
+      }
 
-    if (job.name === 'BoardSectionUpdatedEvent') {
-      const payload = job.data.payload;
-      this.boardGateway?.broadcastSectionUpdated(payload.boardId, payload.section);
-      return;
-    }
+      case BoardSectionUpdatedEvent.eventName: {
+        const payload = job.data?.payload ?? job.data;
+        if (payload?.boardId && payload?.section) {
+          this.boardGateway.broadcastSectionUpdated(payload.boardId, payload.section);
+        }
+        return;
+      }
 
-    if (job.name === 'BoardSectionRemovedEvent') {
-      const payload = job.data.payload;
-      this.boardGateway?.broadcastSectionRemoved(payload.boardId, payload.sectionId);
-      return;
+      case BoardSectionRemovedEvent.eventName: {
+        const payload = job.data?.payload ?? job.data;
+        if (payload?.boardId && payload?.sectionId) {
+          this.boardGateway.broadcastSectionRemoved(payload.boardId, payload.sectionId);
+        }
+        return;
+      }
+
+      default:
+        this.logger.warn(`Unhandled board-events job name: ${job.name}`);
     }
   }
 }

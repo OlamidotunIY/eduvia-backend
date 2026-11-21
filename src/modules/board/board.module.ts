@@ -28,6 +28,7 @@ import {
   SubmitStudentResponseHandler,
   MarkStudentResponseHandler,
   SaveCanvasStateHandler,
+  SyncBoardDocumentHandler,
 } from './application/commands';
 import {
   GetBoardByIdHandler,
@@ -84,6 +85,7 @@ const commandHandlers = [
   SubmitStudentResponseHandler,
   MarkStudentResponseHandler,
   SaveCanvasStateHandler,
+  SyncBoardDocumentHandler,
 ];
 
 const queryHandlers = [

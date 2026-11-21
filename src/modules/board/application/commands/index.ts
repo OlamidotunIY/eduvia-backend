@@ -57,3 +57,6 @@ export * from './mark-student-response/mark-student-response.handler';
 export * from './save-canvas-state/save-canvas-state.command';
 export * from './save-canvas-state/save-canvas-state.result';
 export * from './save-canvas-state/save-canvas-state.handler';
+
+export * from './sync-board-document/sync-board-document.command';
+export * from './sync-board-document/sync-board-document.handler';
