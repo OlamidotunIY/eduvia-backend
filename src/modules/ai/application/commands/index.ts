@@ -14,6 +14,10 @@ import { PrepareTeacherAiStreamHandler } from './prepare-teacher-ai-stream/prepa
 import { RecordAiTurnAuditHandler } from './record-ai-turn-audit/record-ai-turn-audit.handler';
 import { ExecuteAiReadToolHandler } from './execute-ai-read-tool/execute-ai-read-tool.handler';
 import { SyncAiEventHandler } from './sync-ai-event/sync-ai-event.handler';
+import { ProposeAiActionHandler } from './propose-ai-action/propose-ai-action.handler';
+import { ApproveAiActionProposalHandler } from './approve-ai-action-proposal/approve-ai-action-proposal.handler';
+import { RejectAiActionProposalHandler } from './reject-ai-action-proposal/reject-ai-action-proposal.handler';
+import { UpsertAiDelegationPolicyHandler } from './upsert-ai-delegation-policy/upsert-ai-delegation-policy.handler';
 
 export * from './generate-questions/generate-questions.command';
 export * from './generate-questions/generate-questions.handler';
@@ -47,6 +51,14 @@ export * from './execute-ai-read-tool/execute-ai-read-tool.command';
 export * from './execute-ai-read-tool/execute-ai-read-tool.handler';
 export * from './sync-ai-event/sync-ai-event.command';
 export * from './sync-ai-event/sync-ai-event.handler';
+export * from './propose-ai-action/propose-ai-action.command';
+export * from './propose-ai-action/propose-ai-action.handler';
+export * from './approve-ai-action-proposal/approve-ai-action-proposal.command';
+export * from './approve-ai-action-proposal/approve-ai-action-proposal.handler';
+export * from './reject-ai-action-proposal/reject-ai-action-proposal.command';
+export * from './reject-ai-action-proposal/reject-ai-action-proposal.handler';
+export * from './upsert-ai-delegation-policy/upsert-ai-delegation-policy.command';
+export * from './upsert-ai-delegation-policy/upsert-ai-delegation-policy.handler';
 
 export const COMMAND_HANDLERS = [
   GenerateQuestionsHandler,
@@ -65,4 +77,8 @@ export const COMMAND_HANDLERS = [
   RecordAiTurnAuditHandler,
   ExecuteAiReadToolHandler,
   SyncAiEventHandler,
+  ProposeAiActionHandler,
+  ApproveAiActionProposalHandler,
+  RejectAiActionProposalHandler,
+  UpsertAiDelegationPolicyHandler,
 ];

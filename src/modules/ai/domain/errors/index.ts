@@ -5,3 +5,5 @@ export * from './active-ai-job-conflict.error';
 export * from './invalid-ai-job-state.error';
 export * from './ai-prompt-template-invariant.error';
 export * from './ai-provider.error';
+export * from './ai-action-proposal-not-found.error';
+export * from './invalid-ai-proposal-state.error';

@@ -19,12 +19,13 @@ export class GetAiToolsCatalogHandler
   public async execute(
     query: GetAiToolsCatalogQuery,
   ): Promise<GetAiToolsCatalogResult> {
-    const tools = this.toolGateway.listPermittedReadTools(
+    const tools = this.toolGateway.listPermittedTools(
       query.livePermissions,
+      query.includeWriteTools,
     );
     return {
-      phase: 4,
-      readOnlyMode: true,
+      phase: query.includeWriteTools ? 5 : 4,
+      readOnlyMode: !query.includeWriteTools,
       tools,
     };
   }

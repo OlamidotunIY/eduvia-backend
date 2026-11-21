@@ -85,6 +85,13 @@ export interface InternalAiContextDto {
     subjects: Array<{ id: string; name: string }>;
     totalSubjects: number;
   };
+  pendingProposals?: Array<{
+    proposalId: string;
+    toolName: string;
+    humanSummary: string;
+    riskLevel: string;
+    expiresAt: string;
+  }>;
 }
 
 export function mapAiMessageToDto(msg: AiMessage): AiMessageDto {

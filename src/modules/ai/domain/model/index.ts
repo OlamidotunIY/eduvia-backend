@@ -4,3 +4,6 @@ export * from './AiMessage';
 export * from './AiConversation';
 export * from './AiTeacherPreference';
 export * from './AiAuditLog';
+export * from './AiActionProposal';
+export * from './AiActionExecution';
+export * from './AiTeacherDelegationPolicy';

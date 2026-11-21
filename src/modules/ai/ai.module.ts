@@ -25,6 +25,9 @@ import {
   IAiConversationRepository,
   IAiTeacherPreferenceRepository,
   IAiAuditLogRepository,
+  IAiActionProposalRepository,
+  IAiActionExecutionRepository,
+  IAiTeacherDelegationPolicyRepository,
   IAiProviderPort,
   IAiProviderFactory,
 } from './domain';
@@ -36,11 +39,17 @@ import {
   AiConversationMapper,
   AiTeacherPreferenceMapper,
   AiAuditLogMapper,
+  AiActionProposalMapper,
+  AiActionExecutionMapper,
+  AiTeacherDelegationPolicyMapper,
   PrismaAiJobRepository,
   PrismaAiPromptTemplateRepository,
   PrismaAiConversationRepository,
   PrismaAiTeacherPreferenceRepository,
   PrismaAiAuditLogRepository,
+  PrismaAiActionProposalRepository,
+  PrismaAiActionExecutionRepository,
+  PrismaAiTeacherDelegationPolicyRepository,
 } from './infrastructure/persistence';
 
 // Infrastructure Services & Adapters
@@ -59,7 +68,10 @@ import { AiEventProcessor } from './infrastructure/messaging';
 // Application CQRS
 import { COMMAND_HANDLERS } from './application/commands';
 import { QUERY_HANDLERS } from './application/queries';
-import { AiToolGatewayService } from './application/services';
+import {
+  AiActionExecutorService,
+  AiToolGatewayService,
+} from './application/services';
 
 // Presentation
 import {
@@ -108,6 +120,7 @@ import { AiService } from './presentation/services';
     ...COMMAND_HANDLERS,
     ...QUERY_HANDLERS,
     AiToolGatewayService,
+    AiActionExecutorService,
 
     // Mappers
     AiJobMapper,
@@ -115,6 +128,9 @@ import { AiService } from './presentation/services';
     AiConversationMapper,
     AiTeacherPreferenceMapper,
     AiAuditLogMapper,
+    AiActionProposalMapper,
+    AiActionExecutionMapper,
+    AiTeacherDelegationPolicyMapper,
 
     // Repositories
     {
@@ -137,11 +153,26 @@ import { AiService } from './presentation/services';
       provide: IAiAuditLogRepository,
       useClass: PrismaAiAuditLogRepository,
     },
+    {
+      provide: IAiActionProposalRepository,
+      useClass: PrismaAiActionProposalRepository,
+    },
+    {
+      provide: IAiActionExecutionRepository,
+      useClass: PrismaAiActionExecutionRepository,
+    },
+    {
+      provide: IAiTeacherDelegationPolicyRepository,
+      useClass: PrismaAiTeacherDelegationPolicyRepository,
+    },
     PrismaAiJobRepository,
     PrismaAiPromptTemplateRepository,
     PrismaAiConversationRepository,
     PrismaAiTeacherPreferenceRepository,
     PrismaAiAuditLogRepository,
+    PrismaAiActionProposalRepository,
+    PrismaAiActionExecutionRepository,
+    PrismaAiTeacherDelegationPolicyRepository,
 
     // AI Providers & Internal Bridge Services
     OpenAiAdapter,
@@ -176,6 +207,9 @@ import { AiService } from './presentation/services';
     IAiConversationRepository,
     IAiTeacherPreferenceRepository,
     IAiAuditLogRepository,
+    IAiActionProposalRepository,
+    IAiActionExecutionRepository,
+    IAiTeacherDelegationPolicyRepository,
     AiServiceAuthService,
     EduviaAiClientService,
   ],

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -32,37 +33,49 @@ import {
   type OrganizationAuthorizationDTO,
 } from '@modules/shared';
 import {
+  AiActionProposalStatus,
   AiAuditEventType,
   AiAuditOutcome,
   AiConversationStatus,
+  AiDelegationCategory,
   AiInputMode,
   AiMessageRole,
 } from '../../domain';
 import { OrganizationPermission } from '../../../org/domain';
 import {
   AppendAiMessageCommand,
+  ApproveAiActionProposalCommand,
   ArchiveAiConversationCommand,
   CreateAiConversationCommand,
   PrepareTeacherAiStreamCommand,
   PreparedTeacherAiStreamResult,
   RecordAiTurnAuditCommand,
+  RejectAiActionProposalCommand,
   SendTeacherAiTurnCommand,
   SendTeacherAiTurnResult,
+  UpsertAiDelegationPolicyCommand,
   UpsertTeacherAiPreferenceCommand,
 } from '../../application/commands';
 import {
+  AiActionProposalDto,
   AiConversationDetailDto,
   AiConversationSummaryDto,
+  AiTeacherDelegationPolicyDto,
   AiTeacherPreferenceDto,
   GetAiConversationDetailQuery,
   GetTeacherAiPreferencesQuery,
+  ListAiActionProposalsQuery,
+  ListAiActionProposalsResult,
   ListAiConversationsQuery,
   ListAiConversationsResult,
+  ListAiDelegationPoliciesQuery,
 } from '../../application/queries';
 import { EduviaAiClientService } from '../../infrastructure/services';
 import {
   CreateAiConversationRequestDto,
+  RejectAiProposalRequestDto,
   SendTeacherAiMessageRequestDto,
+  UpsertAiDelegationPolicyRequestDto,
   UpsertTeacherAiPreferenceRequestDto,
 } from '../dto';
 
@@ -404,6 +417,120 @@ export class TeacherAiController {
         dto.tone,
         dto.voiceEnabled,
         dto.customNotes,
+      ),
+    );
+  }
+
+  @Get('actions/proposals')
+  @AllowWithoutAiQuota()
+  @RequireOrganizationPermissions(OrganizationPermission.AI_ASSISTANT_USE)
+  public async listActionProposals(
+    @Param('organizationId') paramOrgId: string,
+    @CurrentOrganizationId() currentOrgId: string | undefined,
+    @CurrentUser() user: CurrentUserPayload,
+    @Query('status') status?: AiActionProposalStatus,
+    @Query('conversationId') conversationId?: string,
+    @Query('limit', new ParseIntPipe({ optional: true })) limit?: number,
+    @Query('offset', new ParseIntPipe({ optional: true })) offset?: number,
+  ): Promise<ListAiActionProposalsResult> {
+    const orgId = this.requireOrgId(paramOrgId, currentOrgId);
+    const teacherId = user.userId || user.sub;
+    return this.queryBus.execute(
+      new ListAiActionProposalsQuery(
+        orgId,
+        teacherId,
+        status,
+        conversationId,
+        limit ?? 20,
+        offset ?? 0,
+      ),
+    );
+  }
+
+  @Post('actions/:proposalId/approve')
+  @AllowWithoutAiQuota()
+  @RequireOrganizationPermissions(OrganizationPermission.AI_ASSISTANT_USE)
+  public async approveActionProposal(
+    @Param('organizationId') paramOrgId: string,
+    @Param('proposalId') proposalId: string,
+    @CurrentOrganizationId() currentOrgId: string | undefined,
+    @CurrentOrganizationAuthorization() orgAuth: OrganizationAuthorizationDTO,
+    @CurrentUser() user: CurrentUserPayload,
+  ): Promise<AiActionProposalDto> {
+    const orgId = this.requireOrgId(paramOrgId, currentOrgId);
+    const teacherId = user.userId || user.sub;
+    return this.commandBus.execute(
+      new ApproveAiActionProposalCommand(
+        proposalId,
+        orgId,
+        teacherId,
+        orgAuth.permissions,
+      ),
+    );
+  }
+
+  @Post('actions/:proposalId/reject')
+  @AllowWithoutAiQuota()
+  @RequireOrganizationPermissions(OrganizationPermission.AI_ASSISTANT_USE)
+  public async rejectActionProposal(
+    @Param('organizationId') paramOrgId: string,
+    @Param('proposalId') proposalId: string,
+    @CurrentOrganizationId() currentOrgId: string | undefined,
+    @CurrentUser() user: CurrentUserPayload,
+    @Body() dto: RejectAiProposalRequestDto,
+  ): Promise<AiActionProposalDto> {
+    const orgId = this.requireOrgId(paramOrgId, currentOrgId);
+    const teacherId = user.userId || user.sub;
+    return this.commandBus.execute(
+      new RejectAiActionProposalCommand(
+        proposalId,
+        orgId,
+        teacherId,
+        dto?.reason ?? null,
+      ),
+    );
+  }
+
+  @Get('delegation-policies')
+  @AllowWithoutAiQuota()
+  @RequireOrganizationPermissions(OrganizationPermission.AI_ASSISTANT_USE)
+  public async listDelegationPolicies(
+    @Param('organizationId') paramOrgId: string,
+    @CurrentOrganizationId() currentOrgId: string | undefined,
+    @CurrentUser() user: CurrentUserPayload,
+  ): Promise<AiTeacherDelegationPolicyDto[]> {
+    const orgId = this.requireOrgId(paramOrgId, currentOrgId);
+    const teacherId = user.userId || user.sub;
+    return this.queryBus.execute(
+      new ListAiDelegationPoliciesQuery(orgId, teacherId),
+    );
+  }
+
+  @Put('delegation-policies/:category')
+  @AllowWithoutAiQuota()
+  @RequireOrganizationPermissions(OrganizationPermission.AI_DELEGATION_MANAGE)
+  public async upsertDelegationPolicy(
+    @Param('organizationId') paramOrgId: string,
+    @Param('category') categoryParam: string,
+    @CurrentOrganizationId() currentOrgId: string | undefined,
+    @CurrentUser() user: CurrentUserPayload,
+    @Body() dto: UpsertAiDelegationPolicyRequestDto,
+  ): Promise<AiTeacherDelegationPolicyDto> {
+    const validCategories = Object.values(AiDelegationCategory) as string[];
+    if (!validCategories.includes(categoryParam)) {
+      throw new BadRequestException(
+        `Invalid delegation policy category '${categoryParam}'.`,
+      );
+    }
+    const orgId = this.requireOrgId(paramOrgId, currentOrgId);
+    const teacherId = user.userId || user.sub;
+    return this.commandBus.execute(
+      new UpsertAiDelegationPolicyCommand(
+        orgId,
+        teacherId,
+        categoryParam as AiDelegationCategory,
+        dto.mode,
+        dto.constraints,
       ),
     );
   }

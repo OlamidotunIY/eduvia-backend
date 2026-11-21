@@ -18,17 +18,22 @@ import {
   AppendAiMessageCommand,
   ExecuteAiReadToolCommand,
   ExecuteAiReadToolResult,
+  ProposeAiActionCommand,
 } from '../../application/commands';
 import {
+  AiActionProposalDto,
   AiMessageDto,
+  GetAiActionProposalByIdQuery,
   GetAiToolsCatalogQuery,
   GetAiToolsCatalogResult,
   GetInternalAiContextQuery,
   InternalAiContextDto,
+  ProposeAiActionResultDto,
 } from '../../application/queries';
 import {
   InternalAppendAiMessageRequestDto,
   InternalExecuteAiToolRequestDto,
+  InternalProposeAiActionRequestDto,
 } from '../dto';
 import {
   AiInternalGuard,
@@ -155,6 +160,51 @@ export class InternalAiController {
         dto.toolName,
         dto.arguments ?? {},
         idempotencyKey,
+      ),
+    );
+  }
+
+  @Post('actions/propose')
+  public async proposeAction(
+    @Req() req: InternalAiHttpRequest,
+    @Body() dto: InternalProposeAiActionRequestDto,
+  ): Promise<ProposeAiActionResultDto> {
+    const ctx = this.requireContext(req);
+    const correlationId =
+      this.readHeader(req, 'x-correlation-id') ||
+      ctx.teacherContext.correlation_id ||
+      ctx.jti;
+    const idempotencyKey =
+      dto.idempotencyKey ||
+      this.readHeader(req, 'idempotency-key') ||
+      ctx.jti;
+
+    return this.commandBus.execute(
+      new ProposeAiActionCommand(
+        ctx.teacherContext.org_id,
+        ctx.teacherContext.teacher_id,
+        ctx.teacherContext.conversation_id,
+        correlationId,
+        ctx.livePermissions,
+        dto.toolName,
+        dto.arguments ?? {},
+        dto.humanSummary,
+        idempotencyKey,
+      ),
+    );
+  }
+
+  @Get('actions/:proposalId')
+  public async getProposalStatus(
+    @Req() req: InternalAiHttpRequest,
+    @Param('proposalId') proposalId: string,
+  ): Promise<AiActionProposalDto> {
+    const ctx = this.requireContext(req);
+    return this.queryBus.execute(
+      new GetAiActionProposalByIdQuery(
+        proposalId,
+        ctx.teacherContext.org_id,
+        ctx.teacherContext.teacher_id,
       ),
     );
   }

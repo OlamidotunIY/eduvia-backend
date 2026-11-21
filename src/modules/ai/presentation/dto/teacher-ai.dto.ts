@@ -8,7 +8,11 @@ import {
   IsString,
   MaxLength,
 } from 'class-validator';
-import { AiInputMode } from '../../domain';
+import {
+  AiDelegationConstraints,
+  AiDelegationMode,
+  AiInputMode,
+} from '../../domain';
 
 export class CreateAiConversationRequestDto {
   @ApiPropertyOptional({ maxLength: 255 })
@@ -53,4 +57,23 @@ export class UpsertTeacherAiPreferenceRequestDto {
   @IsString()
   @MaxLength(2000)
   customNotes?: string | null;
+}
+
+export class RejectAiProposalRequestDto {
+  @ApiPropertyOptional({ maxLength: 500 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
+}
+
+export class UpsertAiDelegationPolicyRequestDto {
+  @ApiProperty({ enum: AiDelegationMode })
+  @IsEnum(AiDelegationMode)
+  mode: AiDelegationMode;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsObject()
+  constraints?: AiDelegationConstraints | null;
 }

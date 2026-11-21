@@ -1,11 +1,12 @@
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
-import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, NotFoundException, Optional } from '@nestjs/common';
 import {
   IOrganizationQueryPort,
   IUserQueryPort,
 } from '@modules/shared';
 import {
   AiConversationNotFoundError,
+  IAiActionProposalRepository,
   IAiConversationRepository,
   IAiTeacherPreferenceRepository,
 } from '../../../domain';
@@ -21,25 +22,34 @@ export class GetInternalAiContextHandler
     private readonly orgQueryPort: IOrganizationQueryPort,
     private readonly conversationRepository: IAiConversationRepository,
     private readonly preferenceRepository: IAiTeacherPreferenceRepository,
+    @Optional()
+    private readonly proposalRepository?: IAiActionProposalRepository,
   ) {}
 
   public async execute(
     query: GetInternalAiContextQuery,
   ): Promise<InternalAiContextDto> {
-    const [teacher, organization, membership, conversation, preference] =
-      await Promise.all([
-        this.userQueryPort.getUserById(query.teacherId),
-        this.orgQueryPort.getOrganizationById(query.orgId),
-        this.orgQueryPort.getMembership(query.orgId, query.teacherId),
-        this.conversationRepository.findByIdWithMessages(
-          query.conversationId,
-          20,
-        ),
-        this.preferenceRepository.findByOrgAndTeacher(
-          query.orgId,
-          query.teacherId,
-        ),
-      ]);
+    const [
+      teacher,
+      organization,
+      membership,
+      conversation,
+      preference,
+      pendingProposals,
+    ] = await Promise.all([
+      this.userQueryPort.getUserById(query.teacherId),
+      this.orgQueryPort.getOrganizationById(query.orgId),
+      this.orgQueryPort.getMembership(query.orgId, query.teacherId),
+      this.conversationRepository.findByIdWithMessages(query.conversationId, 20),
+      this.preferenceRepository.findByOrgAndTeacher(query.orgId, query.teacherId),
+      this.proposalRepository
+        ? this.proposalRepository.findPendingByTeacherAndOrg(
+            query.orgId,
+            query.teacherId,
+            10,
+          )
+        : Promise.resolve([]),
+    ]);
 
     if (!teacher) {
       throw new NotFoundException(`Teacher '${query.teacherId}' not found.`);
@@ -110,6 +120,13 @@ export class GetInternalAiContextHandler
         subjects: subjects.slice(0, 25).map((s) => ({ id: s.id, name: s.name })),
         totalSubjects: subjects.length,
       },
+      pendingProposals: pendingProposals.map((p) => ({
+        proposalId: p.id.unpack(),
+        toolName: p.toolName,
+        humanSummary: p.humanSummary,
+        riskLevel: p.riskLevel,
+        expiresAt: p.expiresAt.toISOString(),
+      })),
     };
   }
 }

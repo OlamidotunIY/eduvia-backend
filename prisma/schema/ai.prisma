@@ -91,6 +91,7 @@ enum AIAuditEventType {
   proposal_rejected
   proposal_executed
   proposal_failed
+  delegation_policy_updated
   context_fetched
 }
 
@@ -167,4 +168,104 @@ model AIAuditLog {
   @@index([correlationId])
   @@index([conversationId, createdAt])
   @@map("ai_audit_logs")
+}
+
+enum AIDelegationMode {
+  always_ask
+  pre_authorized
+  restricted_autonomous
+}
+
+enum AIDelegationCategory {
+  classroom_management
+  lesson_scheduling
+  student_enrollment
+  lesson_planning
+  messaging
+  reports_and_assessments
+}
+
+enum AIActionRiskLevel {
+  low
+  medium
+  high
+  irreversible
+}
+
+enum AIActionProposalStatus {
+  pending_approval
+  approved
+  rejected
+  executed
+  failed
+  expired
+}
+
+enum AIActionExecutionStatus {
+  succeeded
+  failed
+}
+
+model AITeacherDelegationPolicy {
+  id          String               @id
+  orgId       String               @map("org_id")
+  teacherId   String               @map("teacher_id")
+  category    AIDelegationCategory
+  mode        AIDelegationMode     @default(always_ask)
+  constraints Json?
+  createdAt   DateTime             @default(now()) @map("created_at")
+  updatedAt   DateTime             @updatedAt @map("updated_at")
+
+  @@unique([orgId, teacherId, category])
+  @@index([teacherId])
+  @@map("ai_teacher_delegation_policies")
+}
+
+model AIActionProposal {
+  id                 String                 @id
+  orgId              String                 @map("org_id")
+  teacherId          String                 @map("teacher_id")
+  conversationId     String?                @map("conversation_id")
+  correlationId      String                 @map("correlation_id")
+  idempotencyKey     String                 @map("idempotency_key")
+  toolName           String                 @map("tool_name")
+  category           AIDelegationCategory
+  riskLevel          AIActionRiskLevel      @map("risk_level")
+  requiredPermission String                 @map("required_permission")
+  arguments          Json
+  argumentsHash      String                 @map("arguments_hash") @db.VarChar(64)
+  humanSummary       String                 @map("human_summary") @db.Text
+  status             AIActionProposalStatus @default(pending_approval)
+  rejectionReason    String?                @map("rejection_reason") @db.Text
+  expiresAt          DateTime               @map("expires_at")
+  approvedAt         DateTime?              @map("approved_at")
+  rejectedAt         DateTime?              @map("rejected_at")
+  executedAt         DateTime?              @map("executed_at")
+  createdAt          DateTime               @default(now()) @map("created_at")
+  updatedAt          DateTime               @updatedAt @map("updated_at")
+  executions         AIActionExecution[]
+
+  @@unique([orgId, teacherId, idempotencyKey])
+  @@index([orgId, teacherId, status, createdAt])
+  @@index([conversationId, createdAt])
+  @@index([expiresAt])
+  @@map("ai_action_proposals")
+}
+
+model AIActionExecution {
+  id           String                  @id
+  proposalId   String                  @map("proposal_id")
+  orgId        String                  @map("org_id")
+  teacherId    String                  @map("teacher_id")
+  toolName     String                  @map("tool_name")
+  status       AIActionExecutionStatus
+  autoExecuted Boolean                 @default(false) @map("auto_executed")
+  result       Json?
+  errorMessage String?                 @map("error_message") @db.Text
+  executedAt   DateTime                @default(now()) @map("executed_at")
+  proposal     AIActionProposal        @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+
+  @@index([proposalId])
+  @@index([orgId, teacherId, executedAt])
+  @@map("ai_action_executions")
 }

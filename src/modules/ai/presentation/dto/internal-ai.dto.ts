@@ -45,3 +45,21 @@ export class InternalExecuteAiToolRequestDto {
   @IsString()
   proposalId?: string;
 }
+
+export class InternalProposeAiActionRequestDto {
+  @IsString()
+  @IsNotEmpty()
+  toolName: string;
+
+  @IsOptional()
+  @IsObject()
+  arguments?: Record<string, any>;
+
+  @IsString()
+  @IsNotEmpty()
+  humanSummary: string;
+
+  @IsOptional()
+  @IsString()
+  idempotencyKey?: string;
+}

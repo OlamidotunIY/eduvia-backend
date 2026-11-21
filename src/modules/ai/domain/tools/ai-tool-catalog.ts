@@ -1,4 +1,8 @@
 import { OrganizationPermission } from '../../../org/domain';
+import {
+  AiActionRiskLevel,
+  AiDelegationCategory,
+} from '../value-objects/ai-enums.vo';
 
 export type AiToolMode = 'read' | 'write';
 
@@ -8,6 +12,9 @@ export interface AiToolDescriptor {
   mode: AiToolMode;
   requiredPermission: OrganizationPermission;
   parametersSchema: Record<string, any>;
+  category?: AiDelegationCategory;
+  riskLevel?: AiActionRiskLevel;
+  alwaysRequireApproval?: boolean;
 }
 
 const FORBIDDEN_IDENTITY_KEYS = new Set([
@@ -255,8 +262,322 @@ export const AI_READ_TOOL_CATALOG: readonly AiToolDescriptor[] = [
   },
 ];
 
+export const AI_WRITE_TOOL_CATALOG: readonly AiToolDescriptor[] = [
+  {
+    name: 'create_classroom',
+    description:
+      'Propose creating a new classroom in the organization for the authenticated teacher.',
+    mode: 'write',
+    category: AiDelegationCategory.CLASSROOM_MANAGEMENT,
+    riskLevel: AiActionRiskLevel.MEDIUM,
+    alwaysRequireApproval: false,
+    requiredPermission: OrganizationPermission.CLASSROOMS_CREATE,
+    parametersSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', minLength: 1, maxLength: 120 },
+        subjectId: { type: 'string', minLength: 1 },
+        lessonDurationMins: { type: 'integer', minimum: 15, maximum: 300 },
+        maxStudents: { type: 'integer', minimum: 1, maximum: 500 },
+        recurrenceDaysOfWeek: {
+          type: 'array',
+          items: { type: 'integer', minimum: 0, maximum: 6 },
+          minItems: 1,
+        },
+        recurrenceStartTime: { type: 'string', pattern: '^\\d{2}:\\d{2}$' },
+        recurrenceTimezone: { type: 'string', minLength: 1 },
+        recurrenceIntervalWeeks: { type: 'integer', minimum: 1, maximum: 12 },
+        recurrenceEffectiveFrom: { type: 'string', format: 'date-time' },
+        recurrenceEffectiveUntil: {
+          type: ['string', 'null'],
+          format: 'date-time',
+        },
+      },
+      required: [
+        'name',
+        'subjectId',
+        'lessonDurationMins',
+        'recurrenceDaysOfWeek',
+        'recurrenceStartTime',
+        'recurrenceTimezone',
+        'recurrenceEffectiveFrom',
+      ],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'update_classroom',
+    description:
+      'Propose updating settings or schedule recurrence of an existing classroom taught by the teacher.',
+    mode: 'write',
+    category: AiDelegationCategory.CLASSROOM_MANAGEMENT,
+    riskLevel: AiActionRiskLevel.LOW,
+    alwaysRequireApproval: false,
+    requiredPermission: OrganizationPermission.CLASSROOMS_UPDATE,
+    parametersSchema: {
+      type: 'object',
+      properties: {
+        classroomId: { type: 'string', minLength: 1 },
+        name: { type: 'string', minLength: 1, maxLength: 120 },
+        lessonDurationMins: { type: 'integer', minimum: 15, maximum: 300 },
+        maxStudents: { type: 'integer', minimum: 1, maximum: 500 },
+        recurrenceDaysOfWeek: {
+          type: 'array',
+          items: { type: 'integer', minimum: 0, maximum: 6 },
+        },
+        recurrenceStartTime: { type: 'string', pattern: '^\\d{2}:\\d{2}$' },
+        recurrenceTimezone: { type: 'string', minLength: 1 },
+        recurrenceIntervalWeeks: { type: 'integer', minimum: 1, maximum: 12 },
+        recurrenceEffectiveFrom: { type: 'string', format: 'date-time' },
+        recurrenceEffectiveUntil: {
+          type: ['string', 'null'],
+          format: 'date-time',
+        },
+      },
+      required: ['classroomId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'pause_classroom',
+    description: 'Propose pausing an active classroom taught by the teacher.',
+    mode: 'write',
+    category: AiDelegationCategory.CLASSROOM_MANAGEMENT,
+    riskLevel: AiActionRiskLevel.MEDIUM,
+    alwaysRequireApproval: false,
+    requiredPermission: OrganizationPermission.CLASSROOMS_UPDATE,
+    parametersSchema: {
+      type: 'object',
+      properties: {
+        classroomId: { type: 'string', minLength: 1 },
+      },
+      required: ['classroomId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'close_classroom',
+    description:
+      'Propose permanently closing a classroom. High-risk: always requires explicit teacher confirmation.',
+    mode: 'write',
+    category: AiDelegationCategory.CLASSROOM_MANAGEMENT,
+    riskLevel: AiActionRiskLevel.IRREVERSIBLE,
+    alwaysRequireApproval: true,
+    requiredPermission: OrganizationPermission.CLASSROOMS_UPDATE,
+    parametersSchema: {
+      type: 'object',
+      properties: {
+        classroomId: { type: 'string', minLength: 1 },
+      },
+      required: ['classroomId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'enroll_student',
+    description:
+      'Propose enrolling a student in one of the teacher’s classrooms.',
+    mode: 'write',
+    category: AiDelegationCategory.STUDENT_ENROLLMENT,
+    riskLevel: AiActionRiskLevel.MEDIUM,
+    alwaysRequireApproval: false,
+    requiredPermission: OrganizationPermission.CLASSROOMS_MANAGE_STUDENTS,
+    parametersSchema: {
+      type: 'object',
+      properties: {
+        classroomId: { type: 'string', minLength: 1 },
+        studentId: { type: 'string', minLength: 1 },
+      },
+      required: ['classroomId', 'studentId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'remove_student',
+    description:
+      'Propose removing a student from a classroom. High-risk: always requires explicit teacher confirmation.',
+    mode: 'write',
+    category: AiDelegationCategory.STUDENT_ENROLLMENT,
+    riskLevel: AiActionRiskLevel.HIGH,
+    alwaysRequireApproval: true,
+    requiredPermission: OrganizationPermission.CLASSROOMS_MANAGE_STUDENTS,
+    parametersSchema: {
+      type: 'object',
+      properties: {
+        classroomId: { type: 'string', minLength: 1 },
+        studentId: { type: 'string', minLength: 1 },
+      },
+      required: ['classroomId', 'studentId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'schedule_lesson',
+    description: 'Propose scheduling a lesson in one of the teacher’s classrooms.',
+    mode: 'write',
+    category: AiDelegationCategory.LESSON_SCHEDULING,
+    riskLevel: AiActionRiskLevel.LOW,
+    alwaysRequireApproval: false,
+    requiredPermission: OrganizationPermission.LESSONS_SCHEDULE,
+    parametersSchema: {
+      type: 'object',
+      properties: {
+        classroomId: { type: 'string', minLength: 1 },
+        scheduledAt: { type: 'string', format: 'date-time' },
+        durationMins: { type: 'integer', minimum: 15, maximum: 300 },
+        isRecurring: { type: 'boolean' },
+      },
+      required: ['classroomId', 'scheduledAt'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'reschedule_lesson',
+    description: 'Propose rescheduling an existing scheduled lesson.',
+    mode: 'write',
+    category: AiDelegationCategory.LESSON_SCHEDULING,
+    riskLevel: AiActionRiskLevel.LOW,
+    alwaysRequireApproval: false,
+    requiredPermission: OrganizationPermission.LESSONS_SCHEDULE,
+    parametersSchema: {
+      type: 'object',
+      properties: {
+        lessonId: { type: 'string', minLength: 1 },
+        scheduledAt: { type: 'string', format: 'date-time' },
+        durationMins: { type: 'integer', minimum: 15, maximum: 300 },
+      },
+      required: ['lessonId', 'scheduledAt'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'start_lesson',
+    description: 'Propose marking a scheduled lesson as in-progress/started.',
+    mode: 'write',
+    category: AiDelegationCategory.LESSON_SCHEDULING,
+    riskLevel: AiActionRiskLevel.LOW,
+    alwaysRequireApproval: false,
+    requiredPermission: OrganizationPermission.LESSONS_MANAGE,
+    parametersSchema: {
+      type: 'object',
+      properties: {
+        lessonId: { type: 'string', minLength: 1 },
+      },
+      required: ['lessonId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'complete_lesson',
+    description: 'Propose marking an active lesson as completed.',
+    mode: 'write',
+    category: AiDelegationCategory.LESSON_SCHEDULING,
+    riskLevel: AiActionRiskLevel.MEDIUM,
+    alwaysRequireApproval: false,
+    requiredPermission: OrganizationPermission.LESSONS_MANAGE,
+    parametersSchema: {
+      type: 'object',
+      properties: {
+        lessonId: { type: 'string', minLength: 1 },
+      },
+      required: ['lessonId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'cancel_lesson',
+    description:
+      'Propose cancelling a scheduled lesson. High-risk: always requires explicit teacher confirmation.',
+    mode: 'write',
+    category: AiDelegationCategory.LESSON_SCHEDULING,
+    riskLevel: AiActionRiskLevel.HIGH,
+    alwaysRequireApproval: true,
+    requiredPermission: OrganizationPermission.LESSONS_MANAGE,
+    parametersSchema: {
+      type: 'object',
+      properties: {
+        lessonId: { type: 'string', minLength: 1 },
+        reason: { type: 'string', minLength: 3, maxLength: 500 },
+      },
+      required: ['lessonId', 'reason'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'assign_cover_teacher',
+    description: 'Propose assigning a cover teacher to an existing lesson.',
+    mode: 'write',
+    category: AiDelegationCategory.LESSON_SCHEDULING,
+    riskLevel: AiActionRiskLevel.MEDIUM,
+    alwaysRequireApproval: false,
+    requiredPermission: OrganizationPermission.LESSONS_MANAGE,
+    parametersSchema: {
+      type: 'object',
+      properties: {
+        lessonId: { type: 'string', minLength: 1 },
+        coverTeacherId: { type: 'string', minLength: 1 },
+      },
+      required: ['lessonId', 'coverTeacherId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'save_lesson_plan',
+    description:
+      'Propose saving learning objectives, topics covered, teaching notes, and homework on a lesson board.',
+    mode: 'write',
+    category: AiDelegationCategory.LESSON_PLANNING,
+    riskLevel: AiActionRiskLevel.LOW,
+    alwaysRequireApproval: false,
+    requiredPermission: OrganizationPermission.LESSONS_MANAGE,
+    parametersSchema: {
+      type: 'object',
+      properties: {
+        boardId: { type: 'string', minLength: 1 },
+        lessonId: { type: 'string', minLength: 1 },
+        learningObjectives: { type: 'string' },
+        topicsCovered: { type: 'string' },
+        teachingNotes: { type: 'string' },
+        homeworkDescription: { type: 'string' },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'send_classroom_message',
+    description:
+      'Propose posting a message to an existing classroom messaging thread.',
+    mode: 'write',
+    category: AiDelegationCategory.MESSAGING,
+    riskLevel: AiActionRiskLevel.MEDIUM,
+    alwaysRequireApproval: false,
+    requiredPermission: OrganizationPermission.CONVERSATIONS_MANAGE,
+    parametersSchema: {
+      type: 'object',
+      properties: {
+        conversationId: { type: 'string', minLength: 1 },
+        content: { type: 'string', minLength: 1, maxLength: 4000 },
+        attachmentUrl: { type: ['string', 'null'] },
+      },
+      required: ['conversationId', 'content'],
+      additionalProperties: false,
+    },
+  },
+];
+
+export const AI_ALL_TOOL_CATALOG: readonly AiToolDescriptor[] = [
+  ...AI_READ_TOOL_CATALOG,
+  ...AI_WRITE_TOOL_CATALOG,
+];
+
 export function findAiToolDescriptor(
   toolName: string,
 ): AiToolDescriptor | undefined {
-  return AI_READ_TOOL_CATALOG.find((tool) => tool.name === toolName);
+  return AI_ALL_TOOL_CATALOG.find((tool) => tool.name === toolName);
+}
+
+export function findAiWriteToolDescriptor(
+  toolName: string,
+): AiToolDescriptor | undefined {
+  return AI_WRITE_TOOL_CATALOG.find((tool) => tool.name === toolName);
 }

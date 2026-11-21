@@ -8,6 +8,9 @@ import { GetAiConversationDetailHandler } from './get-ai-conversation-detail/get
 import { GetTeacherAiPreferencesHandler } from './get-teacher-ai-preferences/get-teacher-ai-preferences.handler';
 import { GetInternalAiContextHandler } from './get-internal-ai-context/get-internal-ai-context.handler';
 import { GetAiToolsCatalogHandler } from './get-ai-tools-catalog/get-ai-tools-catalog.handler';
+import { ListAiActionProposalsHandler } from './list-ai-action-proposals/list-ai-action-proposals.handler';
+import { GetAiActionProposalByIdHandler } from './get-ai-action-proposal-by-id/get-ai-action-proposal-by-id.handler';
+import { ListAiDelegationPoliciesHandler } from './list-ai-delegation-policies/list-ai-delegation-policies.handler';
 
 export * from './dto';
 export * from './get-ai-job-by-id/get-ai-job-by-id.query';
@@ -30,6 +33,12 @@ export * from './get-internal-ai-context/get-internal-ai-context.query';
 export * from './get-internal-ai-context/get-internal-ai-context.handler';
 export * from './get-ai-tools-catalog/get-ai-tools-catalog.query';
 export * from './get-ai-tools-catalog/get-ai-tools-catalog.handler';
+export * from './list-ai-action-proposals/list-ai-action-proposals.query';
+export * from './list-ai-action-proposals/list-ai-action-proposals.handler';
+export * from './get-ai-action-proposal-by-id/get-ai-action-proposal-by-id.query';
+export * from './get-ai-action-proposal-by-id/get-ai-action-proposal-by-id.handler';
+export * from './list-ai-delegation-policies/list-ai-delegation-policies.query';
+export * from './list-ai-delegation-policies/list-ai-delegation-policies.handler';
 
 export const QUERY_HANDLERS = [
   GetAiJobByIdHandler,
@@ -42,4 +51,7 @@ export const QUERY_HANDLERS = [
   GetTeacherAiPreferencesHandler,
   GetInternalAiContextHandler,
   GetAiToolsCatalogHandler,
+  ListAiActionProposalsHandler,
+  GetAiActionProposalByIdHandler,
+  ListAiDelegationPoliciesHandler,
 ];

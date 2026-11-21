@@ -10,7 +10,9 @@ import {
   IUserQueryPort,
 } from '@modules/shared';
 import {
+  AI_ALL_TOOL_CATALOG,
   AI_READ_TOOL_CATALOG,
+  AI_WRITE_TOOL_CATALOG,
   AiToolDescriptor,
   findAiToolDescriptor,
   stripToolIdentityOverrides,
@@ -55,6 +57,27 @@ export class AiToolGatewayService {
       (tool) =>
         tool.mode === 'read' && allowedSet.has(tool.requiredPermission),
     );
+  }
+
+  public listPermittedWriteTools(
+    livePermissions: string[],
+  ): AiToolDescriptor[] {
+    const allowedSet = new Set(livePermissions);
+    return AI_WRITE_TOOL_CATALOG.filter(
+      (tool) =>
+        tool.mode === 'write' && allowedSet.has(tool.requiredPermission),
+    );
+  }
+
+  public listPermittedTools(
+    livePermissions: string[],
+    includeWriteTools = true,
+  ): AiToolDescriptor[] {
+    const allowedSet = new Set(livePermissions);
+    const source = includeWriteTools
+      ? AI_ALL_TOOL_CATALOG
+      : AI_READ_TOOL_CATALOG;
+    return source.filter((tool) => allowedSet.has(tool.requiredPermission));
   }
 
   public async executeReadTool(

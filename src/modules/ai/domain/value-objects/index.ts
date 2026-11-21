@@ -4,4 +4,7 @@ export * from './ai-conversation-id.vo';
 export * from './ai-message-id.vo';
 export * from './ai-teacher-preference-id.vo';
 export * from './ai-audit-log-id.vo';
+export * from './ai-action-proposal-id.vo';
+export * from './ai-action-execution-id.vo';
+export * from './ai-delegation-policy-id.vo';
 export * from './ai-enums.vo';

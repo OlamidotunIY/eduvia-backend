@@ -1,0 +1,751 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
+import { CommandBus, QueryBus } from '@nestjs/cqrs';
+import { IOrganizationQueryPort } from '@modules/shared';
+import {
+  AiToolDescriptor,
+  findAiWriteToolDescriptor,
+  stripToolIdentityOverrides,
+} from '../../domain';
+import { CreateClassroomCommand } from '../../../classroom/application/commands/create-classroom/create-classroom.command';
+import { UpdateClassroomCommand } from '../../../classroom/application/commands/update-classroom/update-classroom.command';
+import { PauseClassroomCommand } from '../../../classroom/application/commands/pause-classroom/pause-classroom.command';
+import { CloseClassroomCommand } from '../../../classroom/application/commands/close-classroom/close-classroom.command';
+import { EnrollStudentCommand } from '../../../classroom/application/commands/enroll-student/enroll-student.command';
+import { RemoveStudentCommand } from '../../../classroom/application/commands/remove-student/remove-student.command';
+import { ScheduleLessonCommand } from '../../../classroom/application/commands/schedule-lesson/schedule-lesson.command';
+import { RescheduleLessonCommand } from '../../../classroom/application/commands/reschedule-lesson/reschedule-lesson.command';
+import { StartLessonCommand } from '../../../classroom/application/commands/start-lesson/start-lesson.command';
+import { CompleteLessonCommand } from '../../../classroom/application/commands/complete-lesson/complete-lesson.command';
+import { CancelLessonCommand } from '../../../classroom/application/commands/cancel-lesson/cancel-lesson.command';
+import { AssignCoverTeacherCommand } from '../../../classroom/application/commands/assign-cover-teacher/assign-cover-teacher.command';
+import { SaveLessonPlanCommand } from '../../../board/application/commands/save-lesson-plan/save-lesson-plan.command';
+import { SendMessageCommand } from '../../../messaging/application/commands/send-message/send-message.command';
+import { GetClassroomByIdQuery } from '../../../classroom/application/queries/get-classroom-by-id/get-classroom-by-id.query';
+import { GetLessonByIdQuery } from '../../../classroom/application/queries/get-lesson-by-id/get-lesson-by-id.query';
+import { GetBoardByIdQuery } from '../../../board/application/queries/get-board-by-id/get-board-by-id.query';
+import { GetBoardByLessonIdQuery } from '../../../board/application/queries/get-board-by-lesson-id/get-board-by-lesson-id.query';
+import { GetConversationDetailQuery } from '../../../messaging/application/queries/get-conversation-detail/get-conversation-detail.query';
+import { OrganizationPermission } from '../../../org/domain';
+import { AiToolExecutionScope } from './ai-tool-gateway.service';
+
+@Injectable()
+export class AiActionExecutorService {
+  constructor(
+    private readonly commandBus: CommandBus,
+    private readonly queryBus: QueryBus,
+    private readonly orgQueryPort: IOrganizationQueryPort,
+  ) {}
+
+  public sanitizeAndValidateProposal(
+    livePermissions: string[],
+    toolName: string,
+    rawArguments: Record<string, any>,
+  ): {
+    descriptor: AiToolDescriptor;
+    sanitizedArguments: Record<string, any>;
+  } {
+    const descriptor = findAiWriteToolDescriptor(toolName);
+    if (!descriptor || descriptor.mode !== 'write') {
+      throw new ForbiddenException(
+        `Unknown or unauthorized write tool '${toolName}'.`,
+      );
+    }
+    if (!livePermissions.includes(descriptor.requiredPermission)) {
+      throw new ForbiddenException(
+        `Teacher lacks permission '${descriptor.requiredPermission}' required by '${toolName}'.`,
+      );
+    }
+    const sanitizedArguments = stripToolIdentityOverrides(rawArguments ?? {});
+    this.validateRequiredArguments(toolName, sanitizedArguments);
+    return { descriptor, sanitizedArguments };
+  }
+
+  public async executeApprovedAction(params: {
+    scope: AiToolExecutionScope;
+    toolName: string;
+    arguments: Record<string, any>;
+    correlationId: string;
+  }): Promise<Record<string, any>> {
+    const descriptor = findAiWriteToolDescriptor(params.toolName);
+    if (!descriptor) {
+      throw new ForbiddenException(
+        `Unknown or unauthorized write tool '${params.toolName}'.`,
+      );
+    }
+    if (!params.scope.livePermissions.includes(descriptor.requiredPermission)) {
+      throw new ForbiddenException(
+        `Teacher lacks permission '${descriptor.requiredPermission}' required by '${params.toolName}'.`,
+      );
+    }
+
+    const args = stripToolIdentityOverrides(params.arguments ?? {});
+    this.validateRequiredArguments(params.toolName, args);
+
+    switch (params.toolName) {
+      case 'create_classroom':
+        return this.executeCreateClassroom(
+          params.scope,
+          args,
+          params.correlationId,
+        );
+      case 'update_classroom':
+        return this.executeUpdateClassroom(
+          params.scope,
+          args,
+          params.correlationId,
+        );
+      case 'pause_classroom':
+        return this.executePauseClassroom(
+          params.scope,
+          args,
+          params.correlationId,
+        );
+      case 'close_classroom':
+        return this.executeCloseClassroom(
+          params.scope,
+          args,
+          params.correlationId,
+        );
+      case 'enroll_student':
+        return this.executeEnrollStudent(
+          params.scope,
+          args,
+          params.correlationId,
+        );
+      case 'remove_student':
+        return this.executeRemoveStudent(
+          params.scope,
+          args,
+          params.correlationId,
+        );
+      case 'schedule_lesson':
+        return this.executeScheduleLesson(
+          params.scope,
+          args,
+          params.correlationId,
+        );
+      case 'reschedule_lesson':
+        return this.executeRescheduleLesson(
+          params.scope,
+          args,
+          params.correlationId,
+        );
+      case 'start_lesson':
+        return this.executeStartLesson(params.scope, args, params.correlationId);
+      case 'complete_lesson':
+        return this.executeCompleteLesson(
+          params.scope,
+          args,
+          params.correlationId,
+        );
+      case 'cancel_lesson':
+        return this.executeCancelLesson(
+          params.scope,
+          args,
+          params.correlationId,
+        );
+      case 'assign_cover_teacher':
+        return this.executeAssignCoverTeacher(
+          params.scope,
+          args,
+          params.correlationId,
+        );
+      case 'save_lesson_plan':
+        return this.executeSaveLessonPlan(params.scope, args);
+      case 'send_classroom_message':
+        return this.executeSendClassroomMessage(params.scope, args);
+      default:
+        throw new ForbiddenException(
+          `Write tool '${params.toolName}' is not implemented.`,
+        );
+    }
+  }
+
+  private validateRequiredArguments(
+    toolName: string,
+    args: Record<string, any>,
+  ): void {
+    switch (toolName) {
+      case 'create_classroom':
+        this.requireString(args, 'name');
+        this.requireString(args, 'subjectId');
+        this.requirePositiveInt(args, 'lessonDurationMins');
+        if (
+          !Array.isArray(args.recurrenceDaysOfWeek) ||
+          args.recurrenceDaysOfWeek.length === 0
+        ) {
+          throw new BadRequestException(
+            'recurrenceDaysOfWeek must be a non-empty array of integers (0-6).',
+          );
+        }
+        this.requireString(args, 'recurrenceStartTime');
+        this.requireString(args, 'recurrenceTimezone');
+        this.requireDate(args, 'recurrenceEffectiveFrom');
+        if (args.recurrenceEffectiveUntil) {
+          this.requireDate(args, 'recurrenceEffectiveUntil');
+        }
+        return;
+      case 'update_classroom':
+      case 'pause_classroom':
+      case 'close_classroom':
+        this.requireString(args, 'classroomId');
+        if (args.recurrenceEffectiveFrom) {
+          this.requireDate(args, 'recurrenceEffectiveFrom');
+        }
+        if (args.recurrenceEffectiveUntil) {
+          this.requireDate(args, 'recurrenceEffectiveUntil');
+        }
+        return;
+      case 'enroll_student':
+      case 'remove_student':
+        this.requireString(args, 'classroomId');
+        this.requireString(args, 'studentId');
+        return;
+      case 'schedule_lesson':
+        this.requireString(args, 'classroomId');
+        this.requireDate(args, 'scheduledAt');
+        return;
+      case 'reschedule_lesson':
+        this.requireString(args, 'lessonId');
+        this.requireDate(args, 'scheduledAt');
+        return;
+      case 'start_lesson':
+      case 'complete_lesson':
+        this.requireString(args, 'lessonId');
+        return;
+      case 'cancel_lesson':
+        this.requireString(args, 'lessonId');
+        this.requireString(args, 'reason');
+        return;
+      case 'assign_cover_teacher':
+        this.requireString(args, 'lessonId');
+        this.requireString(args, 'coverTeacherId');
+        return;
+      case 'save_lesson_plan': {
+        const hasBoardId =
+          typeof args.boardId === 'string' && args.boardId.trim().length > 0;
+        const hasLessonId =
+          typeof args.lessonId === 'string' && args.lessonId.trim().length > 0;
+        if (!hasBoardId && !hasLessonId) {
+          throw new BadRequestException(
+            "Either 'boardId' or 'lessonId' is required for save_lesson_plan.",
+          );
+        }
+        return;
+      }
+      case 'send_classroom_message':
+        this.requireString(args, 'conversationId');
+        this.requireString(args, 'content');
+        return;
+      default:
+        throw new ForbiddenException(`Unknown write tool '${toolName}'.`);
+    }
+  }
+
+  private hasOrgWideManage(livePermissions: string[]): boolean {
+    return livePermissions.includes(OrganizationPermission.MEMBERS_MANAGE);
+  }
+
+  private enforceOwnershipFlag(scope: AiToolExecutionScope): boolean {
+    return !this.hasOrgWideManage(scope.livePermissions);
+  }
+
+  private requireString(args: Record<string, any>, key: string): string {
+    const val = args[key];
+    if (typeof val !== 'string' || !val.trim()) {
+      throw new BadRequestException(`Argument '${key}' is required.`);
+    }
+    return val.trim();
+  }
+
+  private requirePositiveInt(args: Record<string, any>, key: string): number {
+    const num = Number(args[key]);
+    if (!Number.isInteger(num) || num <= 0) {
+      throw new BadRequestException(
+        `Argument '${key}' must be a positive integer.`,
+      );
+    }
+    return num;
+  }
+
+  private requireDate(args: Record<string, any>, key: string): Date {
+    const raw = args[key];
+    if (raw instanceof Date && !Number.isNaN(raw.getTime())) {
+      return raw;
+    }
+    if (typeof raw !== 'string' || !raw.trim()) {
+      throw new BadRequestException(`Date argument '${key}' is required.`);
+    }
+    const parsed = new Date(raw);
+    if (Number.isNaN(parsed.getTime())) {
+      throw new BadRequestException(`Argument '${key}' is not a valid ISO date.`);
+    }
+    return parsed;
+  }
+
+  private async assertClassroomOwned(
+    scope: AiToolExecutionScope,
+    classroomId: string,
+  ): Promise<any> {
+    const classroom = await this.queryBus.execute(
+      new GetClassroomByIdQuery(classroomId, scope.orgId),
+    );
+    if (
+      this.enforceOwnershipFlag(scope) &&
+      classroom.primaryTeacherId !== scope.teacherId
+    ) {
+      throw new ForbiddenException(
+        'Teachers may only modify classrooms they teach.',
+      );
+    }
+    return classroom;
+  }
+
+  private async assertLessonOwned(
+    scope: AiToolExecutionScope,
+    lessonId: string,
+  ): Promise<any> {
+    const lesson = await this.queryBus.execute(
+      new GetLessonByIdQuery(lessonId, scope.orgId),
+    );
+    if (
+      this.enforceOwnershipFlag(scope) &&
+      lesson.teacherId !== scope.teacherId &&
+      lesson.coverTeacherId !== scope.teacherId
+    ) {
+      throw new ForbiddenException(
+        'Teachers may only modify lessons they teach or cover.',
+      );
+    }
+    return lesson;
+  }
+
+  private async executeCreateClassroom(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+    correlationId: string,
+  ) {
+    const classroomId = await this.commandBus.execute(
+      new CreateClassroomCommand({
+        orgId: scope.orgId,
+        name: this.requireString(args, 'name'),
+        subjectId: this.requireString(args, 'subjectId'),
+        primaryTeacherId: scope.teacherId,
+        lessonDurationMins: this.requirePositiveInt(args, 'lessonDurationMins'),
+        maxStudents:
+          args.maxStudents !== undefined
+            ? this.requirePositiveInt(args, 'maxStudents')
+            : undefined,
+        recurrenceDaysOfWeek: args.recurrenceDaysOfWeek.map((d: any) =>
+          Number(d),
+        ),
+        recurrenceStartTime: this.requireString(args, 'recurrenceStartTime'),
+        recurrenceTimezone: this.requireString(args, 'recurrenceTimezone'),
+        recurrenceIntervalWeeks:
+          args.recurrenceIntervalWeeks !== undefined
+            ? this.requirePositiveInt(args, 'recurrenceIntervalWeeks')
+            : undefined,
+        recurrenceEffectiveFrom: this.requireDate(
+          args,
+          'recurrenceEffectiveFrom',
+        ),
+        recurrenceEffectiveUntil: args.recurrenceEffectiveUntil
+          ? this.requireDate(args, 'recurrenceEffectiveUntil')
+          : null,
+        correlationId,
+        actorUserId: scope.teacherId,
+        enforceTeacherOwnership: this.enforceOwnershipFlag(scope),
+      }),
+    );
+    return {
+      status: 'created',
+      classroomId:
+        typeof classroomId === 'string'
+          ? classroomId
+          : classroomId?.id ?? classroomId,
+    };
+  }
+
+  private async executeUpdateClassroom(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+    correlationId: string,
+  ) {
+    const classroomId = this.requireString(args, 'classroomId');
+    await this.assertClassroomOwned(scope, classroomId);
+    await this.commandBus.execute(
+      new UpdateClassroomCommand({
+        classroomId,
+        orgId: scope.orgId,
+        name: typeof args.name === 'string' ? args.name.trim() : undefined,
+        lessonDurationMins:
+          args.lessonDurationMins !== undefined
+            ? this.requirePositiveInt(args, 'lessonDurationMins')
+            : undefined,
+        maxStudents:
+          args.maxStudents !== undefined
+            ? this.requirePositiveInt(args, 'maxStudents')
+            : undefined,
+        recurrenceDaysOfWeek: Array.isArray(args.recurrenceDaysOfWeek)
+          ? args.recurrenceDaysOfWeek.map((d: any) => Number(d))
+          : undefined,
+        recurrenceStartTime:
+          typeof args.recurrenceStartTime === 'string'
+            ? args.recurrenceStartTime.trim()
+            : undefined,
+        recurrenceTimezone:
+          typeof args.recurrenceTimezone === 'string'
+            ? args.recurrenceTimezone.trim()
+            : undefined,
+        recurrenceIntervalWeeks:
+          args.recurrenceIntervalWeeks !== undefined
+            ? this.requirePositiveInt(args, 'recurrenceIntervalWeeks')
+            : undefined,
+        recurrenceEffectiveFrom: args.recurrenceEffectiveFrom
+          ? this.requireDate(args, 'recurrenceEffectiveFrom')
+          : undefined,
+        recurrenceEffectiveUntil:
+          args.recurrenceEffectiveUntil === null
+            ? null
+            : args.recurrenceEffectiveUntil
+              ? this.requireDate(args, 'recurrenceEffectiveUntil')
+              : undefined,
+        correlationId,
+        actorUserId: scope.teacherId,
+        enforceTeacherOwnership: this.enforceOwnershipFlag(scope),
+      }),
+    );
+    return { status: 'updated', classroomId };
+  }
+
+  private async executePauseClassroom(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+    correlationId: string,
+  ) {
+    const classroomId = this.requireString(args, 'classroomId');
+    await this.assertClassroomOwned(scope, classroomId);
+    await this.commandBus.execute(
+      new PauseClassroomCommand({
+        classroomId,
+        orgId: scope.orgId,
+        correlationId,
+        actorUserId: scope.teacherId,
+        enforceTeacherOwnership: this.enforceOwnershipFlag(scope),
+      }),
+    );
+    return { status: 'paused', classroomId };
+  }
+
+  private async executeCloseClassroom(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+    correlationId: string,
+  ) {
+    const classroomId = this.requireString(args, 'classroomId');
+    await this.assertClassroomOwned(scope, classroomId);
+    await this.commandBus.execute(
+      new CloseClassroomCommand({
+        classroomId,
+        orgId: scope.orgId,
+        correlationId,
+        actorUserId: scope.teacherId,
+        enforceTeacherOwnership: this.enforceOwnershipFlag(scope),
+      }),
+    );
+    return { status: 'closed', classroomId };
+  }
+
+  private async executeEnrollStudent(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+    correlationId: string,
+  ) {
+    const classroomId = this.requireString(args, 'classroomId');
+    const studentId = this.requireString(args, 'studentId');
+    await this.assertClassroomOwned(scope, classroomId);
+    const isMember = await this.orgQueryPort.isMember(scope.orgId, studentId);
+    if (!isMember) {
+      throw new ForbiddenException(
+        `Student '${studentId}' is not a member of this organization.`,
+      );
+    }
+    await this.commandBus.execute(
+      new EnrollStudentCommand({
+        classroomId,
+        studentId,
+        orgId: scope.orgId,
+        correlationId,
+        actorUserId: scope.teacherId,
+        enforceTeacherOwnership: this.enforceOwnershipFlag(scope),
+      }),
+    );
+    return { status: 'enrolled', classroomId, studentId };
+  }
+
+  private async executeRemoveStudent(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+    correlationId: string,
+  ) {
+    const classroomId = this.requireString(args, 'classroomId');
+    const studentId = this.requireString(args, 'studentId');
+    await this.assertClassroomOwned(scope, classroomId);
+    await this.commandBus.execute(
+      new RemoveStudentCommand({
+        classroomId,
+        studentId,
+        orgId: scope.orgId,
+        correlationId,
+        actorUserId: scope.teacherId,
+        enforceTeacherOwnership: this.enforceOwnershipFlag(scope),
+      }),
+    );
+    return { status: 'removed', classroomId, studentId };
+  }
+
+  private async executeScheduleLesson(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+    correlationId: string,
+  ) {
+    const classroomId = this.requireString(args, 'classroomId');
+    await this.assertClassroomOwned(scope, classroomId);
+    const scheduledAt = this.requireDate(args, 'scheduledAt');
+    const lessonId = await this.commandBus.execute(
+      new ScheduleLessonCommand({
+        classroomId,
+        orgId: scope.orgId,
+        scheduledAt,
+        durationMins:
+          args.durationMins !== undefined
+            ? this.requirePositiveInt(args, 'durationMins')
+            : undefined,
+        teacherId: scope.teacherId,
+        isRecurring: Boolean(args.isRecurring ?? false),
+        correlationId,
+        actorUserId: scope.teacherId,
+        enforceTeacherOwnership: this.enforceOwnershipFlag(scope),
+      }),
+    );
+    return {
+      status: 'scheduled',
+      classroomId,
+      lessonId: typeof lessonId === 'string' ? lessonId : lessonId?.id ?? lessonId,
+    };
+  }
+
+  private async executeRescheduleLesson(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+    correlationId: string,
+  ) {
+    const lessonId = this.requireString(args, 'lessonId');
+    await this.assertLessonOwned(scope, lessonId);
+    const scheduledAt = this.requireDate(args, 'scheduledAt');
+    await this.commandBus.execute(
+      new RescheduleLessonCommand({
+        lessonId,
+        orgId: scope.orgId,
+        scheduledAt,
+        durationMins:
+          args.durationMins !== undefined
+            ? this.requirePositiveInt(args, 'durationMins')
+            : undefined,
+        correlationId,
+        actorUserId: scope.teacherId,
+        enforceTeacherOwnership: this.enforceOwnershipFlag(scope),
+      }),
+    );
+    return {
+      status: 'rescheduled',
+      lessonId,
+      scheduledAt: scheduledAt.toISOString(),
+    };
+  }
+
+  private async executeStartLesson(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+    correlationId: string,
+  ) {
+    const lessonId = this.requireString(args, 'lessonId');
+    await this.assertLessonOwned(scope, lessonId);
+    await this.commandBus.execute(
+      new StartLessonCommand({
+        lessonId,
+        orgId: scope.orgId,
+        correlationId,
+        actorUserId: scope.teacherId,
+        enforceTeacherOwnership: this.enforceOwnershipFlag(scope),
+      }),
+    );
+    return { status: 'started', lessonId };
+  }
+
+  private async executeCompleteLesson(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+    correlationId: string,
+  ) {
+    const lessonId = this.requireString(args, 'lessonId');
+    await this.assertLessonOwned(scope, lessonId);
+    await this.commandBus.execute(
+      new CompleteLessonCommand({
+        lessonId,
+        orgId: scope.orgId,
+        correlationId,
+        actorUserId: scope.teacherId,
+        enforceTeacherOwnership: this.enforceOwnershipFlag(scope),
+      }),
+    );
+    return { status: 'completed', lessonId };
+  }
+
+  private async executeCancelLesson(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+    correlationId: string,
+  ) {
+    const lessonId = this.requireString(args, 'lessonId');
+    const reason = this.requireString(args, 'reason');
+    await this.assertLessonOwned(scope, lessonId);
+    await this.commandBus.execute(
+      new CancelLessonCommand({
+        lessonId,
+        orgId: scope.orgId,
+        reason,
+        cancelledBy: scope.teacherId,
+        correlationId,
+        actorUserId: scope.teacherId,
+        enforceTeacherOwnership: this.enforceOwnershipFlag(scope),
+      }),
+    );
+    return { status: 'cancelled', lessonId, reason };
+  }
+
+  private async executeAssignCoverTeacher(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+    correlationId: string,
+  ) {
+    const lessonId = this.requireString(args, 'lessonId');
+    const coverTeacherId = this.requireString(args, 'coverTeacherId');
+    await this.assertLessonOwned(scope, lessonId);
+    const isCoverMember = await this.orgQueryPort.isMember(
+      scope.orgId,
+      coverTeacherId,
+    );
+    if (!isCoverMember) {
+      throw new ForbiddenException(
+        `Cover teacher '${coverTeacherId}' is not a member of this organization.`,
+      );
+    }
+    await this.commandBus.execute(
+      new AssignCoverTeacherCommand({
+        lessonId,
+        orgId: scope.orgId,
+        coverTeacherId,
+        correlationId,
+        actorUserId: scope.teacherId,
+        enforceTeacherOwnership: this.enforceOwnershipFlag(scope),
+      }),
+    );
+    return { status: 'cover_assigned', lessonId, coverTeacherId };
+  }
+
+  private async executeSaveLessonPlan(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+  ) {
+    let boardId =
+      typeof args.boardId === 'string' && args.boardId.trim()
+        ? args.boardId.trim()
+        : null;
+
+    if (!boardId && typeof args.lessonId === 'string' && args.lessonId.trim()) {
+      const lessonId = args.lessonId.trim();
+      await this.assertLessonOwned(scope, lessonId);
+      const board: any = await this.queryBus.execute(
+        new GetBoardByLessonIdQuery(lessonId, scope.orgId),
+      );
+      boardId = board?.id ?? null;
+    } else if (boardId) {
+      const board: any = await this.queryBus.execute(
+        new GetBoardByIdQuery(boardId, scope.orgId),
+      );
+      if (board?.lessonId) {
+        await this.assertLessonOwned(scope, board.lessonId);
+      }
+    }
+
+    if (!boardId) {
+      throw new BadRequestException(
+        'Could not resolve target learning board for lesson plan.',
+      );
+    }
+
+    const result = await this.commandBus.execute(
+      new SaveLessonPlanCommand({
+        boardId,
+        learningObjectives:
+          typeof args.learningObjectives === 'string'
+            ? args.learningObjectives
+            : undefined,
+        topicsCovered:
+          typeof args.topicsCovered === 'string'
+            ? args.topicsCovered
+            : undefined,
+        teachingNotes:
+          typeof args.teachingNotes === 'string' ? args.teachingNotes : undefined,
+        homeworkDescription:
+          typeof args.homeworkDescription === 'string'
+            ? args.homeworkDescription
+            : undefined,
+      }),
+    );
+    return {
+      status: 'saved',
+      boardId,
+      plan: result?.plan ?? result,
+    };
+  }
+
+  private async executeSendClassroomMessage(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+  ) {
+    const conversationId = this.requireString(args, 'conversationId');
+    const content = this.requireString(args, 'content');
+    const detail: any = await this.queryBus.execute(
+      new GetConversationDetailQuery(conversationId, scope.teacherId),
+    );
+    if (detail.orgId !== scope.orgId) {
+      throw new ForbiddenException(
+        'Conversation does not belong to active organization.',
+      );
+    }
+    if (!detail.classroomId || detail.parentId !== null) {
+      throw new ForbiddenException(
+        'AI actions can only send messages to classroom group threads, never direct parent conversations.',
+      );
+    }
+    const messageId = await this.commandBus.execute(
+      new SendMessageCommand(
+        conversationId,
+        scope.teacherId,
+        content,
+        typeof args.attachmentUrl === 'string' ? args.attachmentUrl : null,
+      ),
+    );
+    return {
+      status: 'sent',
+      conversationId,
+      messageId,
+    };
+  }
+}
