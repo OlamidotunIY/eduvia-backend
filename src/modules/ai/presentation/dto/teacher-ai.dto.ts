@@ -32,12 +32,6 @@ export class SendTeacherAiMessageRequestDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsString()
-  @MaxLength(120)
-  modelOverride?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
   @IsObject()
   metadata?: Record<string, any>;
 }
@@ -48,12 +42,6 @@ export class UpsertTeacherAiPreferenceRequestDto {
   @IsString()
   @MaxLength(64)
   tone?: string;
-
-  @ApiPropertyOptional({ nullable: true })
-  @IsOptional()
-  @IsString()
-  @MaxLength(120)
-  defaultModel?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()

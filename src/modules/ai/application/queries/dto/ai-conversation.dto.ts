@@ -38,7 +38,6 @@ export interface AiTeacherPreferenceDto {
   orgId: string;
   teacherId: string;
   tone: string;
-  defaultModel: string | null;
   voiceEnabled: boolean;
   customNotes: string | null;
   updatedAt: Date;
@@ -67,7 +66,6 @@ export interface InternalAiContextDto {
   permissions: string[];
   preferences: {
     tone: string;
-    defaultModel: string | null;
     voiceEnabled: boolean;
     customNotes: string | null;
   };
@@ -134,7 +132,6 @@ export function mapAiTeacherPreferenceToDto(
     orgId: preference.orgId,
     teacherId: preference.teacherId,
     tone: preference.tone,
-    defaultModel: preference.defaultModel,
     voiceEnabled: preference.voiceEnabled,
     customNotes: preference.customNotes,
     updatedAt: preference.updatedAt,

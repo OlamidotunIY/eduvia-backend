@@ -5,6 +5,7 @@ import {
   Logger,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { AiModelTierLevel } from '@modules/shared';
 import {
   AiServiceAuthService,
   canonicalJson,
@@ -16,7 +17,9 @@ export interface RunAgentTurnRemoteRequest {
   inputMode: 'text' | 'voice';
   correlationId: string;
   teacherContextToken: string;
-  modelOverride?: string | null;
+  maxAllowedTier?: AiModelTierLevel;
+  preloadedContext?: Record<string, any> | null;
+  permittedTools?: Array<Record<string, any>> | null;
   metadata?: Record<string, any>;
 }
 
@@ -62,10 +65,7 @@ export class EduviaAiClientService {
     );
   }
 
-  public async runTurn(
-    req: RunAgentTurnRemoteRequest,
-  ): Promise<AgentTurnRemoteResponse> {
-    const path = '/v1/agent/turn';
+  private buildTurnPayload(req: RunAgentTurnRemoteRequest): Record<string, any> {
     const payload: Record<string, any> = {
       conversation_id: req.conversationId,
       message: req.message,
@@ -73,9 +73,23 @@ export class EduviaAiClientService {
       correlation_id: req.correlationId,
       metadata: req.metadata ?? {},
     };
-    if (req.modelOverride) {
-      payload.model_override = req.modelOverride;
+    if (req.maxAllowedTier) {
+      payload.max_allowed_tier = req.maxAllowedTier;
     }
+    if (req.preloadedContext) {
+      payload.preloaded_context = req.preloadedContext;
+    }
+    if (req.permittedTools) {
+      payload.permitted_tools = req.permittedTools;
+    }
+    return payload;
+  }
+
+  public async runTurn(
+    req: RunAgentTurnRemoteRequest,
+  ): Promise<AgentTurnRemoteResponse> {
+    const path = '/v1/agent/turn';
+    const payload = this.buildTurnPayload(req);
 
     const headers = this.authService.signOutboundHeaders({
       method: 'POST',
@@ -132,16 +146,7 @@ export class EduviaAiClientService {
     req: RunAgentTurnRemoteRequest,
   ): Promise<ReadableStream<Uint8Array>> {
     const path = '/v1/agent/turn/stream';
-    const payload: Record<string, any> = {
-      conversation_id: req.conversationId,
-      message: req.message,
-      input_mode: req.inputMode,
-      correlation_id: req.correlationId,
-      metadata: req.metadata ?? {},
-    };
-    if (req.modelOverride) {
-      payload.model_override = req.modelOverride;
-    }
+    const payload = this.buildTurnPayload(req);
 
     const headers = this.authService.signOutboundHeaders({
       method: 'POST',

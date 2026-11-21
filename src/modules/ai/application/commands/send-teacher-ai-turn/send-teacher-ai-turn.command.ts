@@ -9,7 +9,6 @@ export class SendTeacherAiTurnCommand {
     public readonly inputMode: AiInputMode = AiInputMode.TEXT,
     public readonly permissionsSnapshot: string[] = [],
     public readonly sessionId?: string | null,
-    public readonly modelOverride?: string | null,
     public readonly metadata?: Record<string, any>,
     public readonly correlationId?: string,
   ) {}

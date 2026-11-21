@@ -33,6 +33,12 @@ describe('SendTeacherAiTurnHandler', () => {
         canAccessAiFeatures: true,
         isSuspended: false,
         planTier: 'pro',
+        aiTokensRemaining: 100000,
+        maxAiModelTier: 'high',
+      }),
+      consumeAiTokens: jest.fn().mockResolvedValue({
+        orgId: 'org-1',
+        tokensConsumed: 180,
       }),
     };
     const authService = new AiServiceAuthService(makeConfig());
@@ -50,8 +56,8 @@ describe('SendTeacherAiTurnHandler', () => {
           estimatedCostUsd: 0.001,
           latencyMs: 320,
         },
-        provider: 'openai',
-        model: 'gpt-4o-mini',
+        provider: 'gemini',
+        model: 'gemini-4-hydrogen',
         finishReason: 'stop',
         outOfScope: false,
         summaryUpdate: 'Reviewed Algebra classrooms.',
@@ -76,7 +82,6 @@ describe('SendTeacherAiTurnHandler', () => {
         AiInputMode.TEXT,
         ['ai:assistant:use'],
         'sess-1',
-        null,
         {},
         'corr-123',
       ),
@@ -91,6 +96,15 @@ describe('SendTeacherAiTurnHandler', () => {
     expect(conversationRepo.saveWithNewMessages).toHaveBeenCalledTimes(2);
     expect(auditRepo.save).toHaveBeenCalledTimes(1);
     expect(aiClient.runTurn).toHaveBeenCalledTimes(1);
+    expect(billingPort.consumeAiTokens).toHaveBeenCalledWith(
+      'org-1',
+      180,
+      'corr-123',
+      expect.objectContaining({
+        provider: 'gemini',
+        model: 'gemini-4-hydrogen',
+      }),
+    );
   });
 
   it('rejects cross-teacher conversation access and missing conversation', async () => {

@@ -1,19 +1,25 @@
-import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
-import { ForbiddenException } from '@nestjs/common';
-import { IBillingQueryPort } from '@modules/shared';
+import { Optional } from '@nestjs/common';
+import { CommandHandler, ICommandHandler, QueryBus } from '@nestjs/cqrs';
+import { type AiModelTierLevel, IBillingQueryPort } from '@modules/shared';
 import { v4 as uuidv4 } from 'uuid';
+import { ForbiddenException } from '@nestjs/common';
 import {
   AiConversationNotFoundError,
   AiMessageRole,
   IAiConversationRepository,
 } from '../../../domain';
 import { AiServiceAuthService } from '../../../infrastructure/services';
+import { GetAiToolsCatalogQuery } from '../../queries/get-ai-tools-catalog/get-ai-tools-catalog.query';
+import { GetInternalAiContextQuery } from '../../queries/get-internal-ai-context/get-internal-ai-context.query';
 import { PrepareTeacherAiStreamCommand } from './prepare-teacher-ai-stream.command';
 
 export interface PreparedTeacherAiStreamResult {
   conversationId: string;
   correlationId: string;
   teacherContextToken: string;
+  maxAllowedTier?: AiModelTierLevel;
+  preloadedContext?: Record<string, any> | null;
+  permittedTools?: Array<Record<string, any>> | null;
 }
 
 @CommandHandler(PrepareTeacherAiStreamCommand)
@@ -28,27 +34,36 @@ export class PrepareTeacherAiStreamHandler
     private readonly conversationRepository: IAiConversationRepository,
     private readonly billingQueryPort: IBillingQueryPort,
     private readonly authService: AiServiceAuthService,
+    @Optional()
+    private readonly queryBus?: QueryBus,
   ) {}
 
   public async execute(
     command: PrepareTeacherAiStreamCommand,
   ): Promise<PreparedTeacherAiStreamResult> {
-    const billingStatus = await this.billingQueryPort.getOrgBillingStatus(
-      command.orgId,
-    );
+    const [billingStatus, conversation] = await Promise.all([
+      this.billingQueryPort.getOrgBillingStatus(command.orgId),
+      this.conversationRepository.findById(command.conversationId),
+    ]);
+
     if (
       !billingStatus ||
       billingStatus.isSuspended ||
       !billingStatus.canAccessAiFeatures
     ) {
       throw new ForbiddenException(
-        'AI features require an active paid subscription for this organization.',
+        'AI features require an active subscription plan or purchased AI tokens for this organization.',
+      );
+    }
+    if (
+      typeof billingStatus.aiTokensRemaining === 'number' &&
+      billingStatus.aiTokensRemaining <= 0
+    ) {
+      throw new ForbiddenException(
+        'Organization AI token limit exhausted. Purchase additional AI tokens or upgrade your subscription plan.',
       );
     }
 
-    const conversation = await this.conversationRepository.findById(
-      command.conversationId,
-    );
     if (!conversation) {
       throw new AiConversationNotFoundError(command.conversationId);
     }
@@ -69,6 +84,26 @@ export class PrepareTeacherAiStreamHandler
       userMessage,
     ]);
 
+    const [preloadedContext, toolsCatalog] = this.queryBus
+      ? await Promise.all([
+          this.queryBus
+            .execute(
+              new GetInternalAiContextQuery(
+                command.orgId,
+                command.teacherId,
+                conversation.id.unpack(),
+                command.permissionsSnapshot,
+                billingStatus.planTier,
+                true,
+              ),
+            )
+            .catch(() => null),
+          this.queryBus
+            .execute(new GetAiToolsCatalogQuery(command.permissionsSnapshot))
+            .catch(() => null),
+        ])
+      : [null, null];
+
     const teacherContextToken = this.authService.mintTeacherContextToken({
       teacherId: command.teacherId,
       orgId: command.orgId,
@@ -83,6 +118,9 @@ export class PrepareTeacherAiStreamHandler
       conversationId: conversation.id.unpack(),
       correlationId,
       teacherContextToken,
+      maxAllowedTier: billingStatus.maxAiModelTier,
+      preloadedContext,
+      permittedTools: toolsCatalog?.tools ?? null,
     };
   }
 }

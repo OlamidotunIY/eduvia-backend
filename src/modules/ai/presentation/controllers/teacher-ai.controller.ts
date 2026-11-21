@@ -18,12 +18,15 @@ import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import {
+  AiQuotaGuard,
+  AllowWithoutAiQuota,
   AuthGuard,
   CurrentOrganizationAuthorization,
   CurrentOrganizationId,
   CurrentUser,
   IBillingQueryPort,
   OrganizationPermissionGuard,
+  RateLimit,
   RequireOrganizationPermissions,
   type CurrentUserPayload,
   type OrganizationAuthorizationDTO,
@@ -66,7 +69,7 @@ import {
 @ApiTags('Teacher AI Assistant')
 @ApiBearerAuth()
 @Controller('organizations/:organizationId/ai')
-@UseGuards(AuthGuard, OrganizationPermissionGuard)
+@UseGuards(AuthGuard, OrganizationPermissionGuard, AiQuotaGuard)
 export class TeacherAiController {
   constructor(
     private readonly commandBus: CommandBus,
@@ -88,18 +91,6 @@ export class TeacherAiController {
     return orgId;
   }
 
-  private async assertBillingEnabled(orgId: string): Promise<void> {
-    if (!this.billingQueryPort) {
-      return;
-    }
-    const status = await this.billingQueryPort.getOrgBillingStatus(orgId);
-    if (!status || status.isSuspended || !status.canAccessAiFeatures) {
-      throw new ForbiddenException(
-        'AI features require an active paid subscription for this organization.',
-      );
-    }
-  }
-
   @Post('conversations')
   @RequireOrganizationPermissions(OrganizationPermission.AI_ASSISTANT_USE)
   public async createConversation(
@@ -109,7 +100,6 @@ export class TeacherAiController {
     @Body() dto: CreateAiConversationRequestDto,
   ): Promise<AiConversationSummaryDto> {
     const orgId = this.requireOrgId(paramOrgId, currentOrgId);
-    await this.assertBillingEnabled(orgId);
     const teacherId = user.userId || user.sub;
     return this.commandBus.execute(
       new CreateAiConversationCommand(orgId, teacherId, dto.title ?? null),
@@ -117,6 +107,7 @@ export class TeacherAiController {
   }
 
   @Get('conversations')
+  @AllowWithoutAiQuota()
   @RequireOrganizationPermissions(OrganizationPermission.AI_ASSISTANT_USE)
   public async listConversations(
     @Param('organizationId') paramOrgId: string,
@@ -143,6 +134,7 @@ export class TeacherAiController {
   }
 
   @Get('conversations/:conversationId')
+  @AllowWithoutAiQuota()
   @RequireOrganizationPermissions(OrganizationPermission.AI_ASSISTANT_USE)
   public async getConversationDetail(
     @Param('organizationId') paramOrgId: string,
@@ -167,6 +159,7 @@ export class TeacherAiController {
   }
 
   @Delete('conversations/:conversationId')
+  @AllowWithoutAiQuota()
   @RequireOrganizationPermissions(OrganizationPermission.AI_ASSISTANT_USE)
   public async archiveConversation(
     @Param('organizationId') paramOrgId: string,
@@ -182,6 +175,7 @@ export class TeacherAiController {
   }
 
   @Post('conversations/:conversationId/messages')
+  @RateLimit({ limit: 20, ttlSeconds: 60 })
   @RequireOrganizationPermissions(OrganizationPermission.AI_ASSISTANT_USE)
   public async sendMessage(
     @Param('organizationId') paramOrgId: string,
@@ -203,13 +197,13 @@ export class TeacherAiController {
         dto.inputMode ?? AiInputMode.TEXT,
         auth?.permissions ?? [],
         user.sessionId ?? null,
-        dto.modelOverride ?? null,
         dto.metadata ?? {},
       ),
     );
   }
 
   @Post('conversations/:conversationId/messages/stream')
+  @RateLimit({ limit: 20, ttlSeconds: 60 })
   @RequireOrganizationPermissions(OrganizationPermission.AI_ASSISTANT_USE)
   public async streamMessage(
     @Param('organizationId') paramOrgId: string,
@@ -245,7 +239,9 @@ export class TeacherAiController {
       inputMode,
       correlationId: prepared.correlationId,
       teacherContextToken: prepared.teacherContextToken,
-      modelOverride: dto.modelOverride ?? null,
+      maxAllowedTier: prepared.maxAllowedTier,
+      preloadedContext: prepared.preloadedContext,
+      permittedTools: prepared.permittedTools,
       metadata: dto.metadata ?? {},
     });
 
@@ -290,49 +286,65 @@ export class TeacherAiController {
       if (donePayload && typeof donePayload.assistant_message === 'string') {
         const outOfScope = Boolean(donePayload.out_of_scope);
         const usage = (donePayload.usage ?? {}) as Record<string, any>;
-        await this.commandBus.execute(
-          new AppendAiMessageCommand(
-            prepared.conversationId,
-            orgId,
-            teacherId,
-            AiMessageRole.ASSISTANT,
-            donePayload.assistant_message,
-            inputMode,
-            {
-              citations: donePayload.citations ?? [],
-              proposalsCreated: donePayload.proposals_created ?? [],
-              toolExecutionsSummary:
-                donePayload.tool_executions_summary ?? [],
-              usage: donePayload.usage ?? {},
-              provider: donePayload.provider,
-              model: donePayload.model,
-              finishReason: donePayload.finish_reason,
-              outOfScope,
-              correlationId: prepared.correlationId,
-            },
-            typeof donePayload.summary_update === 'string'
-              ? donePayload.summary_update
-              : undefined,
-          ),
-        );
+        const totalTokens =
+          typeof usage.total_tokens === 'number' ? usage.total_tokens : 0;
 
-        await this.commandBus.execute(
-          new RecordAiTurnAuditCommand(
-            orgId,
-            teacherId,
-            prepared.conversationId,
-            prepared.correlationId,
-            outOfScope
-              ? AiAuditEventType.TURN_REFUSED
-              : AiAuditEventType.TURN_COMPLETED,
-            outOfScope ? AiAuditOutcome.DENIED : AiAuditOutcome.SUCCESS,
-            typeof donePayload.provider === 'string'
-              ? donePayload.provider
-              : null,
-            typeof donePayload.model === 'string' ? donePayload.model : null,
-            typeof usage.total_tokens === 'number' ? usage.total_tokens : null,
+        await Promise.all([
+          this.commandBus.execute(
+            new AppendAiMessageCommand(
+              prepared.conversationId,
+              orgId,
+              teacherId,
+              AiMessageRole.ASSISTANT,
+              donePayload.assistant_message,
+              inputMode,
+              {
+                citations: donePayload.citations ?? [],
+                proposalsCreated: donePayload.proposals_created ?? [],
+                toolExecutionsSummary:
+                  donePayload.tool_executions_summary ?? [],
+                usage: donePayload.usage ?? {},
+                provider: donePayload.provider,
+                model: donePayload.model,
+                finishReason: donePayload.finish_reason,
+                outOfScope,
+                correlationId: prepared.correlationId,
+              },
+              typeof donePayload.summary_update === 'string'
+                ? donePayload.summary_update
+                : undefined,
+            ),
           ),
-        );
+          this.commandBus.execute(
+            new RecordAiTurnAuditCommand(
+              orgId,
+              teacherId,
+              prepared.conversationId,
+              prepared.correlationId,
+              outOfScope
+                ? AiAuditEventType.TURN_REFUSED
+                : AiAuditEventType.TURN_COMPLETED,
+              outOfScope ? AiAuditOutcome.DENIED : AiAuditOutcome.SUCCESS,
+              typeof donePayload.provider === 'string'
+                ? donePayload.provider
+                : null,
+              typeof donePayload.model === 'string' ? donePayload.model : null,
+              totalTokens || null,
+            ),
+          ),
+          totalTokens > 0 && this.billingQueryPort?.consumeAiTokens
+            ? this.billingQueryPort.consumeAiTokens(
+                orgId,
+                totalTokens,
+                prepared.correlationId,
+                {
+                  conversationId: prepared.conversationId,
+                  provider: donePayload.provider,
+                  model: donePayload.model,
+                },
+              )
+            : Promise.resolve(),
+        ]);
       }
     } catch (error) {
       await this.commandBus.execute(
@@ -360,6 +372,7 @@ export class TeacherAiController {
   }
 
   @Get('preferences')
+  @AllowWithoutAiQuota()
   @RequireOrganizationPermissions(OrganizationPermission.AI_ASSISTANT_USE)
   public async getPreferences(
     @Param('organizationId') paramOrgId: string,
@@ -374,6 +387,7 @@ export class TeacherAiController {
   }
 
   @Put('preferences')
+  @AllowWithoutAiQuota()
   @RequireOrganizationPermissions(OrganizationPermission.AI_ASSISTANT_USE)
   public async upsertPreferences(
     @Param('organizationId') paramOrgId: string,
@@ -388,7 +402,6 @@ export class TeacherAiController {
         orgId,
         teacherId,
         dto.tone,
-        dto.defaultModel,
         dto.voiceEnabled,
         dto.customNotes,
       ),

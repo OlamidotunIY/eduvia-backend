@@ -1,5 +1,5 @@
-import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, Optional } from '@nestjs/common';
+import { CommandHandler, ICommandHandler, QueryBus } from '@nestjs/cqrs';
 import { IBillingQueryPort } from '@modules/shared';
 import { v4 as uuidv4 } from 'uuid';
 import {
@@ -22,6 +22,8 @@ import {
   mapAiConversationSummaryToDto,
   mapAiMessageToDto,
 } from '../../queries/dto';
+import { GetAiToolsCatalogQuery } from '../../queries/get-ai-tools-catalog/get-ai-tools-catalog.query';
+import { GetInternalAiContextQuery } from '../../queries/get-internal-ai-context/get-internal-ai-context.query';
 import { SendTeacherAiTurnCommand } from './send-teacher-ai-turn.command';
 
 export interface SendTeacherAiTurnResult {
@@ -41,27 +43,36 @@ export class SendTeacherAiTurnHandler
     private readonly billingQueryPort: IBillingQueryPort,
     private readonly authService: AiServiceAuthService,
     private readonly aiClient: EduviaAiClientService,
+    @Optional()
+    private readonly queryBus?: QueryBus,
   ) {}
 
   public async execute(
     command: SendTeacherAiTurnCommand,
   ): Promise<SendTeacherAiTurnResult> {
-    const billingStatus = await this.billingQueryPort.getOrgBillingStatus(
-      command.orgId,
-    );
+    const [billingStatus, conversation] = await Promise.all([
+      this.billingQueryPort.getOrgBillingStatus(command.orgId),
+      this.conversationRepository.findById(command.conversationId),
+    ]);
+
     if (
       !billingStatus ||
       billingStatus.isSuspended ||
       !billingStatus.canAccessAiFeatures
     ) {
       throw new ForbiddenException(
-        'AI features require an active paid subscription for this organization.',
+        'AI features require an active subscription plan or purchased AI tokens for this organization.',
+      );
+    }
+    if (
+      typeof billingStatus.aiTokensRemaining === 'number' &&
+      billingStatus.aiTokensRemaining <= 0
+    ) {
+      throw new ForbiddenException(
+        'Organization AI token limit exhausted. Purchase additional AI tokens or upgrade your subscription plan.',
       );
     }
 
-    const conversation = await this.conversationRepository.findById(
-      command.conversationId,
-    );
     if (!conversation) {
       throw new AiConversationNotFoundError(command.conversationId);
     }
@@ -82,6 +93,26 @@ export class SendTeacherAiTurnHandler
       userMessage,
     ]);
 
+    const [preloadedContext, toolsCatalog] = this.queryBus
+      ? await Promise.all([
+          this.queryBus
+            .execute(
+              new GetInternalAiContextQuery(
+                command.orgId,
+                command.teacherId,
+                conversation.id.unpack(),
+                command.permissionsSnapshot,
+                billingStatus.planTier,
+                true,
+              ),
+            )
+            .catch(() => null),
+          this.queryBus
+            .execute(new GetAiToolsCatalogQuery(command.permissionsSnapshot))
+            .catch(() => null),
+        ])
+      : [null, null];
+
     const teacherContextToken = this.authService.mintTeacherContextToken({
       teacherId: command.teacherId,
       orgId: command.orgId,
@@ -99,7 +130,9 @@ export class SendTeacherAiTurnHandler
         inputMode: command.inputMode,
         correlationId,
         teacherContextToken,
-        modelOverride: command.modelOverride,
+        maxAllowedTier: billingStatus.maxAiModelTier,
+        preloadedContext,
+        permittedTools: toolsCatalog?.tools ?? null,
         metadata: command.metadata,
       });
 
@@ -124,32 +157,45 @@ export class SendTeacherAiTurnHandler
         conversation.updateSummary(turn.summaryUpdate);
       }
 
-      await this.conversationRepository.saveWithNewMessages(conversation, [
-        assistantMessage,
+      await Promise.all([
+        this.conversationRepository.saveWithNewMessages(conversation, [
+          assistantMessage,
+        ]),
+        this.auditLogRepository.save(
+          AiAuditLog.record({
+            orgId: command.orgId,
+            teacherId: command.teacherId,
+            conversationId: conversation.id.unpack(),
+            correlationId: turn.correlationId,
+            eventType: turn.outOfScope
+              ? AiAuditEventType.TURN_REFUSED
+              : AiAuditEventType.TURN_COMPLETED,
+            provider: turn.provider,
+            model: turn.model,
+            tokensUsed: turn.usage.totalTokens,
+            outcome: turn.outOfScope
+              ? AiAuditOutcome.DENIED
+              : AiAuditOutcome.SUCCESS,
+            metadata: {
+              finishReason: turn.finishReason,
+              toolCount: turn.toolExecutionsSummary.length,
+              latencyMs: turn.usage.latencyMs,
+            },
+          }),
+        ),
+        turn.usage.totalTokens > 0 && this.billingQueryPort.consumeAiTokens
+          ? this.billingQueryPort.consumeAiTokens(
+              command.orgId,
+              turn.usage.totalTokens,
+              turn.correlationId,
+              {
+                conversationId: conversation.id.unpack(),
+                provider: turn.provider,
+                model: turn.model,
+              },
+            )
+          : Promise.resolve(),
       ]);
-
-      await this.auditLogRepository.save(
-        AiAuditLog.record({
-          orgId: command.orgId,
-          teacherId: command.teacherId,
-          conversationId: conversation.id.unpack(),
-          correlationId: turn.correlationId,
-          eventType: turn.outOfScope
-            ? AiAuditEventType.TURN_REFUSED
-            : AiAuditEventType.TURN_COMPLETED,
-          provider: turn.provider,
-          model: turn.model,
-          tokensUsed: turn.usage.totalTokens,
-          outcome: turn.outOfScope
-            ? AiAuditOutcome.DENIED
-            : AiAuditOutcome.SUCCESS,
-          metadata: {
-            finishReason: turn.finishReason,
-            toolCount: turn.toolExecutionsSummary.length,
-            latencyMs: turn.usage.latencyMs,
-          },
-        }),
-      );
 
       return {
         conversation: mapAiConversationSummaryToDto(conversation),

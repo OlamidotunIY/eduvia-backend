@@ -37,7 +37,6 @@ export class GetTeacherAiPreferencesHandler
         orgId: query.orgId,
         teacherId: query.teacherId,
         tone: 'warm',
-        defaultModel: null,
         voiceEnabled: false,
         customNotes: null,
         updatedAt: null,

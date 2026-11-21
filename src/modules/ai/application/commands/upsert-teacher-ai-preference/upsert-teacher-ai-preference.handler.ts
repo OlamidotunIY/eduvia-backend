@@ -34,14 +34,12 @@ export class UpsertTeacherAiPreferenceHandler
         orgId: command.orgId,
         teacherId: command.teacherId,
         tone: command.tone,
-        defaultModel: command.defaultModel,
         voiceEnabled: command.voiceEnabled,
         customNotes: command.customNotes,
       });
     } else {
       preference.update({
         tone: command.tone,
-        defaultModel: command.defaultModel,
         voiceEnabled: command.voiceEnabled,
         customNotes: command.customNotes,
       });

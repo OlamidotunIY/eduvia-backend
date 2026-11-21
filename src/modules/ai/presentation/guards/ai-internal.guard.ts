@@ -73,9 +73,21 @@ export class AiInternalGuard implements CanActivate {
     const billingStatus = await this.billingQuery.getOrgBillingStatus(
       teacherContext.org_id,
     );
-    if (billingStatus.isSuspended || !billingStatus.canAccessAiFeatures) {
+    if (
+      !billingStatus ||
+      billingStatus.isSuspended ||
+      !billingStatus.canAccessAiFeatures
+    ) {
       throw new ForbiddenException(
         'AI assistant features are not enabled for this organization billing plan.',
+      );
+    }
+    if (
+      typeof billingStatus.aiTokensRemaining === 'number' &&
+      billingStatus.aiTokensRemaining <= 0
+    ) {
+      throw new ForbiddenException(
+        'Organization AI token quota exhausted. Purchase additional AI tokens or upgrade your subscription plan.',
       );
     }
 

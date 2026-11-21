@@ -3,6 +3,7 @@ import { CqrsModule } from '@nestjs/cqrs';
 import { BullModule } from '@nestjs/bullmq';
 import { ConfigModule } from '@nestjs/config';
 import {
+  AiQuotaGuard,
   AuthGuard,
   IAiQueryPort,
   OrganizationPermissionGuard,
@@ -99,6 +100,7 @@ import { AiService } from './presentation/services';
     OrganizationPermissionGuard,
     PlatformSuperAdminGuard,
     AiInternalGuard,
+    AiQuotaGuard,
     // Presentation Service
     AiService,
 

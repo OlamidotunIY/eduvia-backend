@@ -10,6 +10,8 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import {
+  AiQuotaGuard,
+  AllowWithoutAiQuota,
   AuthGuard,
   CurrentOrganizationAuthorization,
   CurrentOrganizationId,
@@ -30,7 +32,7 @@ import { OrganizationPermission } from '../../../org/domain';
 
 @ApiTags('AI')
 @Controller('ai')
-@UseGuards(AuthGuard, OrganizationPermissionGuard)
+@UseGuards(AuthGuard, OrganizationPermissionGuard, AiQuotaGuard)
 export class AiController {
   constructor(private readonly aiService: AiService) {}
 
@@ -73,6 +75,7 @@ export class AiController {
   }
 
   @Get('jobs/:jobId')
+  @AllowWithoutAiQuota()
   @RequireOrganizationPermissions(OrganizationPermission.AI_ASSISTANT_USE)
   async getJobById(
     @Param('jobId') jobId: string,
@@ -91,6 +94,7 @@ export class AiController {
   }
 
   @Get('jobs')
+  @AllowWithoutAiQuota()
   @RequireOrganizationPermissions(OrganizationPermission.AI_ASSISTANT_USE)
   async listJobs(
     @CurrentUser() user: CurrentUserPayload,
@@ -113,6 +117,7 @@ export class AiController {
   }
 
   @Post('jobs/:id/cancel')
+  @AllowWithoutAiQuota()
   @RequireOrganizationPermissions(OrganizationPermission.AI_ASSISTANT_USE)
   async cancelJob(
     @Param('id') id: string,
@@ -131,6 +136,7 @@ export class AiController {
   }
 
   @Get('orgs/:orgId/cost-summary')
+  @AllowWithoutAiQuota()
   @RequireOrganizationPermissions(OrganizationPermission.ANALYTICS_READ)
   async getOrgCostSummary(@Param('orgId') orgId: string) {
     return this.aiService.getCostSummary(orgId);

@@ -86,13 +86,11 @@ export class GetInternalAiContextHandler
       preferences: preference
         ? {
             tone: preference.tone,
-            defaultModel: preference.defaultModel,
             voiceEnabled: preference.voiceEnabled,
             customNotes: preference.customNotes,
           }
         : {
             tone: 'warm',
-            defaultModel: null,
             voiceEnabled: false,
             customNotes: null,
           },
