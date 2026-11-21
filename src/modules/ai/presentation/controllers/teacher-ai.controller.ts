@@ -62,6 +62,7 @@ import {
   AiConversationSummaryDto,
   AiTeacherDelegationPolicyDto,
   AiTeacherPreferenceDto,
+  GetAiActionProposalByIdQuery,
   GetAiConversationDetailQuery,
   GetTeacherAiPreferencesQuery,
   ListAiActionProposalsQuery,
@@ -444,6 +445,22 @@ export class TeacherAiController {
         limit ?? 20,
         offset ?? 0,
       ),
+    );
+  }
+
+  @Get('actions/:proposalId')
+  @AllowWithoutAiQuota()
+  @RequireOrganizationPermissions(OrganizationPermission.AI_ASSISTANT_USE)
+  public async getActionProposal(
+    @Param('organizationId') paramOrgId: string,
+    @Param('proposalId') proposalId: string,
+    @CurrentOrganizationId() currentOrgId: string | undefined,
+    @CurrentUser() user: CurrentUserPayload,
+  ): Promise<AiActionProposalDto> {
+    const orgId = this.requireOrgId(paramOrgId, currentOrgId);
+    const teacherId = user.userId || user.sub;
+    return this.queryBus.execute(
+      new GetAiActionProposalByIdQuery(proposalId, orgId, teacherId),
     );
   }
 

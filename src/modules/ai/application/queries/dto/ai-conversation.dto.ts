@@ -6,6 +6,7 @@ import {
   AiMessageRole,
   AiTeacherPreference,
 } from '../../../domain';
+import { AiActionProposalDto } from './ai-action.dto';
 
 export interface AiMessageDto {
   id: string;
@@ -31,6 +32,7 @@ export interface AiConversationSummaryDto {
 
 export interface AiConversationDetailDto extends AiConversationSummaryDto {
   messages: AiMessageDto[];
+  pendingProposals?: AiActionProposalDto[];
 }
 
 export interface AiTeacherPreferenceDto {
@@ -124,10 +126,12 @@ export function mapAiConversationSummaryToDto(
 
 export function mapAiConversationDetailToDto(
   conversation: AiConversation,
+  pendingProposals?: AiActionProposalDto[],
 ): AiConversationDetailDto {
   return {
     ...mapAiConversationSummaryToDto(conversation),
     messages: conversation.messages.map(mapAiMessageToDto),
+    ...(pendingProposals !== undefined ? { pendingProposals } : {}),
   };
 }
 

@@ -1,10 +1,15 @@
 import {
   BadRequestException,
   ForbiddenException,
+  Inject,
   Injectable,
+  Optional,
 } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
-import { IOrganizationQueryPort } from '@modules/shared';
+import {
+  IClassroomQueryPort,
+  IOrganizationQueryPort,
+} from '@modules/shared';
 import {
   AiToolDescriptor,
   findAiWriteToolDescriptor,
@@ -23,12 +28,29 @@ import { CompleteLessonCommand } from '../../../classroom/application/commands/c
 import { CancelLessonCommand } from '../../../classroom/application/commands/cancel-lesson/cancel-lesson.command';
 import { AssignCoverTeacherCommand } from '../../../classroom/application/commands/assign-cover-teacher/assign-cover-teacher.command';
 import { SaveLessonPlanCommand } from '../../../board/application/commands/save-lesson-plan/save-lesson-plan.command';
+import { AttachBoardQuestionCommand } from '../../../board/application/commands/attach-board-question/attach-board-question.command';
+import { SwitchBoardModeCommand } from '../../../board/application/commands/switch-board-mode/switch-board-mode.command';
+import { CreateQuestionCommand } from '../../../assessment/application/commands/create-question/create-question.command';
+import { UpdateQuestionContentCommand } from '../../../assessment/application/commands/update-question-content/update-question-content.command';
+import { PublishQuestionCommand } from '../../../assessment/application/commands/publish-question/publish-question.command';
+import { CreateConversationCommand } from '../../../messaging/application/commands/create-conversation/create-conversation.command';
 import { SendMessageCommand } from '../../../messaging/application/commands/send-message/send-message.command';
 import { GetClassroomByIdQuery } from '../../../classroom/application/queries/get-classroom-by-id/get-classroom-by-id.query';
 import { GetLessonByIdQuery } from '../../../classroom/application/queries/get-lesson-by-id/get-lesson-by-id.query';
 import { GetBoardByIdQuery } from '../../../board/application/queries/get-board-by-id/get-board-by-id.query';
 import { GetBoardByLessonIdQuery } from '../../../board/application/queries/get-board-by-lesson-id/get-board-by-lesson-id.query';
 import { GetConversationDetailQuery } from '../../../messaging/application/queries/get-conversation-detail/get-conversation-detail.query';
+import { GetUserConversationsQuery } from '../../../messaging/application/queries/get-user-conversations/get-user-conversations.query';
+import {
+  BoardMode,
+  QuestionMode,
+} from '../../../board/domain';
+import {
+  ProvenanceSource,
+  QuestionOwnerType,
+  QuestionType,
+} from '../../../assessment/domain';
+import { ConversationType } from '../../../messaging/domain';
 import { OrganizationPermission } from '../../../org/domain';
 import { AiToolExecutionScope } from './ai-tool-gateway.service';
 
@@ -38,6 +60,9 @@ export class AiActionExecutorService {
     private readonly commandBus: CommandBus,
     private readonly queryBus: QueryBus,
     private readonly orgQueryPort: IOrganizationQueryPort,
+    @Optional()
+    @Inject(IClassroomQueryPort)
+    private readonly classroomQueryPort?: IClassroomQueryPort,
   ) {}
 
   public sanitizeAndValidateProposal(
@@ -156,8 +181,24 @@ export class AiActionExecutorService {
         );
       case 'save_lesson_plan':
         return this.executeSaveLessonPlan(params.scope, args);
+      case 'create_assignment':
+        return this.executeCreateAssignment(
+          params.scope,
+          args,
+          params.correlationId,
+        );
+      case 'update_assignment':
+        return this.executeUpdateAssignment(params.scope, args);
+      case 'publish_assignment':
+        return this.executePublishAssignment(
+          params.scope,
+          args,
+          params.correlationId,
+        );
       case 'send_classroom_message':
         return this.executeSendClassroomMessage(params.scope, args);
+      case 'send_student_message':
+        return this.executeSendStudentMessage(params.scope, args);
       default:
         throw new ForbiddenException(
           `Write tool '${params.toolName}' is not implemented.`,
@@ -225,20 +266,62 @@ export class AiActionExecutorService {
         this.requireString(args, 'lessonId');
         this.requireString(args, 'coverTeacherId');
         return;
-      case 'save_lesson_plan': {
+      case 'save_lesson_plan':
+      case 'publish_assignment': {
         const hasBoardId =
           typeof args.boardId === 'string' && args.boardId.trim().length > 0;
         const hasLessonId =
           typeof args.lessonId === 'string' && args.lessonId.trim().length > 0;
         if (!hasBoardId && !hasLessonId) {
           throw new BadRequestException(
-            "Either 'boardId' or 'lessonId' is required for save_lesson_plan.",
+            `Either 'boardId' or 'lessonId' is required for ${toolName}.`,
           );
         }
         return;
       }
-      case 'send_classroom_message':
-        this.requireString(args, 'conversationId');
+      case 'create_assignment': {
+        const hasBoardId =
+          typeof args.boardId === 'string' && args.boardId.trim().length > 0;
+        const hasLessonId =
+          typeof args.lessonId === 'string' && args.lessonId.trim().length > 0;
+        if (!hasBoardId && !hasLessonId) {
+          throw new BadRequestException(
+            "Either 'boardId' or 'lessonId' is required for create_assignment.",
+          );
+        }
+        this.requirePositiveInt(args, 'maxMarks');
+        const hasQuestionId =
+          typeof args.questionId === 'string' &&
+          args.questionId.trim().length > 0;
+        if (!hasQuestionId) {
+          this.requireString(args, 'stem');
+          this.requireString(args, 'subject');
+        }
+        if (args.dueAt) {
+          this.requireDate(args, 'dueAt');
+        }
+        return;
+      }
+      case 'update_assignment':
+        this.requireString(args, 'questionId');
+        return;
+      case 'send_classroom_message': {
+        const hasConvId =
+          typeof args.conversationId === 'string' &&
+          args.conversationId.trim().length > 0;
+        const hasClassroomId =
+          typeof args.classroomId === 'string' &&
+          args.classroomId.trim().length > 0;
+        if (!hasConvId && !hasClassroomId) {
+          throw new BadRequestException(
+            "Either 'conversationId' or 'classroomId' is required for send_classroom_message.",
+          );
+        }
+        this.requireString(args, 'content');
+        return;
+      }
+      case 'send_student_message':
+        this.requireString(args, 'studentId');
         this.requireString(args, 'content');
         return;
       default:
@@ -658,10 +741,10 @@ export class AiActionExecutorService {
     return { status: 'cover_assigned', lessonId, coverTeacherId };
   }
 
-  private async executeSaveLessonPlan(
+  private async resolveOwnedBoardId(
     scope: AiToolExecutionScope,
     args: Record<string, any>,
-  ) {
+  ): Promise<string> {
     let boardId =
       typeof args.boardId === 'string' && args.boardId.trim()
         ? args.boardId.trim()
@@ -685,9 +768,17 @@ export class AiActionExecutorService {
 
     if (!boardId) {
       throw new BadRequestException(
-        'Could not resolve target learning board for lesson plan.',
+        'Could not resolve target learning board.',
       );
     }
+    return boardId;
+  }
+
+  private async executeSaveLessonPlan(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+  ) {
+    const boardId = await this.resolveOwnedBoardId(scope, args);
 
     const result = await this.commandBus.execute(
       new SaveLessonPlanCommand({
@@ -715,12 +806,226 @@ export class AiActionExecutorService {
     };
   }
 
+  private async executeCreateAssignment(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+    correlationId: string,
+  ) {
+    const boardId = await this.resolveOwnedBoardId(scope, args);
+    const maxMarks = this.requirePositiveInt(args, 'maxMarks');
+
+    let questionId =
+      typeof args.questionId === 'string' && args.questionId.trim()
+        ? args.questionId.trim()
+        : null;
+
+    if (!questionId) {
+      const questionType =
+        typeof args.type === 'string' &&
+        Object.values(QuestionType).includes(args.type as QuestionType)
+          ? (args.type as QuestionType)
+          : QuestionType.short_answer;
+      const difficulty =
+        typeof args.difficultyLevel === 'number' &&
+        args.difficultyLevel >= 1 &&
+        args.difficultyLevel <= 5
+          ? Math.floor(args.difficultyLevel)
+          : 2;
+
+      const created: any = await this.commandBus.execute(
+        new CreateQuestionCommand({
+          ownerType: QuestionOwnerType.teacher,
+          ownerId: scope.teacherId,
+          orgId: scope.orgId,
+          type: questionType,
+          stem: this.requireString(args, 'stem'),
+          options: Array.isArray(args.options) ? args.options : undefined,
+          correctOptionKey:
+            typeof args.correctOptionKey === 'string'
+              ? args.correctOptionKey
+              : null,
+          markScheme:
+            typeof args.markScheme === 'string' ? args.markScheme : null,
+          maxMarks,
+          difficultyLevel: difficulty,
+          subject: this.requireString(args, 'subject'),
+          provenance: {
+            source: ProvenanceSource.ai_generated,
+            createdBy: scope.teacherId,
+          },
+          isPublished: false,
+          correlationId,
+        }),
+      );
+      questionId = typeof created === 'string' ? created : created?.id;
+    }
+
+    if (!questionId) {
+      throw new BadRequestException('Failed to create or resolve questionId.');
+    }
+
+    const mode =
+      args.mode === QuestionMode.classwork
+        ? QuestionMode.classwork
+        : QuestionMode.assignment;
+
+    const attachment = await this.commandBus.execute(
+      new AttachBoardQuestionCommand({
+        boardId,
+        questionId,
+        position:
+          typeof args.position === 'number' && args.position >= 0
+            ? Math.floor(args.position)
+            : undefined,
+        mode,
+        maxMarks,
+        showOptions:
+          typeof args.showOptions === 'boolean' ? args.showOptions : undefined,
+        dueAt: args.dueAt ? this.requireDate(args, 'dueAt') : null,
+        correlationId,
+      }),
+    );
+
+    return {
+      status: 'created',
+      boardId,
+      questionId,
+      mode,
+      attachment,
+    };
+  }
+
+  private async executeUpdateAssignment(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+  ) {
+    const questionId = this.requireString(args, 'questionId');
+    await this.commandBus.execute(
+      new UpdateQuestionContentCommand({
+        questionId,
+        stem: typeof args.stem === 'string' ? args.stem.trim() : undefined,
+        options: Array.isArray(args.options) ? args.options : undefined,
+        correctOptionKey:
+          args.correctOptionKey === null ||
+          typeof args.correctOptionKey === 'string'
+            ? args.correctOptionKey
+            : undefined,
+        markScheme:
+          args.markScheme === null || typeof args.markScheme === 'string'
+            ? args.markScheme
+            : undefined,
+        maxMarks:
+          args.maxMarks !== undefined
+            ? this.requirePositiveInt(args, 'maxMarks')
+            : undefined,
+        actor: {
+          role: 'teacher',
+          userId: scope.teacherId,
+          orgId: scope.orgId,
+        },
+      }),
+    );
+
+    return {
+      status: 'updated',
+      questionId,
+    };
+  }
+
+  private async executePublishAssignment(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+    correlationId: string,
+  ) {
+    const boardId = await this.resolveOwnedBoardId(scope, args);
+
+    const questionIds = new Set<string>();
+    if (typeof args.questionId === 'string' && args.questionId.trim()) {
+      questionIds.add(args.questionId.trim());
+    }
+    if (Array.isArray(args.questionIds)) {
+      for (const id of args.questionIds) {
+        if (typeof id === 'string' && id.trim()) {
+          questionIds.add(id.trim());
+        }
+      }
+    }
+
+    for (const qId of questionIds) {
+      await this.commandBus.execute(
+        new PublishQuestionCommand({
+          questionId: qId,
+          actor: {
+            role: 'teacher',
+            userId: scope.teacherId,
+            orgId: scope.orgId,
+          },
+          correlationId,
+        }),
+      );
+    }
+
+    await this.commandBus.execute(
+      new SwitchBoardModeCommand({
+        boardId,
+        mode: BoardMode.assignment,
+        changedBy: scope.teacherId,
+        correlationId,
+      }),
+    );
+
+    return {
+      status: 'published',
+      boardId,
+      boardMode: BoardMode.assignment,
+      publishedQuestionIds: Array.from(questionIds),
+    };
+  }
+
   private async executeSendClassroomMessage(
     scope: AiToolExecutionScope,
     args: Record<string, any>,
   ) {
-    const conversationId = this.requireString(args, 'conversationId');
     const content = this.requireString(args, 'content');
+    let conversationId =
+      typeof args.conversationId === 'string' && args.conversationId.trim()
+        ? args.conversationId.trim()
+        : null;
+
+    if (!conversationId && typeof args.classroomId === 'string') {
+      const classroomId = args.classroomId.trim();
+      await this.assertClassroomOwned(scope, classroomId);
+      const conversations: any[] = await this.queryBus.execute(
+        new GetUserConversationsQuery(scope.teacherId, scope.orgId),
+      );
+      const matched = conversations.find(
+        (c) =>
+          c.classroomId === classroomId &&
+          c.type === ConversationType.classroom_group &&
+          c.parentId === null,
+      );
+      if (matched) {
+        conversationId = matched.id;
+      } else {
+        conversationId = await this.commandBus.execute(
+          new CreateConversationCommand(
+            scope.orgId,
+            ConversationType.classroom_group,
+            [scope.teacherId],
+            null,
+            null,
+            classroomId,
+          ),
+        );
+      }
+    }
+
+    if (!conversationId) {
+      throw new BadRequestException(
+        'Could not resolve classroom group conversation.',
+      );
+    }
+
     const detail: any = await this.queryBus.execute(
       new GetConversationDetailQuery(conversationId, scope.teacherId),
     );
@@ -729,7 +1034,11 @@ export class AiActionExecutorService {
         'Conversation does not belong to active organization.',
       );
     }
-    if (!detail.classroomId || detail.parentId !== null) {
+    if (
+      !detail.classroomId ||
+      detail.parentId !== null ||
+      detail.type === ConversationType.parent_admin
+    ) {
       throw new ForbiddenException(
         'AI actions can only send messages to classroom group threads, never direct parent conversations.',
       );
@@ -745,6 +1054,106 @@ export class AiActionExecutorService {
     return {
       status: 'sent',
       conversationId,
+      messageId,
+    };
+  }
+
+  private async executeSendStudentMessage(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+  ) {
+    if (args.parentId !== undefined && args.parentId !== null) {
+      throw new ForbiddenException(
+        'Teachers are prohibited from using AI to message parents directly.',
+      );
+    }
+
+    const studentId = this.requireString(args, 'studentId');
+    if (studentId === scope.teacherId) {
+      throw new BadRequestException('Cannot send a direct message to self.');
+    }
+    const content = this.requireString(args, 'content');
+
+    const isOrgMember = await this.orgQueryPort.isMember(
+      scope.orgId,
+      studentId,
+    );
+    const enrolledClassrooms = this.classroomQueryPort
+      ? (await this.classroomQueryPort.getStudentClassrooms(studentId)).filter(
+          (c) => c.orgId === scope.orgId,
+        )
+      : [];
+
+    if (!isOrgMember && enrolledClassrooms.length === 0) {
+      throw new ForbiddenException(
+        `Student '${studentId}' is not enrolled in this organization.`,
+      );
+    }
+
+    if (this.enforceOwnershipFlag(scope) && enrolledClassrooms.length > 0) {
+      const requestedClassroomId =
+        typeof args.classroomId === 'string' && args.classroomId.trim()
+          ? args.classroomId.trim()
+          : null;
+      const targetClassroomIds = requestedClassroomId
+        ? [requestedClassroomId]
+        : enrolledClassrooms.map((c) => c.classroomId);
+
+      let teachesStudent = false;
+      for (const clsId of targetClassroomIds) {
+        const cls = await this.queryBus.execute(
+          new GetClassroomByIdQuery(clsId, scope.orgId),
+        );
+        if (cls?.primaryTeacherId === scope.teacherId) {
+          teachesStudent = true;
+          break;
+        }
+      }
+      if (!teachesStudent) {
+        throw new ForbiddenException(
+          'Teachers may only message students enrolled in classrooms they teach.',
+        );
+      }
+    }
+
+    const conversationId = await this.commandBus.execute(
+      new CreateConversationCommand(
+        scope.orgId,
+        ConversationType.student_teacher,
+        [scope.teacherId, studentId],
+        studentId,
+        null,
+        typeof args.classroomId === 'string' ? args.classroomId.trim() : null,
+        typeof args.subject === 'string' ? args.subject.trim() : null,
+      ),
+    );
+
+    const detail: any = await this.queryBus.execute(
+      new GetConversationDetailQuery(conversationId, scope.teacherId),
+    );
+    if (
+      detail.orgId !== scope.orgId ||
+      detail.type !== ConversationType.student_teacher ||
+      detail.parentId !== null
+    ) {
+      throw new ForbiddenException(
+        'Direct parent conversations are prohibited for AI teacher messaging.',
+      );
+    }
+
+    const messageId = await this.commandBus.execute(
+      new SendMessageCommand(
+        conversationId,
+        scope.teacherId,
+        content,
+        typeof args.attachmentUrl === 'string' ? args.attachmentUrl : null,
+      ),
+    );
+
+    return {
+      status: 'sent',
+      conversationId,
+      studentId,
       messageId,
     };
   }

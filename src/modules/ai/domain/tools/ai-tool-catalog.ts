@@ -546,7 +546,7 @@ export const AI_WRITE_TOOL_CATALOG: readonly AiToolDescriptor[] = [
   {
     name: 'send_classroom_message',
     description:
-      'Propose posting a message to an existing classroom messaging thread.',
+      'Propose posting a message or announcement to an existing classroom group messaging thread.',
     mode: 'write',
     category: AiDelegationCategory.MESSAGING,
     riskLevel: AiActionRiskLevel.MEDIUM,
@@ -556,10 +556,134 @@ export const AI_WRITE_TOOL_CATALOG: readonly AiToolDescriptor[] = [
       type: 'object',
       properties: {
         conversationId: { type: 'string', minLength: 1 },
+        classroomId: { type: 'string', minLength: 1 },
         content: { type: 'string', minLength: 1, maxLength: 4000 },
         attachmentUrl: { type: ['string', 'null'] },
       },
-      required: ['conversationId', 'content'],
+      required: ['content'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'send_student_message',
+    description:
+      'Propose sending a direct message to an enrolled student (parent direct messaging is strictly prohibited).',
+    mode: 'write',
+    category: AiDelegationCategory.MESSAGING,
+    riskLevel: AiActionRiskLevel.MEDIUM,
+    alwaysRequireApproval: false,
+    requiredPermission: OrganizationPermission.CONVERSATIONS_MANAGE,
+    parametersSchema: {
+      type: 'object',
+      properties: {
+        studentId: { type: 'string', minLength: 1 },
+        classroomId: { type: 'string', minLength: 1 },
+        subject: { type: 'string', maxLength: 200 },
+        content: { type: 'string', minLength: 1, maxLength: 4000 },
+        attachmentUrl: { type: ['string', 'null'] },
+      },
+      required: ['studentId', 'content'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'create_assignment',
+    description:
+      'Propose creating a draft assignment question and attaching it to a lesson learning board.',
+    mode: 'write',
+    category: AiDelegationCategory.LESSON_PLANNING,
+    riskLevel: AiActionRiskLevel.LOW,
+    alwaysRequireApproval: false,
+    requiredPermission: OrganizationPermission.QUESTIONS_CREATE,
+    parametersSchema: {
+      type: 'object',
+      properties: {
+        boardId: { type: 'string', minLength: 1 },
+        lessonId: { type: 'string', minLength: 1 },
+        questionId: { type: 'string', minLength: 1 },
+        stem: { type: 'string', minLength: 3 },
+        subject: { type: 'string', minLength: 1 },
+        type: {
+          type: 'string',
+          enum: ['mcq', 'short_answer', 'long_answer', 'image_upload'],
+        },
+        options: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              key: { type: 'string' },
+              text: { type: 'string' },
+            },
+            required: ['key', 'text'],
+          },
+        },
+        correctOptionKey: { type: ['string', 'null'] },
+        markScheme: { type: ['string', 'null'] },
+        maxMarks: { type: 'integer', minimum: 1, maximum: 500 },
+        difficultyLevel: { type: 'integer', minimum: 1, maximum: 5 },
+        mode: { type: 'string', enum: ['classwork', 'assignment'] },
+        position: { type: 'integer', minimum: 0 },
+        showOptions: { type: 'boolean' },
+        dueAt: { type: ['string', 'null'], format: 'date-time' },
+      },
+      required: ['maxMarks'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'update_assignment',
+    description:
+      'Propose updating the content, mark scheme, or max marks of a teacher-owned assignment question.',
+    mode: 'write',
+    category: AiDelegationCategory.LESSON_PLANNING,
+    riskLevel: AiActionRiskLevel.LOW,
+    alwaysRequireApproval: false,
+    requiredPermission: OrganizationPermission.QUESTIONS_UPDATE,
+    parametersSchema: {
+      type: 'object',
+      properties: {
+        questionId: { type: 'string', minLength: 1 },
+        stem: { type: 'string', minLength: 3 },
+        options: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              key: { type: 'string' },
+              text: { type: 'string' },
+            },
+            required: ['key', 'text'],
+          },
+        },
+        correctOptionKey: { type: ['string', 'null'] },
+        markScheme: { type: ['string', 'null'] },
+        maxMarks: { type: 'integer', minimum: 1, maximum: 500 },
+      },
+      required: ['questionId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'publish_assignment',
+    description:
+      'Propose publishing assignment question(s) and switching the lesson board into live assignment mode. Always requires explicit teacher confirmation.',
+    mode: 'write',
+    category: AiDelegationCategory.REPORTS_AND_ASSESSMENTS,
+    riskLevel: AiActionRiskLevel.HIGH,
+    alwaysRequireApproval: true,
+    requiredPermission: OrganizationPermission.QUESTIONS_PUBLISH,
+    parametersSchema: {
+      type: 'object',
+      properties: {
+        boardId: { type: 'string', minLength: 1 },
+        lessonId: { type: 'string', minLength: 1 },
+        questionId: { type: 'string', minLength: 1 },
+        questionIds: {
+          type: 'array',
+          items: { type: 'string', minLength: 1 },
+        },
+      },
       additionalProperties: false,
     },
   },
