@@ -66,6 +66,29 @@ export interface IngestKnowledgeDocumentRemoteResponse {
   indexName: string;
 }
 
+export interface RunVoiceTurnRemoteRequest {
+  conversationId: string;
+  audioBase64: string;
+  audioMimeType: string;
+  filename?: string;
+  synthesizeAudio?: boolean;
+  voiceName?: string;
+  correlationId: string;
+  teacherContextToken: string;
+  maxAllowedTier?: AiModelTierLevel;
+  preloadedContext?: Record<string, any> | null;
+  permittedTools?: Array<Record<string, any>> | null;
+  metadata?: Record<string, any>;
+}
+
+export interface VoiceTurnRemoteResponse extends AgentTurnRemoteResponse {
+  transcript: string;
+  sttProvider: string;
+  audioBase64?: string | null;
+  audioMimeType?: string | null;
+  ttsProvider?: string | null;
+}
+
 @Injectable()
 export class EduviaAiClientService {
   private readonly logger = new Logger(EduviaAiClientService.name);
@@ -264,6 +287,84 @@ export class EduviaAiClientService {
       },
       path,
     );
+  }
+
+  public async runVoiceTurn(
+    req: RunVoiceTurnRemoteRequest,
+  ): Promise<VoiceTurnRemoteResponse> {
+    const path = '/v1/voice/turn';
+    const payload: Record<string, unknown> = {
+      conversation_id: req.conversationId,
+      audio_base64: req.audioBase64,
+      audio_mime_type: req.audioMimeType,
+      filename: req.filename ?? 'utterance.webm',
+      synthesize_audio: req.synthesizeAudio ?? true,
+      voice_name: req.voiceName ?? 'alloy',
+      correlation_id: req.correlationId,
+      max_allowed_tier: req.maxAllowedTier ?? 'high',
+      metadata: req.metadata ?? {},
+    };
+    if (req.preloadedContext != null) {
+      payload.preloaded_context = req.preloadedContext;
+    }
+    if (req.permittedTools != null) {
+      payload.permitted_tools = req.permittedTools;
+    }
+
+    const headers = this.authService.signOutboundHeaders({
+      method: 'POST',
+      path,
+      body: payload,
+      correlationId: req.correlationId,
+      teacherContextToken: req.teacherContextToken,
+    });
+    headers['Content-Type'] = 'application/json';
+
+    const response = await this.performFetch(
+      `${this.baseUrl}${path}`,
+      {
+        method: 'POST',
+        headers,
+        body: canonicalJson(payload),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      },
+      path,
+    );
+    const data = (await response.json()) as Record<string, any>;
+    const usage = (data.usage ?? {}) as Record<string, any>;
+    return {
+      conversationId: String(data.conversation_id ?? req.conversationId),
+      transcript: String(data.transcript ?? ''),
+      sttProvider: String(data.stt_provider ?? 'unknown'),
+      assistantMessage: String(data.assistant_message ?? ''),
+      citations: Array.isArray(data.citations) ? data.citations : [],
+      proposalsCreated: Array.isArray(data.proposals_created)
+        ? data.proposals_created
+        : [],
+      toolExecutionsSummary: Array.isArray(data.tool_executions_summary)
+        ? data.tool_executions_summary
+        : [],
+      audioBase64:
+        typeof data.audio_base64 === 'string' ? data.audio_base64 : null,
+      audioMimeType:
+        typeof data.audio_mime_type === 'string' ? data.audio_mime_type : null,
+      ttsProvider:
+        typeof data.tts_provider === 'string' ? data.tts_provider : null,
+      usage: {
+        inputTokens: Number(usage.input_tokens ?? 0),
+        outputTokens: Number(usage.output_tokens ?? 0),
+        totalTokens: Number(usage.total_tokens ?? 0),
+        estimatedCostUsd: Number(usage.estimated_cost_usd ?? 0),
+        latencyMs: Number(usage.latency_ms ?? 0),
+      },
+      provider: String(data.provider ?? 'unknown'),
+      model: String(data.model ?? 'unknown'),
+      finishReason: String(data.finish_reason ?? 'stop'),
+      outOfScope: Boolean(data.out_of_scope),
+      summaryUpdate:
+        typeof data.summary_update === 'string' ? data.summary_update : null,
+      correlationId: String(data.correlation_id ?? req.correlationId),
+    };
   }
 
   private async performFetch(

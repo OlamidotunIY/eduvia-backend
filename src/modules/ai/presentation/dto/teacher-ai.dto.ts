@@ -102,3 +102,38 @@ export class IngestKnowledgeDocumentRequestDto {
   @MaxLength(100000)
   content: string;
 }
+
+export class SendTeacherVoiceTurnRequestDto {
+  @ApiProperty({ description: 'Base64-encoded teacher audio clip' })
+  @IsString()
+  @IsNotEmpty()
+  audioBase64: string;
+
+  @ApiPropertyOptional({ default: 'audio/webm' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  audioMimeType?: string;
+
+  @ApiPropertyOptional({ default: 'utterance.webm' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  filename?: string;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  synthesizeAudio?: boolean;
+
+  @ApiPropertyOptional({ default: 'alloy' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  voiceName?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  metadata?: Record<string, any>;
+}

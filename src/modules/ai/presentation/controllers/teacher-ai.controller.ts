@@ -57,6 +57,8 @@ import {
   RejectAiActionProposalCommand,
   SendTeacherAiTurnCommand,
   SendTeacherAiTurnResult,
+  SendTeacherVoiceTurnCommand,
+  SendTeacherVoiceTurnResult,
   UpsertAiDelegationPolicyCommand,
   UpsertTeacherAiPreferenceCommand,
 } from '../../application/commands';
@@ -83,6 +85,7 @@ import {
   IngestKnowledgeDocumentRequestDto,
   RejectAiProposalRequestDto,
   SendTeacherAiMessageRequestDto,
+  SendTeacherVoiceTurnRequestDto,
   UpsertAiDelegationPolicyRequestDto,
   UpsertTeacherAiPreferenceRequestDto,
 } from '../dto';
@@ -218,6 +221,38 @@ export class TeacherAiController {
         dto.inputMode ?? AiInputMode.TEXT,
         auth?.permissions ?? [],
         user.sessionId ?? null,
+        dto.metadata ?? {},
+      ),
+    );
+  }
+
+  @Post('conversations/:conversationId/voice')
+  @RateLimit({ limit: 15, ttlSeconds: 60 })
+  @RequireOrganizationPermissions(OrganizationPermission.AI_ASSISTANT_USE)
+  public async sendVoiceMessage(
+    @Param('organizationId') paramOrgId: string,
+    @Param('conversationId') conversationId: string,
+    @CurrentOrganizationId() currentOrgId: string | undefined,
+    @CurrentUser() user: CurrentUserPayload,
+    @CurrentOrganizationAuthorization()
+    auth: OrganizationAuthorizationDTO | undefined,
+    @Body() dto: SendTeacherVoiceTurnRequestDto,
+  ): Promise<SendTeacherVoiceTurnResult> {
+    const orgId = this.requireOrgId(paramOrgId, currentOrgId);
+    const teacherId = user.userId || user.sub;
+    return this.commandBus.execute(
+      new SendTeacherVoiceTurnCommand(
+        orgId,
+        teacherId,
+        conversationId,
+        dto.audioBase64,
+        dto.audioMimeType ?? 'audio/webm',
+        dto.filename ?? 'utterance.webm',
+        dto.synthesizeAudio ?? true,
+        dto.voiceName ?? 'alloy',
+        auth?.permissions ?? [],
+        user.sessionId ?? null,
+        undefined,
         dto.metadata ?? {},
       ),
     );

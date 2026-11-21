@@ -20,6 +20,7 @@ import { RejectAiActionProposalHandler } from './reject-ai-action-proposal/rejec
 import { UpsertAiDelegationPolicyHandler } from './upsert-ai-delegation-policy/upsert-ai-delegation-policy.handler';
 import { IngestKnowledgeDocumentHandler } from './ingest-knowledge-document/ingest-knowledge-document.handler';
 import { DeleteKnowledgeDocumentHandler } from './delete-knowledge-document/delete-knowledge-document.handler';
+import { SendTeacherVoiceTurnHandler } from './send-teacher-voice-turn/send-teacher-voice-turn.handler';
 
 export * from './generate-questions/generate-questions.command';
 export * from './generate-questions/generate-questions.handler';
@@ -65,6 +66,8 @@ export * from './ingest-knowledge-document/ingest-knowledge-document.command';
 export * from './ingest-knowledge-document/ingest-knowledge-document.handler';
 export * from './delete-knowledge-document/delete-knowledge-document.command';
 export * from './delete-knowledge-document/delete-knowledge-document.handler';
+export * from './send-teacher-voice-turn/send-teacher-voice-turn.command';
+export * from './send-teacher-voice-turn/send-teacher-voice-turn.handler';
 
 export const COMMAND_HANDLERS = [
   GenerateQuestionsHandler,
@@ -89,4 +92,5 @@ export const COMMAND_HANDLERS = [
   UpsertAiDelegationPolicyHandler,
   IngestKnowledgeDocumentHandler,
   DeleteKnowledgeDocumentHandler,
+  SendTeacherVoiceTurnHandler,
 ];
