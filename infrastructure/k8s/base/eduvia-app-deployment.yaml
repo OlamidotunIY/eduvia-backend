@@ -52,6 +52,8 @@ spec:
           value: "redis://redis:6379"
         - name: ELASTICSEARCH_URL
           value: "http://elasticsearch:9200"
+        - name: EDUVIA_AI_INTERNAL_URL
+          value: "http://eduvia-ai:8000"
         - name: DATABASE_URL
           value: "mysql://eduvia:eduvia@mysql:3306/eduvia?serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true"
         volumeMounts:

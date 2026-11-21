@@ -4,6 +4,8 @@ metadata:
   name: eduvia-ingress
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    # Explicitly block external ingress traffic from reaching /internal/ai/*
+    traefik.ingress.kubernetes.io/router.middlewares: default-block-internal-ai@kubernetescrd
 spec:
   ingressClassName: traefik
   tls:
@@ -14,6 +16,13 @@ spec:
   - host: api.eduvia.name.ng
     http:
       paths:
+      - path: /internal/ai
+        pathType: Prefix
+        backend:
+          service:
+            name: internal-ai-blocked-sink
+            port:
+              number: 403
       - path: /
         pathType: Prefix
         backend:
