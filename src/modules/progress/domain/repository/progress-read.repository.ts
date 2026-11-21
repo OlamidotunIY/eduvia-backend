@@ -39,6 +39,14 @@ export interface OrgAnalyticsSourceReadData {
     teacherId: string;
     submittedAt: Date | null;
     createdAt: Date;
+    scorePercent?: number | null;
+    classroomId?: string;
+  }>;
+  teacherClassrooms?: Array<{
+    classroomId: string;
+    primaryTeacherId: string;
+    activeEnrollmentsCount: number;
+    totalEnrollmentsCount: number;
   }>;
   users: Array<{
     id: string;
@@ -132,6 +140,60 @@ export interface OrgStudentsProgressReadData {
   }>;
 }
 
+export interface ClassroomPerformanceReadData {
+  classroom: {
+    id: string;
+    orgId: string;
+    name: string;
+    subjectId: string;
+    primaryTeacherId: string;
+    status: string;
+  } | null;
+  subjectName: string | null;
+  enrollments: Array<{ studentId: string; status: string }>;
+  lessons: Array<{ id: string; status: string; scheduledAt: Date }>;
+  reports: Array<{
+    id: string;
+    lessonId: string;
+    studentId: string;
+    status: string;
+    attendanceStatus: string;
+    scorePercent: number | null;
+    overallRating: number | null;
+    parentCanView: boolean;
+    submittedAt: Date | null;
+  }>;
+  progressSummaries: Array<{
+    studentId: string;
+    averageScorePercent: number | null;
+    overallMasteryLevel: number | null;
+    totalLessonsAttended: number;
+    totalLessonsMissed: number;
+  }>;
+  users: Array<{ id: string; firstName: string; lastName: string }>;
+}
+
+export interface LearningTrendsReadData {
+  lessons: Array<{
+    id: string;
+    classroomId: string;
+    teacherId: string;
+    status: string;
+    scheduledAt: Date;
+  }>;
+  reports: Array<{
+    id: string;
+    classroomId: string;
+    teacherId: string;
+    studentId: string;
+    status: string;
+    attendanceStatus: string;
+    scorePercent: number | null;
+    submittedAt: Date | null;
+    createdAt: Date;
+  }>;
+}
+
 export abstract class IProgressReadRepository {
   public abstract getMissingReportLessonsData(
     orgId: string,
@@ -149,4 +211,21 @@ export abstract class IProgressReadRepository {
     orgId: string,
     filters?: { classroomId?: string; subjectId?: string },
   ): Promise<OrgStudentsProgressReadData>;
+
+  public abstract getClassroomPerformanceData(
+    orgId: string,
+    classroomId: string,
+    fromDate?: Date,
+    toDate?: Date,
+  ): Promise<ClassroomPerformanceReadData>;
+
+  public abstract getLearningTrendsData(
+    orgId: string,
+    filters: {
+      classroomId?: string;
+      studentId?: string;
+      teacherId?: string;
+      since: Date;
+    },
+  ): Promise<LearningTrendsReadData>;
 }

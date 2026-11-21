@@ -2,8 +2,9 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Optional,
 } from '@nestjs/common';
-import { QueryBus } from '@nestjs/cqrs';
+import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
   IClassroomQueryPort,
   IOrganizationQueryPort,
@@ -26,6 +27,10 @@ import { GetBoardByLessonIdQuery } from '../../../board/application/queries/get-
 import { ListBoardQuestionsQuery } from '../../../board/application/queries/list-board-questions/list-board-questions.query';
 import { ListStudentResponsesQuery } from '../../../board/application/queries/list-student-responses/list-student-responses.query';
 import { GetStudentMasteryQuery } from '../../../assessment/application/queries/get-student-mastery/get-student-mastery.query';
+import { AttachAiSummaryCommand } from '../../../progress/application/commands/attach-ai-summary/attach-ai-summary.command';
+import { CreateLessonReportCommand } from '../../../progress/application/commands/create-lesson-report/create-lesson-report.command';
+import { GetClassroomPerformanceSummaryQuery } from '../../../progress/application/queries/get-classroom-performance-summary/get-classroom-performance-summary.query';
+import { GetLearningTrendsQuery } from '../../../progress/application/queries/get-learning-trends/get-learning-trends.query';
 import { GetLessonReportByLessonQuery } from '../../../progress/application/queries/get-lesson-report-by-lesson/get-lesson-report-by-lesson.query';
 import { GetMissingReportLessonsQuery } from '../../../progress/application/queries/get-missing-report-lessons/get-missing-report-lessons.query';
 import { GetOrgAnalyticsQuery } from '../../../progress/application/queries/get-org-analytics/get-org-analytics.query';
@@ -49,6 +54,8 @@ export class AiToolGatewayService {
     private readonly orgQueryPort: IOrganizationQueryPort,
     private readonly userQueryPort: IUserQueryPort,
     private readonly classroomQueryPort: IClassroomQueryPort,
+    @Optional()
+    private readonly commandBus?: CommandBus,
   ) {}
 
   public listPermittedReadTools(livePermissions: string[]): AiToolDescriptor[] {
@@ -129,6 +136,12 @@ export class AiToolGatewayService {
         return this.getOrganizationAnalytics(scope, args);
       case 'get_classroom_messages':
         return this.getClassroomMessages(scope, args);
+      case 'get_classroom_performance_summary':
+        return this.getClassroomPerformanceSummary(scope, args);
+      case 'get_learning_trends':
+        return this.getLearningTrends(scope, args);
+      case 'draft_lesson_report':
+        return this.draftLessonReport(scope, args);
       default:
         throw new ForbiddenException(`Tool '${toolName}' is not registered.`);
     }
@@ -562,6 +575,142 @@ export class AiToolGatewayService {
     return {
       total: filtered.length,
       conversations: filtered.slice(0, limit),
+    };
+  }
+
+  private async getClassroomPerformanceSummary(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+  ) {
+    const classroomId = this.requireStringArg(args, 'classroomId');
+    await this.assertClassroomReadable(scope, classroomId);
+    const fromDate =
+      typeof args.fromDate === 'string' && args.fromDate
+        ? new Date(args.fromDate)
+        : undefined;
+    const toDate =
+      typeof args.toDate === 'string' && args.toDate
+        ? new Date(args.toDate)
+        : undefined;
+    return this.queryBus.execute(
+      new GetClassroomPerformanceSummaryQuery(scope.orgId, classroomId, {
+        teacherId: scope.teacherId,
+        enforceTeacherOwnership: !this.hasOrgWideView(scope.livePermissions),
+        fromDate,
+        toDate,
+      }),
+    );
+  }
+
+  private async getLearningTrends(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+  ) {
+    const classroomId =
+      typeof args.classroomId === 'string' && args.classroomId.trim()
+        ? args.classroomId.trim()
+        : undefined;
+    if (classroomId) {
+      await this.assertClassroomReadable(scope, classroomId);
+    }
+    const studentId =
+      typeof args.studentId === 'string' && args.studentId.trim()
+        ? args.studentId.trim()
+        : undefined;
+    if (studentId) {
+      await this.assertStudentInOrg(scope.orgId, studentId);
+    }
+    const weeks =
+      args.weeks !== undefined ? this.boundedLimit(args.weeks, 8, 26) : 8;
+
+    return this.queryBus.execute(
+      new GetLearningTrendsQuery(scope.orgId, {
+        classroomId,
+        studentId,
+        teacherId: this.hasOrgWideView(scope.livePermissions)
+          ? undefined
+          : scope.teacherId,
+        weeks,
+      }),
+    );
+  }
+
+  private async draftLessonReport(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+  ) {
+    if (!this.commandBus) {
+      throw new ForbiddenException(
+        'CommandBus is required for report draft generation.',
+      );
+    }
+
+    const lessonId = this.requireStringArg(args, 'lessonId');
+    const summaryText = this.requireStringArg(args, 'aiGeneratedSummary');
+    const lesson = await this.assertLessonReadable(scope, lessonId);
+
+    let reportId =
+      typeof args.reportId === 'string' && args.reportId.trim()
+        ? args.reportId.trim()
+        : null;
+
+    if (!reportId) {
+      const existing: any = await this.queryBus
+        .execute(new GetLessonReportByLessonQuery(lessonId, 'teacher', scope.orgId))
+        .catch(() => null);
+      reportId = existing?.id ?? null;
+    }
+
+    if (!reportId) {
+      let studentId =
+        typeof args.studentId === 'string' && args.studentId.trim()
+          ? args.studentId.trim()
+          : null;
+      if (!studentId) {
+        const roster: any[] = await this.queryBus.execute(
+          new GetClassroomStudentsQuery(lesson.classroomId, scope.orgId),
+        );
+        const firstActive = roster.find((s) => s.status === 'active') ?? roster[0];
+        studentId = firstActive?.studentId ?? null;
+      }
+      if (!studentId) {
+        throw new BadRequestException(
+          'Cannot create a lesson report draft without an enrolled studentId.',
+        );
+      }
+      await this.assertStudentInOrg(scope.orgId, studentId);
+
+      const created: any = await this.commandBus.execute(
+        new CreateLessonReportCommand({
+          lessonId,
+          orgId: scope.orgId,
+          classroomId: lesson.classroomId,
+          teacherId: scope.teacherId,
+          studentId,
+          actorUserId: scope.teacherId,
+          enforceTeacherOwnership: !this.hasOrgWideView(scope.livePermissions),
+        }),
+      );
+      reportId = typeof created === 'string' ? created : created?.reportId ?? created?.id;
+    }
+
+    if (!reportId) {
+      throw new BadRequestException('Failed to resolve reportId for draft.');
+    }
+
+    const attached: any = await this.commandBus.execute(
+      new AttachAiSummaryCommand({
+        reportId,
+        aiGeneratedSummary: summaryText,
+      }),
+    );
+
+    return {
+      reportId,
+      lessonId,
+      status: attached?.status ?? 'ai_draft',
+      parentCanView: false,
+      requiresTeacherApprovalToSubmit: true,
     };
   }
 }

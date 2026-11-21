@@ -35,10 +35,13 @@ import { UpdateQuestionContentCommand } from '../../../assessment/application/co
 import { PublishQuestionCommand } from '../../../assessment/application/commands/publish-question/publish-question.command';
 import { CreateConversationCommand } from '../../../messaging/application/commands/create-conversation/create-conversation.command';
 import { SendMessageCommand } from '../../../messaging/application/commands/send-message/send-message.command';
+import { ApproveAiSummaryCommand } from '../../../progress/application/commands/approve-ai-summary/approve-ai-summary.command';
+import { SubmitLessonReportCommand } from '../../../progress/application/commands/submit-lesson-report/submit-lesson-report.command';
 import { GetClassroomByIdQuery } from '../../../classroom/application/queries/get-classroom-by-id/get-classroom-by-id.query';
 import { GetLessonByIdQuery } from '../../../classroom/application/queries/get-lesson-by-id/get-lesson-by-id.query';
 import { GetBoardByIdQuery } from '../../../board/application/queries/get-board-by-id/get-board-by-id.query';
 import { GetBoardByLessonIdQuery } from '../../../board/application/queries/get-board-by-lesson-id/get-board-by-lesson-id.query';
+import { GetLessonReportQuery } from '../../../progress/application/queries/get-lesson-report/get-lesson-report.query';
 import { GetConversationDetailQuery } from '../../../messaging/application/queries/get-conversation-detail/get-conversation-detail.query';
 import { GetUserConversationsQuery } from '../../../messaging/application/queries/get-user-conversations/get-user-conversations.query';
 import {
@@ -199,6 +202,12 @@ export class AiActionExecutorService {
         return this.executeSendClassroomMessage(params.scope, args);
       case 'send_student_message':
         return this.executeSendStudentMessage(params.scope, args);
+      case 'submit_lesson_report':
+        return this.executeSubmitLessonReport(
+          params.scope,
+          args,
+          params.correlationId,
+        );
       default:
         throw new ForbiddenException(
           `Write tool '${params.toolName}' is not implemented.`,
@@ -323,6 +332,9 @@ export class AiActionExecutorService {
       case 'send_student_message':
         this.requireString(args, 'studentId');
         this.requireString(args, 'content');
+        return;
+      case 'submit_lesson_report':
+        this.requireString(args, 'reportId');
         return;
       default:
         throw new ForbiddenException(`Unknown write tool '${toolName}'.`);
@@ -1155,6 +1167,57 @@ export class AiActionExecutorService {
       conversationId,
       studentId,
       messageId,
+    };
+  }
+
+  private async executeSubmitLessonReport(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+    correlationId: string,
+  ) {
+    const reportId = this.requireString(args, 'reportId');
+    const enforceOwnership = this.enforceOwnershipFlag(scope);
+    const report: any = await this.queryBus.execute(
+      new GetLessonReportQuery(reportId, 'teacher', scope.orgId),
+    );
+    if (enforceOwnership && report?.teacherId !== scope.teacherId) {
+      throw new ForbiddenException(
+        'Teachers may only submit lesson reports they authored.',
+      );
+    }
+
+    const editedSummary =
+      typeof args.editedSummary === 'string' && args.editedSummary.trim()
+        ? args.editedSummary.trim()
+        : undefined;
+
+    if (editedSummary || (report?.aiGeneratedSummary && !report?.teacherApprovedAiSummary)) {
+      await this.commandBus.execute(
+        new ApproveAiSummaryCommand({
+          reportId,
+          editedSummary,
+          orgId: scope.orgId,
+          actorUserId: scope.teacherId,
+          enforceTeacherOwnership: enforceOwnership,
+        }),
+      );
+    }
+
+    const submitted: any = await this.commandBus.execute(
+      new SubmitLessonReportCommand({
+        reportId,
+        correlationId,
+        orgId: scope.orgId,
+        actorUserId: scope.teacherId,
+        enforceTeacherOwnership: enforceOwnership,
+      }),
+    );
+
+    return {
+      status: 'submitted',
+      reportId,
+      parentCanView: Boolean(submitted?.parentCanView ?? true),
+      submittedAt: submitted?.submittedAt ?? null,
     };
   }
 }

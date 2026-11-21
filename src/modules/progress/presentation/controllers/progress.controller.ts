@@ -338,6 +338,48 @@ export class ProgressController {
     return this.progressService.getTeacherPerformance(orgId);
   }
 
+  @Get('orgs/:orgId/analytics/classrooms/:classroomId/summary')
+  @RequireOrganizationPermissions(OrganizationPermission.PROGRESS_READ)
+  async getClassroomPerformanceSummary(
+    @Param('orgId') orgId: string,
+    @Param('classroomId') classroomId: string,
+    @CurrentUser() user: CurrentUserPayload,
+    @CurrentOrganizationAuthorization() orgAuth: OrganizationAuthorizationDTO,
+    @Query('fromDate') fromDateStr?: string,
+    @Query('toDate') toDateStr?: string,
+  ) {
+    const actor = this.ownershipActor(user, orgAuth);
+    return this.progressService.getClassroomPerformanceSummary(
+      orgId,
+      classroomId,
+      {
+        teacherId: actor.actorUserId,
+        enforceTeacherOwnership: actor.enforceTeacherOwnership,
+        fromDate: fromDateStr ? new Date(fromDateStr) : undefined,
+        toDate: toDateStr ? new Date(toDateStr) : undefined,
+      },
+    );
+  }
+
+  @Get('orgs/:orgId/analytics/trends')
+  @RequireOrganizationPermissions(OrganizationPermission.PROGRESS_READ)
+  async getLearningTrends(
+    @Param('orgId') orgId: string,
+    @CurrentUser() user: CurrentUserPayload,
+    @CurrentOrganizationAuthorization() orgAuth: OrganizationAuthorizationDTO,
+    @Query('classroomId') classroomId?: string,
+    @Query('studentId') studentId?: string,
+    @Query('weeks') weeks?: string,
+  ) {
+    const actor = this.ownershipActor(user, orgAuth);
+    return this.progressService.getLearningTrends(orgId, {
+      classroomId,
+      studentId,
+      teacherId: actor.enforceTeacherOwnership ? actor.actorUserId : undefined,
+      weeks: weeks ? Number(weeks) : undefined,
+    });
+  }
+
   @Get('orgs/:orgId/progress/students')
   @RequireOrganizationPermissions(OrganizationPermission.PROGRESS_READ)
   async getOrgStudentsProgress(

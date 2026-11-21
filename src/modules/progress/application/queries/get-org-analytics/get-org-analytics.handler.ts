@@ -88,6 +88,7 @@ export class GetOrgAnalyticsHandler
       lessonsThisMonth,
       lessonsLastMonth,
       reportsThisMonth,
+      teacherClassrooms = [],
       users,
       atRiskSummaries,
       studentUsers,
@@ -223,6 +224,37 @@ export class GetOrgAnalyticsHandler
             )
           : 0;
 
+      const scoredReports = teacherReports.filter(
+        (r) => typeof r.scorePercent === 'number',
+      );
+      const avgStudentScorePercent =
+        scoredReports.length > 0
+          ? Number(
+              (
+                scoredReports.reduce(
+                  (acc, r) => acc + Number(r.scorePercent),
+                  0,
+                ) / scoredReports.length
+              ).toFixed(1),
+            )
+          : 0;
+
+      const ownedClassrooms = teacherClassrooms.filter(
+        (c) => c.primaryTeacherId === m.userId,
+      );
+      const totalEnrolled = ownedClassrooms.reduce(
+        (acc, c) => acc + c.totalEnrollmentsCount,
+        0,
+      );
+      const activeEnrolled = ownedClassrooms.reduce(
+        (acc, c) => acc + c.activeEnrollmentsCount,
+        0,
+      );
+      const studentRetentionRate =
+        totalEnrolled > 0
+          ? Number(((activeEnrolled / totalEnrolled) * 100).toFixed(1))
+          : 0;
+
       teacherPerformance.push(
         TeacherPerformanceStat.create({
           teacherId: m.userId,
@@ -231,9 +263,9 @@ export class GetOrgAnalyticsHandler
           avatarUrl: u?.image ?? null,
           lessonsDelivered: delivered,
           avgReportSubmissionHours: avgReportHours,
-          avgStudentScorePercent: 0,
+          avgStudentScorePercent,
           reportCompletionRate: completionRate,
-          studentRetentionRate: 0,
+          studentRetentionRate,
           completionRate,
         }),
       );

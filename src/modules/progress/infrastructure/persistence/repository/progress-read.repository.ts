@@ -6,6 +6,8 @@ import {
   OrgAnalyticsSourceReadData,
   OrgReportsReadData,
   OrgStudentsProgressReadData,
+  ClassroomPerformanceReadData,
+  LearningTrendsReadData,
 } from '../../../domain';
 
 @Injectable()
@@ -147,9 +149,31 @@ export class PrismaProgressReadRepository implements IProgressReadRepository {
             orgId,
             submittedAt: { not: null, gte: startOfThisMonth, lte: endOfThisMonth },
           },
-          select: { teacherId: true, submittedAt: true, createdAt: true },
+          select: {
+            teacherId: true,
+            submittedAt: true,
+            createdAt: true,
+            scorePercent: true,
+            classroomId: true,
+          },
         }),
       ]);
+
+    const classroomsRaw = await this.prisma.classroom.findMany({
+      where: { orgId },
+      select: {
+        id: true,
+        primaryTeacherId: true,
+        enrollments: { select: { status: true } },
+      },
+    });
+    const teacherClassrooms = classroomsRaw.map((cls) => ({
+      classroomId: cls.id,
+      primaryTeacherId: cls.primaryTeacherId,
+      activeEnrollmentsCount: cls.enrollments.filter((e) => e.status === 'active')
+        .length,
+      totalEnrollmentsCount: cls.enrollments.length,
+    }));
 
     const userIds = teacherMemberships.map((m) => m.userId);
     const users =
@@ -208,6 +232,7 @@ export class PrismaProgressReadRepository implements IProgressReadRepository {
       lessonsThisMonth,
       lessonsLastMonth,
       reportsThisMonth,
+      teacherClassrooms,
       users,
       atRiskSummaries,
       studentUsers,
@@ -404,5 +429,174 @@ export class PrismaProgressReadRepository implements IProgressReadRepository {
       progressSummaries,
       submittedReports,
     };
+  }
+
+  async getClassroomPerformanceData(
+    orgId: string,
+    classroomId: string,
+    fromDate?: Date,
+    toDate?: Date,
+  ): Promise<ClassroomPerformanceReadData> {
+    const classroom = await this.prisma.classroom.findFirst({
+      where: { id: classroomId, orgId },
+      select: {
+        id: true,
+        orgId: true,
+        name: true,
+        subjectId: true,
+        primaryTeacherId: true,
+        status: true,
+        subject: { select: { name: true } },
+      },
+    });
+    if (!classroom) {
+      return {
+        classroom: null,
+        subjectName: null,
+        enrollments: [],
+        lessons: [],
+        reports: [],
+        progressSummaries: [],
+        users: [],
+      };
+    }
+
+    const scheduledAtFilter: { gte?: Date; lte?: Date } | undefined =
+      fromDate || toDate
+        ? {
+            ...(fromDate ? { gte: fromDate } : {}),
+            ...(toDate ? { lte: toDate } : {}),
+          }
+        : undefined;
+
+    const [enrollments, lessons, reports] = await Promise.all([
+      this.prisma.studentEnrollment.findMany({
+        where: { orgId, classroomId },
+        select: { studentId: true, status: true },
+      }),
+      this.prisma.lesson.findMany({
+        where: {
+          orgId,
+          classroomId,
+          ...(scheduledAtFilter ? { scheduledAt: scheduledAtFilter } : {}),
+        },
+        select: { id: true, status: true, scheduledAt: true },
+        orderBy: { scheduledAt: 'desc' },
+      }),
+      this.prisma.lessonReport.findMany({
+        where: { orgId, classroomId },
+        select: {
+          id: true,
+          lessonId: true,
+          studentId: true,
+          status: true,
+          attendanceStatus: true,
+          scorePercent: true,
+          overallRating: true,
+          parentCanView: true,
+          submittedAt: true,
+        },
+      }),
+    ]);
+
+    const studentIds = Array.from(
+      new Set([
+        ...enrollments.map((e) => e.studentId),
+        ...reports.map((r) => r.studentId),
+      ]),
+    );
+
+    const [progressSummaries, users] =
+      studentIds.length > 0
+        ? await Promise.all([
+            this.prisma.studentProgressSummary.findMany({
+              where: {
+                orgId,
+                subjectId: classroom.subjectId,
+                studentId: { in: studentIds },
+              },
+              select: {
+                studentId: true,
+                averageScorePercent: true,
+                overallMasteryLevel: true,
+                totalLessonsAttended: true,
+                totalLessonsMissed: true,
+              },
+            }),
+            this.prisma.user.findMany({
+              where: { id: { in: studentIds } },
+              select: { id: true, firstName: true, lastName: true },
+            }),
+          ])
+        : [[], []];
+
+    return {
+      classroom: {
+        id: classroom.id,
+        orgId: classroom.orgId,
+        name: classroom.name,
+        subjectId: classroom.subjectId,
+        primaryTeacherId: classroom.primaryTeacherId,
+        status: classroom.status,
+      },
+      subjectName: classroom.subject?.name ?? null,
+      enrollments,
+      lessons,
+      reports,
+      progressSummaries,
+      users,
+    };
+  }
+
+  async getLearningTrendsData(
+    orgId: string,
+    filters: {
+      classroomId?: string;
+      studentId?: string;
+      teacherId?: string;
+      since: Date;
+    },
+  ): Promise<LearningTrendsReadData> {
+    const [lessons, reports] = await Promise.all([
+      this.prisma.lesson.findMany({
+        where: {
+          orgId,
+          scheduledAt: { gte: filters.since },
+          ...(filters.classroomId ? { classroomId: filters.classroomId } : {}),
+          ...(filters.teacherId ? { teacherId: filters.teacherId } : {}),
+        },
+        select: {
+          id: true,
+          classroomId: true,
+          teacherId: true,
+          status: true,
+          scheduledAt: true,
+        },
+        orderBy: { scheduledAt: 'asc' },
+      }),
+      this.prisma.lessonReport.findMany({
+        where: {
+          orgId,
+          createdAt: { gte: filters.since },
+          ...(filters.classroomId ? { classroomId: filters.classroomId } : {}),
+          ...(filters.studentId ? { studentId: filters.studentId } : {}),
+          ...(filters.teacherId ? { teacherId: filters.teacherId } : {}),
+        },
+        select: {
+          id: true,
+          classroomId: true,
+          teacherId: true,
+          studentId: true,
+          status: true,
+          attendanceStatus: true,
+          scorePercent: true,
+          submittedAt: true,
+          createdAt: true,
+        },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ]);
+
+    return { lessons, reports };
   }
 }

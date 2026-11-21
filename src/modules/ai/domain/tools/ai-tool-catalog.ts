@@ -260,6 +260,57 @@ export const AI_READ_TOOL_CATALOG: readonly AiToolDescriptor[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'get_classroom_performance_summary',
+    description:
+      'Compute deterministic classroom performance metrics (completion, average score, attendance, mastery, missing reports, per-student stats, and missingDataNotes) for a classroom.',
+    mode: 'read',
+    requiredPermission: OrganizationPermission.PROGRESS_READ,
+    parametersSchema: {
+      type: 'object',
+      properties: {
+        classroomId: { type: 'string', minLength: 1 },
+        fromDate: { type: 'string', format: 'date-time' },
+        toDate: { type: 'string', format: 'date-time' },
+      },
+      required: ['classroomId'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'get_learning_trends',
+    description:
+      'Retrieve weekly chronological learning trends (scheduled/completed lessons, reports submitted, score delta, and attendance rate) for the organization, classroom, or student.',
+    mode: 'read',
+    requiredPermission: OrganizationPermission.PROGRESS_READ,
+    parametersSchema: {
+      type: 'object',
+      properties: {
+        classroomId: { type: 'string' },
+        studentId: { type: 'string' },
+        weeks: { type: 'integer', minimum: 1, maximum: 26 },
+      },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'draft_lesson_report',
+    description:
+      'Create or update an unpublished AI draft narrative (status ai_draft, parentCanView=false) for a lesson report grounded strictly in recorded classroom data.',
+    mode: 'read',
+    requiredPermission: OrganizationPermission.REPORTS_CREATE,
+    parametersSchema: {
+      type: 'object',
+      properties: {
+        reportId: { type: 'string' },
+        lessonId: { type: 'string', minLength: 1 },
+        studentId: { type: 'string' },
+        aiGeneratedSummary: { type: 'string', minLength: 10, maxLength: 6000 },
+      },
+      required: ['lessonId', 'aiGeneratedSummary'],
+      additionalProperties: false,
+    },
+  },
 ];
 
 export const AI_WRITE_TOOL_CATALOG: readonly AiToolDescriptor[] = [
@@ -684,6 +735,25 @@ export const AI_WRITE_TOOL_CATALOG: readonly AiToolDescriptor[] = [
           items: { type: 'string', minLength: 1 },
         },
       },
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'submit_lesson_report',
+    description:
+      'Propose approving a reviewed AI report summary and submitting the lesson report (sets parentCanView=true). High-risk: always requires explicit teacher confirmation.',
+    mode: 'write',
+    category: AiDelegationCategory.REPORTS_AND_ASSESSMENTS,
+    riskLevel: AiActionRiskLevel.HIGH,
+    alwaysRequireApproval: true,
+    requiredPermission: OrganizationPermission.REPORTS_SUBMIT,
+    parametersSchema: {
+      type: 'object',
+      properties: {
+        reportId: { type: 'string', minLength: 1 },
+        editedSummary: { type: 'string', minLength: 1, maxLength: 6000 },
+      },
+      required: ['reportId'],
       additionalProperties: false,
     },
   },

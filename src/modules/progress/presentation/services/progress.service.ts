@@ -22,6 +22,8 @@ import {
   type GetOrgReportsFilter,
   GetMissingReportLessonsQuery,
   type GetMissingReportLessonsFilter,
+  GetClassroomPerformanceSummaryQuery,
+  GetLearningTrendsQuery,
 } from '../../application/queries';
 import {
   CreateLessonReportDto,
@@ -226,5 +228,32 @@ export class ProgressService {
     return this.queryBus.execute(
       new GetMissingReportLessonsQuery(orgId, filters),
     );
+  }
+
+  async getClassroomPerformanceSummary(
+    orgId: string,
+    classroomId: string,
+    options?: {
+      teacherId?: string;
+      enforceTeacherOwnership?: boolean;
+      fromDate?: Date;
+      toDate?: Date;
+    },
+  ) {
+    return this.queryBus.execute(
+      new GetClassroomPerformanceSummaryQuery(orgId, classroomId, options),
+    );
+  }
+
+  async getLearningTrends(
+    orgId: string,
+    options?: {
+      classroomId?: string;
+      studentId?: string;
+      teacherId?: string;
+      weeks?: number;
+    },
+  ) {
+    return this.queryBus.execute(new GetLearningTrendsQuery(orgId, options));
   }
 }
