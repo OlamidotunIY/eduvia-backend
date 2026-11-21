@@ -32,11 +32,7 @@ import {
   PrismaMarkingItemRepository,
   PrismaMasteryRecordRepository,
 } from './infrastructure/persistence/repository';
-import {
-  AssessmentEventProcessor,
-  AssessmentFinalizedProcessor,
-  AssessmentSubmissionProcessor,
-} from './infrastructure/messaging/listeners';
+import { AssessmentEventProcessor } from './infrastructure/messaging/listeners';
 import { AssessmentQueryAdapter } from './infrastructure/services/assessment-query.adapter';
 import {
   QuestionController,
@@ -104,8 +100,6 @@ const repositories = [
     ...mappers,
     ...repositories,
     AssessmentEventProcessor,
-    AssessmentFinalizedProcessor,
-    AssessmentSubmissionProcessor,
     {
       provide: IAssessmentQueryPort,
       useClass: AssessmentQueryAdapter,

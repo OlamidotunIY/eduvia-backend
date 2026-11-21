@@ -7,6 +7,7 @@ import { CreateAssessmentHandler } from './create-assessment/create-assessment.h
 import { ApplyTeacherMarkHandler } from './apply-teacher-mark/apply-teacher-mark.handler';
 import { FinalizeAssessmentHandler } from './finalize-assessment/finalize-assessment.handler';
 import { ApplyMasteryOverrideHandler } from './apply-mastery-override/apply-mastery-override.handler';
+import { SyncAssessmentEventHandler } from './sync-assessment-event/sync-assessment-event.handler';
 
 export * from './create-question/create-question.command';
 export * from './create-question/create-question.result';
@@ -44,6 +45,9 @@ export * from './apply-mastery-override/apply-mastery-override.command';
 export * from './apply-mastery-override/apply-mastery-override.result';
 export * from './apply-mastery-override/apply-mastery-override.handler';
 
+export * from './sync-assessment-event/sync-assessment-event.command';
+export * from './sync-assessment-event/sync-assessment-event.handler';
+
 export const COMMAND_HANDLERS = [
   CreateQuestionHandler,
   PublishQuestionHandler,
@@ -54,4 +58,5 @@ export const COMMAND_HANDLERS = [
   ApplyTeacherMarkHandler,
   FinalizeAssessmentHandler,
   ApplyMasteryOverrideHandler,
+  SyncAssessmentEventHandler,
 ];
