@@ -8,3 +8,4 @@ export * from './services';
 export * from './storage';
 export * from './elasticsearch';
 export * from './websocket';
+export * from './observability';

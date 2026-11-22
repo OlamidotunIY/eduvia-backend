@@ -1,12 +1,13 @@
 import * as dotenv from 'dotenv';
 dotenv.config();
 import { Module } from '@nestjs/common';
-import { createObserveModule } from '@nestjs/observe';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import {
   BullMqModule,
   ElasticsearchModule,
+  ObservabilityInterceptor,
+  ObservabilityService,
   OutboxModule,
   PrismaModule,
   RedisModule,
@@ -30,22 +31,10 @@ import { PlatformAdminModule } from './modules/platform-admin/platform-admin.mod
 import { AiModule } from './modules/ai/ai.module';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 
-export const { ObserveModule, ObserveInstrument } = createObserveModule();
-
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     ScheduleModule.forRoot(),
-    // Distributed tracing, auto-correlated logs, request/job metrics, error
-    // telemetry, alarms, and more — out of the box. Sign up at https://observe.nestjs.com
-    ObserveModule.forRootAsync({
-      inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        appKey: config.getOrThrow('OBSERVABLE_API_KEY'),
-        appSecret: config.getOrThrow('OBSERVABLE_SECRET_KEY'),
-        serviceId: 'eduvia',
-      }),
-    }),
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
@@ -75,8 +64,10 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
   controllers: [AppController],
   providers: [
     AppService,
+    ObservabilityService,
     { provide: APP_GUARD, useClass: RateLimitGuard },
     { provide: APP_INTERCEPTOR, useClass: CorrelationIdInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: ObservabilityInterceptor },
   ],
 })
 export class AppModule {}
