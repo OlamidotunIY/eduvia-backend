@@ -30,6 +30,7 @@ import { AssignCoverTeacherCommand } from '../../../classroom/application/comman
 import { SaveLessonPlanCommand } from '../../../board/application/commands/save-lesson-plan/save-lesson-plan.command';
 import { AttachBoardQuestionCommand } from '../../../board/application/commands/attach-board-question/attach-board-question.command';
 import { SwitchBoardModeCommand } from '../../../board/application/commands/switch-board-mode/switch-board-mode.command';
+import { UpsertBoardObjectCommand } from '../../../board/application/commands/upsert-board-object/upsert-board-object.command';
 import { CreateQuestionCommand } from '../../../assessment/application/commands/create-question/create-question.command';
 import { UpdateQuestionContentCommand } from '../../../assessment/application/commands/update-question-content/update-question-content.command';
 import { PublishQuestionCommand } from '../../../assessment/application/commands/publish-question/publish-question.command';
@@ -208,6 +209,10 @@ export class AiActionExecutorService {
           args,
           params.correlationId,
         );
+      case 'upsert_board_math_object':
+        return this.executeUpsertBoardMathObject(params.scope, args);
+      case 'upsert_board_graph_object':
+        return this.executeUpsertBoardGraphObject(params.scope, args);
       default:
         throw new ForbiddenException(
           `Write tool '${params.toolName}' is not implemented.`,
@@ -274,6 +279,15 @@ export class AiActionExecutorService {
       case 'assign_cover_teacher':
         this.requireString(args, 'lessonId');
         this.requireString(args, 'coverTeacherId');
+        return;
+      case 'upsert_board_math_object':
+        this.requireString(args, 'boardId');
+        this.requireString(args, 'objectId');
+        this.requireString(args, 'latex');
+        return;
+      case 'upsert_board_graph_object':
+        this.requireString(args, 'boardId');
+        this.requireString(args, 'objectId');
         return;
       case 'save_lesson_plan':
       case 'publish_assignment': {
@@ -1218,6 +1232,85 @@ export class AiActionExecutorService {
       reportId,
       parentCanView: Boolean(submitted?.parentCanView ?? true),
       submittedAt: submitted?.submittedAt ?? null,
+    };
+  }
+
+  private async executeUpsertBoardMathObject(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+  ) {
+    const boardId = this.requireString(args, 'boardId');
+    const objectId = this.requireString(args, 'objectId');
+    const latex = this.requireString(args, 'latex');
+
+    await this.commandBus.execute(
+      new UpsertBoardObjectCommand(boardId, scope.orgId, {
+        id: objectId,
+        type: 'math_expression',
+        sourceStrokeIds: [],
+        latex,
+        verifiedByTeacher: true,
+        boundingBox: args.boundingBox ?? {
+          x: 120,
+          y: 120,
+          width: 240,
+          height: 60,
+        },
+        displayMode: args.displayMode ?? 'full_working',
+        solutionSteps: Array.isArray(args.solutionSteps)
+          ? args.solutionSteps
+          : [],
+        finalAnswerLatex:
+          typeof args.finalAnswerLatex === 'string'
+            ? args.finalAnswerLatex
+            : undefined,
+        createdAt: new Date().toISOString(),
+      }),
+    );
+
+    return {
+      status: 'upserted',
+      boardId,
+      objectId,
+      objectType: 'math_expression',
+    };
+  }
+
+  private async executeUpsertBoardGraphObject(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+  ) {
+    const boardId = this.requireString(args, 'boardId');
+    const objectId = this.requireString(args, 'objectId');
+    const equations = Array.isArray(args.equations)
+      ? args.equations.map(String)
+      : [];
+
+    await this.commandBus.execute(
+      new UpsertBoardObjectCommand(boardId, scope.orgId, {
+        id: objectId,
+        type: 'graph',
+        equations,
+        viewport: args.viewport ?? {
+          xMin: -10,
+          xMax: 10,
+          yMin: -10,
+          yMax: 10,
+        },
+        keyPoints: args.keyPoints,
+        sliders: args.sliders,
+        showGrid: true,
+        position: args.position ?? { x: 200, y: 120 },
+        dimensions: args.dimensions ?? { width: 420, height: 340 },
+        createdAt: new Date().toISOString(),
+      }),
+    );
+
+    return {
+      status: 'upserted',
+      boardId,
+      objectId,
+      objectType: 'graph',
     };
   }
 }

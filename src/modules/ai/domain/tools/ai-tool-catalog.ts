@@ -757,6 +757,58 @@ export const AI_WRITE_TOOL_CATALOG: readonly AiToolDescriptor[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'upsert_board_math_object',
+    description:
+      'Insert or update a structured math_expression object (recognized LaTeX + SymPy solution steps) on a LearningBoard.',
+    mode: 'write',
+    category: AiDelegationCategory.LESSON_PLANNING,
+    riskLevel: AiActionRiskLevel.LOW,
+    alwaysRequireApproval: false,
+    requiredPermission: OrganizationPermission.LESSONS_MANAGE,
+    parametersSchema: {
+      type: 'object',
+      properties: {
+        boardId: { type: 'string', minLength: 1 },
+        objectId: { type: 'string', minLength: 1 },
+        latex: { type: 'string', minLength: 1 },
+        finalAnswerLatex: { type: 'string' },
+        displayMode: {
+          type: 'string',
+          enum: ['answer_only', 'full_working', 'step_reveal'],
+        },
+        solutionSteps: { type: 'array' },
+        boundingBox: { type: 'object' },
+      },
+      required: ['boardId', 'objectId', 'latex'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'upsert_board_graph_object',
+    description:
+      'Insert or update an interactive JSXGraph coordinate graph object on a LearningBoard.',
+    mode: 'write',
+    category: AiDelegationCategory.LESSON_PLANNING,
+    riskLevel: AiActionRiskLevel.LOW,
+    alwaysRequireApproval: false,
+    requiredPermission: OrganizationPermission.LESSONS_MANAGE,
+    parametersSchema: {
+      type: 'object',
+      properties: {
+        boardId: { type: 'string', minLength: 1 },
+        objectId: { type: 'string', minLength: 1 },
+        equations: { type: 'array', items: { type: 'string' } },
+        viewport: { type: 'object' },
+        keyPoints: { type: 'object' },
+        sliders: { type: 'object' },
+        position: { type: 'object' },
+        dimensions: { type: 'object' },
+      },
+      required: ['boardId', 'objectId', 'equations'],
+      additionalProperties: false,
+    },
+  },
 ];
 
 export const AI_ALL_TOOL_CATALOG: readonly AiToolDescriptor[] = [
