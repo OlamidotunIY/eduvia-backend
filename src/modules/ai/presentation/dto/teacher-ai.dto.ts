@@ -1,5 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
+  IsArray,
   IsBoolean,
   IsEnum,
   IsNotEmpty,
@@ -7,6 +9,7 @@ import {
   IsOptional,
   IsString,
   MaxLength,
+  ValidateNested,
 } from 'class-validator';
 import {
   AiDelegationConstraints,
@@ -23,6 +26,38 @@ export class CreateAiConversationRequestDto {
   title?: string;
 }
 
+export class UiContextSnapshotDto {
+  @ApiPropertyOptional({ example: 'board.workspace' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  currentViewId?: string;
+
+  @ApiPropertyOptional({ example: '/organizations/org-1/lessons/les-1/board' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  currentRoute?: string;
+
+  @ApiPropertyOptional({
+    example: { classroomId: 'cls-1', lessonId: 'les-1', boardId: 'brd-1' },
+  })
+  @IsOptional()
+  @IsObject()
+  activeEntityIds?: Record<string, string>;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  selectedBoardObjectIds?: string[];
+
+  @ApiPropertyOptional({ example: { x: 0, y: 0, zoom: 1 } })
+  @IsOptional()
+  @IsObject()
+  viewport?: Record<string, number>;
+}
+
 export class SendTeacherAiMessageRequestDto {
   @ApiProperty({ maxLength: 8000 })
   @IsString()
@@ -34,6 +69,12 @@ export class SendTeacherAiMessageRequestDto {
   @IsOptional()
   @IsEnum(AiInputMode)
   inputMode?: AiInputMode;
+
+  @ApiPropertyOptional({ type: UiContextSnapshotDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => UiContextSnapshotDto)
+  uiContext?: UiContextSnapshotDto;
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -131,6 +172,12 @@ export class SendTeacherVoiceTurnRequestDto {
   @IsString()
   @MaxLength(64)
   voiceName?: string;
+
+  @ApiPropertyOptional({ type: UiContextSnapshotDto })
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => UiContextSnapshotDto)
+  uiContext?: UiContextSnapshotDto;
 
   @ApiPropertyOptional()
   @IsOptional()

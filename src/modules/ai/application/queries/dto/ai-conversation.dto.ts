@@ -94,6 +94,12 @@ export interface InternalAiContextDto {
     riskLevel: string;
     expiresAt: string;
   }>;
+  navigationCatalog?: Array<{
+    viewId: string;
+    label: string;
+    routeTemplate: string;
+    entityParams: string[];
+  }>;
 }
 
 export function mapAiMessageToDto(msg: AiMessage): AiMessageDto {

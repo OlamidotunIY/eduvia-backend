@@ -6,6 +6,7 @@ import {
 } from '@modules/shared';
 import {
   AiConversationNotFoundError,
+  filterUiNavigationCatalog,
   IAiActionProposalRepository,
   IAiConversationRepository,
   IAiTeacherPreferenceRepository,
@@ -127,6 +128,14 @@ export class GetInternalAiContextHandler
         riskLevel: p.riskLevel,
         expiresAt: p.expiresAt.toISOString(),
       })),
+      navigationCatalog: filterUiNavigationCatalog(query.permissions).map(
+        (view) => ({
+          viewId: view.viewId,
+          label: view.label,
+          routeTemplate: view.routeTemplate,
+          entityParams: view.entityParams,
+        }),
+      ),
     };
   }
 }

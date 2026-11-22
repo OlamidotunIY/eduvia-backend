@@ -42,6 +42,7 @@ import {
   AiKnowledgeDocumentStatus,
   AiKnowledgeScope,
   AiMessageRole,
+  filterUiNavigationCatalog,
 } from '../../domain';
 import { OrganizationPermission } from '../../../org/domain';
 import {
@@ -113,6 +114,31 @@ export class TeacherAiController {
       throw new ForbiddenException('Organization context is required.');
     }
     return orgId;
+  }
+
+  private buildTurnMetadata(
+    metadata?: Record<string, any>,
+    uiContext?: Record<string, any>,
+  ): Record<string, any> {
+    if (!uiContext) {
+      return metadata ?? {};
+    }
+    return {
+      ...metadata,
+      uiContext,
+    };
+  }
+
+  @Get('navigation-catalog')
+  @AllowWithoutAiQuota()
+  @RequireOrganizationPermissions(OrganizationPermission.AI_ASSISTANT_USE)
+  public getNavigationCatalog(
+    @CurrentOrganizationAuthorization()
+    auth: OrganizationAuthorizationDTO | undefined,
+  ) {
+    return {
+      views: filterUiNavigationCatalog(auth?.permissions ?? []),
+    };
   }
 
   @Post('conversations')
@@ -221,7 +247,7 @@ export class TeacherAiController {
         dto.inputMode ?? AiInputMode.TEXT,
         auth?.permissions ?? [],
         user.sessionId ?? null,
-        dto.metadata ?? {},
+        this.buildTurnMetadata(dto.metadata, dto.uiContext as Record<string, any> | undefined),
       ),
     );
   }
@@ -253,7 +279,7 @@ export class TeacherAiController {
         auth?.permissions ?? [],
         user.sessionId ?? null,
         undefined,
-        dto.metadata ?? {},
+        this.buildTurnMetadata(dto.metadata, dto.uiContext as Record<string, any> | undefined),
       ),
     );
   }
@@ -275,6 +301,10 @@ export class TeacherAiController {
     const teacherId = user.userId || user.sub;
     const inputMode = dto.inputMode ?? AiInputMode.TEXT;
 
+    const turnMetadata = this.buildTurnMetadata(
+      dto.metadata,
+      dto.uiContext as Record<string, any> | undefined,
+    );
     const prepared: PreparedTeacherAiStreamResult =
       await this.commandBus.execute(
         new PrepareTeacherAiStreamCommand(
@@ -285,7 +315,7 @@ export class TeacherAiController {
           inputMode,
           auth?.permissions ?? [],
           user.sessionId ?? null,
-          dto.metadata ?? {},
+          turnMetadata,
         ),
       );
 
@@ -298,7 +328,7 @@ export class TeacherAiController {
       maxAllowedTier: prepared.maxAllowedTier,
       preloadedContext: prepared.preloadedContext,
       permittedTools: prepared.permittedTools,
-      metadata: dto.metadata ?? {},
+      metadata: turnMetadata,
     });
 
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
