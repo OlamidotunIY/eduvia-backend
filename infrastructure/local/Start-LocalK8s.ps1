@@ -13,6 +13,9 @@ if (-not (Test-Path $BackendEnvFile)) {
 
 Write-Host "=> Building Eduvia Backend Docker image (eduvia/app:latest)..." -ForegroundColor Cyan
 docker build -t eduvia/app:latest .
+if ($LASTEXITCODE -ne 0) {
+    throw "Docker build failed for eduvia/app:latest."
+}
 
 Write-Host "=> Creating/updating eduvia-secrets and firebase-secrets..." -ForegroundColor Cyan
 kubectl create secret generic eduvia-secrets --from-env-file=$BackendEnvFile --dry-run=client -o yaml | kubectl apply -f -
