@@ -7,7 +7,7 @@ import {
   LessonCompletedEvent,
   StudentResponseSubmittedEvent,
 } from '../events';
-import { SyncAssessmentEventCommand } from '../../application/commands';
+import { SyncAssessmentEventCommand } from '../../../application/commands';
 
 @Processor('assessment-events')
 @Injectable()

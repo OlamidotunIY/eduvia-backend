@@ -35,14 +35,16 @@ spec:
           httpGet:
             path: /_cluster/health
             port: 9200
-          initialDelaySeconds: 20
+          initialDelaySeconds: 45
           periodSeconds: 10
+          failureThreshold: 6
         livenessProbe:
           httpGet:
             path: /_cluster/health
             port: 9200
-          initialDelaySeconds: 40
+          initialDelaySeconds: 90
           periodSeconds: 20
+          failureThreshold: 6
         volumeMounts:
         - name: elasticsearch-data
           mountPath: /usr/share/elasticsearch/data
