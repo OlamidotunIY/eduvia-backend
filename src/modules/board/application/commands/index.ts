@@ -58,5 +58,9 @@ export * from './save-canvas-state/save-canvas-state.command';
 export * from './save-canvas-state/save-canvas-state.result';
 export * from './save-canvas-state/save-canvas-state.handler';
 
+export * from './upsert-board-object/upsert-board-object.command';
+export * from './upsert-board-object/upsert-board-object.result';
+export * from './upsert-board-object/upsert-board-object.handler';
+
 export * from './sync-board-document/sync-board-document.command';
 export * from './sync-board-document/sync-board-document.handler';

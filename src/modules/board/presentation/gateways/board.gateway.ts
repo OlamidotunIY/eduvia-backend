@@ -164,6 +164,92 @@ export class BoardGateway implements OnGatewayConnection, OnGatewayDisconnect {
     });
   }
 
+  @SubscribeMessage('board:object_upsert')
+  handleBoardObjectUpsert(
+    @ConnectedSocket() client: Socket,
+    @MessageBody()
+    data: { boardId: string; object: Record<string, unknown> },
+  ): void {
+    if (!data?.boardId || !data?.object) return;
+
+    const room = `board:${data.boardId}`;
+    const userId = client.auth?.userId || client.auth?.sub;
+
+    client.to(room).emit('board:object_upserted', {
+      boardId: data.boardId,
+      userId,
+      object: data.object,
+      timestamp: Date.now(),
+    });
+  }
+
+  @SubscribeMessage('board:object_delete')
+  handleBoardObjectDelete(
+    @ConnectedSocket() client: Socket,
+    @MessageBody() data: { boardId: string; objectId: string },
+  ): void {
+    if (!data?.boardId || !data?.objectId) return;
+
+    const room = `board:${data.boardId}`;
+    const userId = client.auth?.userId || client.auth?.sub;
+
+    client.to(room).emit('board:object_deleted', {
+      boardId: data.boardId,
+      userId,
+      objectId: data.objectId,
+      timestamp: Date.now(),
+    });
+  }
+
+  @SubscribeMessage('board:graph_slider_update')
+  handleGraphSliderUpdate(
+    @ConnectedSocket() client: Socket,
+    @MessageBody()
+    data: { boardId: string; objectId: string; param: string; value: number },
+  ): void {
+    if (
+      !data?.boardId ||
+      !data?.objectId ||
+      !data?.param ||
+      typeof data.value !== 'number'
+    ) {
+      return;
+    }
+
+    const room = `board:${data.boardId}`;
+    const userId = client.auth?.userId || client.auth?.sub;
+
+    client.to(room).emit('board:graph_slider_updated', {
+      boardId: data.boardId,
+      userId,
+      objectId: data.objectId,
+      param: data.param,
+      value: data.value,
+      timestamp: Date.now(),
+    });
+  }
+
+  public broadcastObjectUpserted(
+    boardId: string,
+    object: Record<string, any>,
+  ): void {
+    if (!this.server) return;
+    this.server.to(`board:${boardId}`).emit('board:object_upserted', {
+      boardId,
+      object,
+      timestamp: Date.now(),
+    });
+  }
+
+  public broadcastObjectDeleted(boardId: string, objectId: string): void {
+    if (!this.server) return;
+    this.server.to(`board:${boardId}`).emit('board:object_deleted', {
+      boardId,
+      objectId,
+      timestamp: Date.now(),
+    });
+  }
+
   public broadcastModeChange(boardId: string, mode: string): void {
     if (!this.server) return;
     this.server.to(`board:${boardId}`).emit('board:mode_changed', {
