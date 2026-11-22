@@ -13,8 +13,8 @@ import {
   TeacherApplicationOutcomeNotificationRequestedEvent,
   TeacherApplicationReceivedEvent,
 } from '../events';
-import { DispatchNotificationCommand } from '../../application/commands';
-import { NotificationsGateway } from '../../presentation/gateways/notifications.gateway';
+import { DispatchNotificationCommand } from '../../../application/commands';
+import { NotificationsGateway } from '../../../presentation/gateways/notifications.gateway';
 
 @Processor('notification-events')
 @Injectable()

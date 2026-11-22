@@ -6,7 +6,7 @@ import {
   OrgBillingAccountCreatedEvent,
   SubscriptionPlanCreatedEvent,
 } from '../events';
-import { SyncBillingEventCommand } from '../../application/commands';
+import { SyncBillingEventCommand } from '../../../application/commands';
 
 @Processor('billing-events')
 @Injectable()

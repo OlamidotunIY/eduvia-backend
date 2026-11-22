@@ -28,8 +28,8 @@ if ($firebaseJson) {
     kubectl create secret generic firebase-secrets --from-literal=placeholder=true
 }
 
-Write-Host "=> Applying Eduvia Backend Kubernetes manifests (MySQL, Redis, Elasticsearch, Eduvia App)..." -ForegroundColor Cyan
-kubectl apply -k infrastructure\k8s\base
+Write-Host "=> Applying local Kubernetes manifests (MySQL, Redis, Elasticsearch, Eduvia App)..." -ForegroundColor Cyan
+kubectl apply -k infrastructure\k8s\local
 
 Write-Host "=> Waiting for deployments to become ready..." -ForegroundColor Cyan
 kubectl rollout status deployment/mysql --timeout=180s
@@ -37,5 +37,5 @@ kubectl rollout status deployment/redis --timeout=120s
 kubectl rollout status deployment/elasticsearch --timeout=240s
 kubectl rollout status deployment/eduvia-app --timeout=180s
 
-Write-Host "=> Backend pods are ready! Forwarding svc/eduvia-app on http://127.0.0.1:3000 (Ctrl+C to stop)..." -ForegroundColor Green
-kubectl port-forward svc/eduvia-app 3000:3000
+Write-Host "=> Backend pods are ready! Service eduvia-app is exposed via LoadBalancer on port 3000." -ForegroundColor Green
+Write-Host "=> Use Caddy (infrastructure/local/Caddyfile) + Enable-LocalDomains.ps1 to access https://api.eduvia.name.ng" -ForegroundColor Green

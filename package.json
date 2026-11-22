@@ -28,12 +28,11 @@
     "seed:curriculum-tree": "tsx scripts/seed-curriculum-tree.ts",
     "seed:curriculum-catalog:reset": "tsx scripts/seed-curriculum-tree.ts",
     "kb:start": "powershell -ExecutionPolicy Bypass -File infrastructure/local/Start-LocalK8s.ps1",
-    "kb:stop": "kubectl delete -k infrastructure/k8s/base",
+    "kb:stop": "kubectl delete -k infrastructure/k8s/local",
     "kb:pods": "kubectl get pods",
     "kb:events": "kubectl get events --sort-by=.lastTimestamp",
     "kb:logs": "kubectl logs -l app=eduvia-app -c eduvia-app --tail=100 -f",
-    "kb:logs:es": "kubectl logs -l app=elasticsearch --tail=100 -f",
-    "kb:forward": "kubectl port-forward svc/eduvia-app 3000:3000"
+    "kb:logs:es": "kubectl logs -l app=elasticsearch --tail=100 -f"
   },
   "dependencies": {
     "@elastic/elasticsearch": "^9.5.1",

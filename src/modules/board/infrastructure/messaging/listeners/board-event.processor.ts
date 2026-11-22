@@ -11,8 +11,8 @@ import {
   BoardUnlockedEvent,
   LessonCreatedEvent,
 } from '../events';
-import { CreateBoardCommand, SyncBoardDocumentCommand } from '../../application/commands';
-import { BoardGateway } from '../../presentation/gateways/board.gateway';
+import { CreateBoardCommand, SyncBoardDocumentCommand } from '../../../application/commands';
+import { BoardGateway } from '../../../presentation/gateways/board.gateway';
 
 @Processor('board-events')
 @Injectable()
