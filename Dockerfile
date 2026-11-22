@@ -39,7 +39,10 @@ RUN pnpm run prisma:generate
 RUN pnpm run build
 
 # Remove development dependencies to keep production footprint minimal
-RUN pnpm prune --prod
+RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
+    pnpm config set strict-dep-builds false && \
+    pnpm config set fetch-timeout 300000 && \
+    pnpm prune --prod --ignore-scripts
 
 # ── Stage 3: Runner ───────────────────────────────────────────────────────────
 FROM node:22-alpine AS runner
