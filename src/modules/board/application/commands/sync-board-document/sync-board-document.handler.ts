@@ -1,7 +1,7 @@
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { Logger } from '@nestjs/common';
 import { SyncBoardDocumentCommand } from './sync-board-document.command';
-import { BoardDocumentService } from '../../infrastructure/sharedb';
+import { BoardDocumentService } from '../../../infrastructure/sharedb';
 
 @CommandHandler(SyncBoardDocumentCommand)
 export class SyncBoardDocumentHandler
