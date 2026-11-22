@@ -1,4 +1,10 @@
 import { Injectable, Logger } from '@nestjs/common';
+import {
+  collectDefaultMetrics,
+  Counter,
+  Histogram,
+  Registry,
+} from 'prom-client';
 
 export interface ObservabilitySnapshot {
   totalRequests: number;
@@ -15,10 +21,29 @@ export class ObservabilityService {
   private readonly logger = new Logger(ObservabilityService.name);
   private readonly startedAt = Date.now();
   private readonly slowThresholdMs = 1500;
+  private readonly registry = new Registry();
+  private readonly httpRequestsTotal: Counter<'method' | 'status'>;
+  private readonly httpDurationSeconds: Histogram<'method' | 'status'>;
   private totalRequests = 0;
   private errorRequests = 0;
   private slowRequests = 0;
   private latenciesMs: number[] = [];
+
+  constructor() {
+    collectDefaultMetrics({ register: this.registry });
+    this.httpRequestsTotal = new Counter({
+      name: 'eduvia_http_requests_total',
+      help: 'Total HTTP requests served by Eduvia Backend',
+      labelNames: ['method', 'status'],
+      registers: [this.registry],
+    });
+    this.httpDurationSeconds = new Histogram({
+      name: 'eduvia_http_request_duration_seconds',
+      help: 'HTTP request latency in seconds',
+      labelNames: ['method', 'status'],
+      registers: [this.registry],
+    });
+  }
 
   public recordRequest(params: {
     method: string;
@@ -37,6 +62,13 @@ export class ObservabilityService {
       this.latenciesMs = this.latenciesMs.slice(-1000);
     }
 
+    const labels = {
+      method: params.method,
+      status: String(params.statusCode),
+    };
+    this.httpRequestsTotal.inc(labels);
+    this.httpDurationSeconds.observe(labels, safeDuration / 1000);
+
     if (safeDuration >= this.slowThresholdMs) {
       this.slowRequests += 1;
       this.logger.warn(
@@ -50,6 +82,14 @@ export class ObservabilityService {
         }),
       );
     }
+  }
+
+  public async prometheusMetrics(): Promise<string> {
+    return this.registry.metrics();
+  }
+
+  public contentType(): string {
+    return this.registry.contentType;
   }
 
   public snapshot(): ObservabilitySnapshot {

@@ -10,3 +10,10 @@ patches:
       - op: replace
         path: /spec/type
         value: LoadBalancer
+  - target:
+      kind: Service
+      name: grafana
+    patch: |-
+      - op: replace
+        path: /spec/type
+        value: LoadBalancer

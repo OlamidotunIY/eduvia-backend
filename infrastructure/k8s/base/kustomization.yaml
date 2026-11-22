@@ -5,4 +5,5 @@ resources:
   - mysql-deployment.yaml
   - redis-deployment.yaml
   - elasticsearch-deployment.yaml
+  - observability-deployment.yaml
   - ingress.yaml

@@ -1,5 +1,6 @@
-import { Controller, Get } from '@nestjs/common';
-import { ObservabilityService, ObservabilitySnapshot } from '@modules/shared';
+import { Controller, Get, Res } from '@nestjs/common';
+import type { Response } from 'express';
+import { ObservabilityService } from '@modules/shared';
 import { AppService } from './app.service';
 
 @Controller()
@@ -20,7 +21,8 @@ export class AppController {
   }
 
   @Get('metrics')
-  getMetrics(): ObservabilitySnapshot {
-    return this.observability.snapshot();
+  async getMetrics(@Res() res: Response): Promise<void> {
+    res.setHeader('Content-Type', this.observability.contentType());
+    res.send(await this.observability.prometheusMetrics());
   }
 }
