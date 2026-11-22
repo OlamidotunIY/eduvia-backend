@@ -9,6 +9,7 @@ spec:
   tls:
   - hosts:
     - api.eduvia.name.ng
+    - metrics.eduvia.name.ng
     secretName: eduvia-api-tls
   rules:
   - host: api.eduvia.name.ng
@@ -21,3 +22,13 @@ spec:
             name: eduvia-app
             port:
               number: 3000
+  - host: metrics.eduvia.name.ng
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: grafana
+            port:
+              number: 3001
