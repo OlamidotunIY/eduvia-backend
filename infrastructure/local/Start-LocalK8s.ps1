@@ -30,6 +30,7 @@ if ($firebaseJson) {
 
 Write-Host "=> Applying local Kubernetes manifests (MySQL, Redis, Elasticsearch, Eduvia App)..." -ForegroundColor Cyan
 kubectl apply -k infrastructure\k8s\local
+kubectl rollout restart deployment/eduvia-app
 
 Write-Host "=> Waiting for deployments to become ready..." -ForegroundColor Cyan
 kubectl rollout status deployment/mysql --timeout=180s
