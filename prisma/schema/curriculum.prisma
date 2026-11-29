@@ -22,27 +22,36 @@ model CurriculumProfile {
 }
 
 model CurriculumNode {
-  id           String    @id
-  curriculumId String
-  parentNodeId String?
-  nodeType     NodeType
-  name         String
-  code         String?
-  description  String?   @db.Text
-  gradeLevel   String?
-  depth        Int
-  path         String
-  isLeaf       Boolean   @default(false)
-  isActive     Boolean   @default(true)
-  createdAt    DateTime  @default(now())
-  updatedAt    DateTime  @updatedAt
+  id                  String    @id
+  curriculumId        String
+  parentNodeId        String?
+  nodeType            NodeType
+  name                String
+  code                String?
+  description         String?   @db.Text
+  gradeLevel          String?
+  depth               Int
+  path                String
+  isLeaf              Boolean   @default(false)
+  isActive            Boolean   @default(true)
+  platformTopicId     String?
+  platformSubtopicId  String?
+  platformObjectiveId String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
-  curriculum   CurriculumProfile @relation(fields: [curriculumId], references: [id], onDelete: Cascade)
-  parent       CurriculumNode?   @relation("NodeHierarchy", fields: [parentNodeId], references: [id], onDelete: Cascade)
-  children     CurriculumNode[]  @relation("NodeHierarchy")
+  curriculum          CurriculumProfile         @relation(fields: [curriculumId], references: [id], onDelete: Cascade)
+  parent              CurriculumNode?           @relation("NodeHierarchy", fields: [parentNodeId], references: [id], onDelete: Cascade)
+  children            CurriculumNode[]          @relation("NodeHierarchy")
+  platformTopic       PlatformSubjectTopic?     @relation(fields: [platformTopicId], references: [id], onDelete: SetNull)
+  platformSubtopic    PlatformSubjectSubtopic?  @relation(fields: [platformSubtopicId], references: [id], onDelete: SetNull)
+  platformObjective   PlatformSubjectObjective? @relation(fields: [platformObjectiveId], references: [id], onDelete: SetNull)
 
   @@index([curriculumId, depth])
   @@index([path])
+  @@index([platformTopicId])
+  @@index([platformSubtopicId])
+  @@index([platformObjectiveId])
   @@map("curriculum_nodes")
 }
 
@@ -57,16 +66,86 @@ enum NodeType {
 }
 
 model PlatformSubject {
-  id          String   @id
-  name        String
-  shortCode   String   @unique
-  description String?  @db.Text
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
+  id           String   @id
+  name         String
+  shortCode    String   @unique
+  slug         String?  @unique
+  category     String   @default("General")
+  description  String?  @db.Text
+  displayOrder Int      @default(0)
+  featured     Boolean  @default(false)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @default(now()) @updatedAt
 
-  mappings    SubjectCurriculumMapping[]
+  topics       PlatformSubjectTopic[]
+  mappings     SubjectCurriculumMapping[]
 
+  @@index([category, displayOrder])
+  @@index([featured, isActive, displayOrder])
   @@map("platform_subjects")
+}
+
+model PlatformSubjectTopic {
+  id                String   @id
+  platformSubjectId String
+  code              String
+  name              String
+  slug              String
+  description       String?  @db.Text
+  displayOrder      Int      @default(0)
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @default(now()) @updatedAt
+
+  platformSubject   PlatformSubject           @relation(fields: [platformSubjectId], references: [id], onDelete: Cascade)
+  subtopics         PlatformSubjectSubtopic[]
+  curriculumNodes   CurriculumNode[]
+
+  @@unique([platformSubjectId, code])
+  @@index([platformSubjectId, displayOrder])
+  @@map("platform_subject_topics")
+}
+
+model PlatformSubjectSubtopic {
+  id           String   @id
+  topicId      String
+  code         String
+  name         String
+  slug         String
+  description  String?  @db.Text
+  levelBand    String?
+  displayOrder Int      @default(0)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @default(now()) @updatedAt
+
+  topic           PlatformSubjectTopic       @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  objectives      PlatformSubjectObjective[]
+  curriculumNodes CurriculumNode[]
+
+  @@unique([topicId, code])
+  @@index([topicId, displayOrder])
+  @@map("platform_subject_subtopics")
+}
+
+model PlatformSubjectObjective {
+  id           String   @id
+  subtopicId   String
+  code         String
+  statement    String   @db.Text
+  bloomLevel   String?
+  displayOrder Int      @default(0)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @default(now()) @updatedAt
+
+  subtopic        PlatformSubjectSubtopic @relation(fields: [subtopicId], references: [id], onDelete: Cascade)
+  curriculumNodes CurriculumNode[]
+
+  @@unique([subtopicId, code])
+  @@index([subtopicId, displayOrder])
+  @@map("platform_subject_objectives")
 }
 
 model SubjectCurriculumMapping {
@@ -84,11 +163,11 @@ model SubjectCurriculumMapping {
 }
 
 model PlatformSeedRun {
-  id        String   @id @default(uuid()) @map("_id")
-  key String @unique
+  id          String   @id @default(uuid()) @map("_id")
+  key         String   @unique
   completedAt DateTime @default(now())
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   @@map("platform_seed_runs")
 }
