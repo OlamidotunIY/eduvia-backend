@@ -60,6 +60,21 @@ export class PrismaTeacherApplicationRepository
     return this.mapper.toDomain(record);
   }
 
+  public async findAllByApplicantUserId(
+    applicantUserId: string,
+  ): Promise<TeacherApplication[]> {
+    const records = await this.delegate.findMany({
+      where: {
+        applicantUserId,
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+
+    return records.map((record) => this.mapper.toDomain(record));
+  }
+
   public async findByOrgIdAndApplicantUserId(
     orgId: OrganizationId | string,
     applicantUserId: string,
