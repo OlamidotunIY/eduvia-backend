@@ -53,6 +53,16 @@ export class AssessmentEventProcessor extends WorkerHost {
         );
         return;
 
+      case 'ClassroomDeletedEvent':
+        await this.commandBus.execute(
+          new SyncAssessmentEventCommand({
+            type: 'classroom-deleted',
+            data: payload,
+            correlationId: job.data?.correlationId ?? job.id,
+          }),
+        );
+        return;
+
       default:
         this.logger.debug(`Unhandled assessment event: ${job.name}`);
         return;

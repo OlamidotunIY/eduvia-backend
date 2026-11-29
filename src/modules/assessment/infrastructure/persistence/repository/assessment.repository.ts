@@ -157,6 +157,13 @@ export class PrismaAssessmentRepository implements IAssessmentRepository {
     };
   }
 
+  public async deleteByLessonIds(lessonIds: string[]): Promise<void> {
+    if (lessonIds.length === 0) return;
+    await this.prisma.assessment.deleteMany({
+      where: { lessonId: { in: lessonIds } },
+    });
+  }
+
   private toWhere(orgId: string, filter?: AssessmentFilter): any {
     const where: any = { orgId };
     if (filter?.lessonId) where.lessonId = filter.lessonId;

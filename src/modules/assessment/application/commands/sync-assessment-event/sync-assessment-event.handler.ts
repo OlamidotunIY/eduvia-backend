@@ -105,6 +105,16 @@ export class SyncAssessmentEventHandler
           this.logger.debug(`Lesson completed event received in assessment: ${payload.data?.lessonId}`);
           break;
         }
+
+        case 'classroom-deleted': {
+          const lessonIds = Array.isArray(payload.data?.lessonIds)
+            ? payload.data.lessonIds
+            : [];
+          if (lessonIds.length > 0) {
+            await this.assessmentRepository.deleteByLessonIds(lessonIds);
+          }
+          break;
+        }
       }
     } catch (error) {
       this.logger.error(
