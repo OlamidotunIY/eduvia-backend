@@ -69,7 +69,8 @@ export class ObservabilityService {
     this.httpRequestsTotal.inc(labels);
     this.httpDurationSeconds.observe(labels, safeDuration / 1000);
 
-    if (safeDuration >= this.slowThresholdMs) {
+    const isSseStreamRoute = params.path.includes('/messages/stream');
+    if (safeDuration >= this.slowThresholdMs && !isSseStreamRoute) {
       this.slowRequests += 1;
       this.logger.warn(
         JSON.stringify({

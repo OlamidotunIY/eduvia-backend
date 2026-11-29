@@ -114,8 +114,11 @@ class OutboxPublisherService implements OnModuleInit, OnModuleDestroy {
                 payload: message.payload,
               },
               {
-                jobId:
-                  queues.length > 1 ? `${message.id}:${queueName}` : message.id,
+                jobId: (
+                  queues.length > 1
+                    ? `${message.id}__${queueName}`
+                    : message.id
+                ).replace(/:/g, '_'),
               },
             );
           }

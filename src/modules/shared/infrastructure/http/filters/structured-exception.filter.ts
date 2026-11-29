@@ -32,25 +32,33 @@ export class StructuredExceptionFilter implements ExceptionFilter {
     const request = context.getRequest<CorrelatedRequest>();
     const response = context.getResponse<Response>();
     const { statusCode, body } = this.toHttpResponse(exception);
+    const exceptionName = this.exceptionName(exception);
+    const reason = this.exceptionMessage(exception, body);
+    const severity =
+      statusCode >= HttpStatus.INTERNAL_SERVER_ERROR ? 'error' : 'warn';
 
-    const log = JSON.stringify({
+    const logRecord = JSON.stringify({
       event: 'http.request.failed',
-      severity: statusCode >= HttpStatus.INTERNAL_SERVER_ERROR ? 'error' : 'warn',
+      severity,
       statusCode,
       method: request.method,
       path: request.path,
       correlationId: this.correlationId(request),
       exception: {
-        name: this.exceptionName(exception),
+        name: exceptionName,
         code: this.exceptionCode(exception),
-        message: this.exceptionMessage(exception),
+        message: reason,
       },
     });
+    const summary = `[HTTP ${statusCode}] ${request.method} ${request.path} - ${exceptionName}: ${reason}`;
 
     if (statusCode >= HttpStatus.INTERNAL_SERVER_ERROR) {
-      this.logger.error(log, exception instanceof Error ? exception.stack : undefined);
+      this.logger.error(
+        `${summary} | ${logRecord}`,
+        exception instanceof Error ? exception.stack : undefined,
+      );
     } else {
-      this.logger.warn(log);
+      this.logger.warn(`${summary} | ${logRecord}`);
     }
 
     response.status(statusCode).json(body);
@@ -76,9 +84,16 @@ export class StructuredExceptionFilter implements ExceptionFilter {
     }
 
     if (exception instanceof HttpException) {
+      const responseBody =
+        typeof (exception as { getResponse?: unknown }).getResponse === 'function'
+          ? exception.getResponse()
+          : {
+              statusCode: exception.getStatus(),
+              message: exception.message,
+            };
       return {
         statusCode: exception.getStatus(),
-        body: exception.getResponse(),
+        body: responseBody,
       };
     }
 
@@ -109,14 +124,38 @@ export class StructuredExceptionFilter implements ExceptionFilter {
   }
 
   private exceptionName(exception: unknown): string {
-    return exception instanceof Error ? exception.name : 'UnknownException';
+    if (exception instanceof Error) {
+      return exception.name && exception.name !== 'Error'
+        ? exception.name
+        : exception.constructor?.name || 'Error';
+    }
+    return 'UnknownException';
   }
 
   private exceptionCode(exception: unknown): string | undefined {
     return exception instanceof DomainError ? exception.code : undefined;
   }
 
-  private exceptionMessage(exception: unknown): string {
+  private exceptionMessage(exception: unknown, body?: unknown): string {
+    if (Array.isArray(body) && body.length > 0) {
+      return body.join('; ');
+    }
+    if (body && typeof body === 'object') {
+      const record = body as Record<string, unknown>;
+      if (Array.isArray(record['message']) && record['message'].length > 0) {
+        return record['message'].join('; ');
+      }
+      if (typeof record['message'] === 'string' && record['message'].length > 0) {
+        return record['message'];
+      }
+      const nestedError = record['error'];
+      if (nestedError && typeof nestedError === 'object') {
+        const nestedMessage = (nestedError as Record<string, unknown>)['message'];
+        if (typeof nestedMessage === 'string' && nestedMessage.length > 0) {
+          return nestedMessage;
+        }
+      }
+    }
     return exception instanceof Error ? exception.message : 'Unknown exception';
   }
 }
