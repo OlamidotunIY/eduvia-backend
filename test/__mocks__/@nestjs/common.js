@@ -11,10 +11,18 @@ class Logger {
 class HttpException extends Error {
   constructor(message, status) {
     super(typeof message === 'string' ? message : JSON.stringify(message));
+    this.name = new.target.name;
     this.status = status;
+    this.response =
+      typeof message === 'object' && message !== null
+        ? message
+        : { statusCode: status, message };
   }
   getStatus() {
     return this.status;
+  }
+  getResponse() {
+    return this.response;
   }
 }
 

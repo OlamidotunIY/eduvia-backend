@@ -133,6 +133,15 @@ export class SyncProgressEventHandler
           }
           break;
         }
+
+        case 'classroom-deleted': {
+          const classroomId = data.classroomId;
+          const lessonIds = Array.isArray(data.lessonIds) ? data.lessonIds : [];
+          if (classroomId) {
+            await this.reportRepository.deleteByClassroomId(classroomId, lessonIds);
+          }
+          break;
+        }
       }
     } catch (error) {
       this.logger.error(

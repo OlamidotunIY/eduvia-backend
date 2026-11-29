@@ -198,4 +198,17 @@ export class PrismaLessonReportRepository
 
     return records.map((record) => this.lessonReportMapper.toDomain(record));
   }
+
+  public async deleteByClassroomId(
+    classroomId: string,
+    lessonIds: string[] = [],
+  ): Promise<void> {
+    const conditions: any[] = [{ classroomId }];
+    if (lessonIds.length > 0) {
+      conditions.push({ lessonId: { in: lessonIds } });
+    }
+    await this.prisma.lessonReport.deleteMany({
+      where: { OR: conditions },
+    });
+  }
 }

@@ -29,4 +29,8 @@ export abstract class ILessonReportRepository extends BaseRepository<LessonRepor
     pagination?: { skip?: number; take?: number },
   ): Promise<LessonReport[]>;
   public abstract findArchivableReports(cutoffDate: Date): Promise<LessonReport[]>;
+  public abstract deleteByClassroomId(
+    classroomId: string,
+    lessonIds?: string[],
+  ): Promise<void>;
 }

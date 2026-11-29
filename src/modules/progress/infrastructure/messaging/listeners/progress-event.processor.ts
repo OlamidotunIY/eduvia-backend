@@ -57,6 +57,17 @@ export class ProgressEventProcessor extends WorkerHost {
       return;
     }
 
+    if (name === 'ClassroomDeletedEvent') {
+      await this.commandBus.execute(
+        new SyncProgressEventCommand({
+          type: 'classroom-deleted',
+          data: payload,
+          correlationId,
+        }),
+      );
+      return;
+    }
+
     this.logger.debug(`Unhandled event '${name}' in ProgressEventProcessor`);
   }
 }
