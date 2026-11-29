@@ -13,7 +13,6 @@ import {
   IRegistrationRequestRepository,
   ISessionRepository,
   ITokenPort,
-  GoogleOAuthIntent,
   GoogleOAuthState,
   RegistrationRequest,
   RegistrationRequestId,
@@ -63,7 +62,6 @@ export class CompleteGoogleOAuthHandler implements ICommandHandler<CompleteGoogl
     if (!linkedAccount) {
       const existingUser = await this.userQueryPort.getUserByEmail(identity.email);
       if (existingUser) throw new ConflictException('An Eduvia account already uses this email. Sign in with its existing method and link Google from account settings.');
-      if (storedState.intent !== GoogleOAuthIntent.SIGNUP) throw new BadRequestException('No Google-linked Eduvia account exists. Start Google sign-up first.');
 
       const request = RegistrationRequest.create({
         id: RegistrationRequestId.create(), email: identity.email, firstName: identity.firstName,
@@ -87,7 +85,12 @@ export class CompleteGoogleOAuthHandler implements ICommandHandler<CompleteGoogl
 
     const user = await this.userQueryPort.getUserById(linkedAccount.userId);
     if (!user || user.status === 'suspended') throw new ForbiddenException('This Eduvia account is suspended');
-    const tokens = await this.issueSession({ authAccountId: linkedAccount.getId(), userId: user.id, userType: user.userType, scope: linkedAccount.scope ?? 'user', ipAddress, userAgent });
+    const scope = user.onboardingStatus === 'completed' ? 'user' : 'onboarding';
+    if (linkedAccount.scope !== scope) {
+      linkedAccount.updateScope(scope);
+      await this.authAccountRepository.save(linkedAccount);
+    }
+    const tokens = await this.issueSession({ authAccountId: linkedAccount.getId(), userId: user.id, userType: user.userType, scope, ipAddress, userAgent });
     const exchangeCode = randomBytes(32).toString('base64url');
     await this.redis.getClient().set(`auth:google-oauth:exchange:${exchangeCode}`, JSON.stringify(tokens), 'EX', 60);
     callback.searchParams.set('oauthCode', exchangeCode);

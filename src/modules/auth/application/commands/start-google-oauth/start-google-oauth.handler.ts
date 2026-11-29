@@ -41,6 +41,7 @@ export class StartGoogleOAuthHandler implements ICommandHandler<
       authorizationUrl: this.googleOAuth.createAuthorizationUrl({
         state,
         codeChallenge,
+        loginHint: command.payload.loginHint,
       }),
     };
   }

@@ -6,10 +6,11 @@ export class GoogleOAuthAdapter implements IGoogleOAuthPort {
   createAuthorizationUrl(input: {
     state: string;
     codeChallenge: string;
+    loginHint?: string;
   }): string {
     const { clientId, redirectUri } = this.config();
     const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
-    url.search = new URLSearchParams({
+    const params = new URLSearchParams({
       client_id: clientId,
       redirect_uri: redirectUri,
       response_type: 'code',
@@ -18,7 +19,11 @@ export class GoogleOAuthAdapter implements IGoogleOAuthPort {
       code_challenge: input.codeChallenge,
       code_challenge_method: 'S256',
       prompt: 'select_account',
-    }).toString();
+    });
+    if (input.loginHint?.trim()) {
+      params.set('login_hint', input.loginHint.trim());
+    }
+    url.search = params.toString();
     return url.toString();
   }
 
