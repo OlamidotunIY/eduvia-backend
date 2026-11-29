@@ -27,6 +27,7 @@ import {
   GetCurriculumNodeByIdQuery,
   SearchCurriculumNodesQuery,
   ListPlatformSubjectsQuery,
+  GetPlatformSubjectsTaxonomyQuery,
   ResolveStudentCurriculumQuery,
   GetOrganizationCurriculumOverviewQuery,
   GetOrganizationCurriculumTreeQuery,
@@ -139,6 +140,10 @@ export class CurriculumService {
 
   public async listPlatformSubjects(activeOnly?: boolean) {
     return this.queryBus.execute(new ListPlatformSubjectsQuery(activeOnly));
+  }
+
+  public async getPlatformSubjectsTaxonomy(category?: string) {
+    return this.queryBus.execute(new GetPlatformSubjectsTaxonomyQuery(category));
   }
 
   public async createPlatformSubject(dto: CreatePlatformSubjectDto) {
