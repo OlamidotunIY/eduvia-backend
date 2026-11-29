@@ -52,4 +52,18 @@ export class UserGateway implements OnGatewayConnection, OnGatewayDisconnect {
       organizationId,
     });
   }
+
+  aiTokenUsageUpdated(
+    orgId: string,
+    payload: {
+      orgId: string;
+      monthlyLimit: number;
+      monthlyUsed: number;
+      purchasedBalance: number;
+      tokensRemaining: number;
+    },
+  ): void {
+    if (!this.server) return;
+    this.server.to(`org:${orgId}`).emit('ai:token_usage_updated', payload);
+  }
 }

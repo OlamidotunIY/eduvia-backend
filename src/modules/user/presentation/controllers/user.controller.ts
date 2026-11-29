@@ -39,6 +39,21 @@ export class UserController {
   }
 
   @UseGuards(AuthGuard)
+  @Get('me/settings')
+  async getMySettings(@CurrentUser() currentUser: CurrentUserPayload) {
+    return this.userService.getSettings(currentUser.userId);
+  }
+
+  @UseGuards(AuthGuard)
+  @Patch('me/settings')
+  async updateMySettings(
+    @CurrentUser() currentUser: CurrentUserPayload,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.userService.updateSettings(currentUser.userId, body);
+  }
+
+  @UseGuards(AuthGuard)
   @Get('parents/students')
   async getParentStudents(@CurrentUser() currentUser: CurrentUserPayload) {
     return this.userService.getParentStudents(currentUser.userId);
