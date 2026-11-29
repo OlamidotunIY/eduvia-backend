@@ -8,6 +8,13 @@ export class MessageSentEvent {
       senderId: string;
       content: string;
       attachmentUrl?: string | null;
+      attachments?: Array<{
+        id: string;
+        name: string;
+        size: string;
+        mimeType: string;
+        url: string;
+      }>;
       sentAt: Date | string;
     },
     public readonly correlationId?: string,

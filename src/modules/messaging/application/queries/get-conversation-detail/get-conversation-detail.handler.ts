@@ -30,6 +30,11 @@ export class GetConversationDetailHandler
       );
     }
 
+    const markedIds = conversation.markMessagesRead(query.userId);
+    if (markedIds.length > 0) {
+      await this.conversationRepository.save(conversation);
+    }
+
     return ConversationDetailDto.fromDomain(conversation);
   }
 }

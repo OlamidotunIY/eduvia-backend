@@ -24,6 +24,13 @@ namespace MessageSentEvent {
       public readonly content: string,
       public readonly attachmentUrl: string | null,
       public readonly sentAt: Date,
+      public readonly attachments: Array<{
+        id: string;
+        name: string;
+        size: string;
+        mimeType: string;
+        url: string;
+      }> = [],
     ) {}
   }
 }

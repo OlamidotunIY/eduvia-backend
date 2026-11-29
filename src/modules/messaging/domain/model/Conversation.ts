@@ -4,10 +4,16 @@ import {
   ConversationType,
   ConversationStatus,
 } from '../value-objects';
-import { Message } from '../entities/message.entity';
+import {
+  Message,
+  type MessageAttachmentData,
+  type MessageReactionsMap,
+} from '../entities/message.entity';
 import {
   ConversationCreatedEvent,
+  MessageReactionUpdatedEvent,
   MessageSentEvent,
+  MessagesStatusUpdatedEvent,
   ConversationClosedEvent,
   ConversationReopenedEvent,
 } from '../events';
@@ -154,6 +160,7 @@ export class Conversation extends AggregateRoot<ConversationId> {
     content: string,
     attachmentUrl?: string | null,
     correlationId = 'message-poster',
+    attachments: MessageAttachmentData[] = [],
   ): Message {
     if (this._status === ConversationStatus.closed) {
       throw new ConversationClosedError(this.id.toString());
@@ -167,6 +174,7 @@ export class Conversation extends AggregateRoot<ConversationId> {
       senderId,
       content,
       attachmentUrl,
+      attachments,
     });
 
     this._messages.push(message);
@@ -183,12 +191,102 @@ export class Conversation extends AggregateRoot<ConversationId> {
           message.content,
           message.attachmentUrl,
           message.sentAt,
+          message.attachments,
         ),
         correlationId,
       ),
     );
 
     return message;
+  }
+
+  public toggleMessageReaction(
+    messageId: string,
+    userId: string,
+    emoji: string,
+    correlationId = 'message-reaction',
+  ): MessageReactionsMap {
+    if (!this._participants.includes(userId)) {
+      throw new UnauthorizedConversationParticipantError(userId, this.id.toString());
+    }
+    const target = this._messages.find((m) => m.id.toString() === messageId);
+    if (!target) {
+      throw new BusinessRuleViolationError('Message not found in conversation.');
+    }
+    const reactions = target.toggleReaction(userId, emoji);
+    this.touch();
+    this.addDomainEvent(
+      new MessageReactionUpdatedEvent(
+        this.id.toString(),
+        new MessageReactionUpdatedEvent.Payload(
+          this.id.toString(),
+          messageId,
+          reactions,
+        ),
+        correlationId,
+      ),
+    );
+    return reactions;
+  }
+
+  public markMessagesDelivered(
+    viewerId: string,
+    correlationId = 'message-delivered',
+  ): string[] {
+    if (!this._participants.includes(viewerId)) return [];
+    const updatedIds: string[] = [];
+    for (const msg of this._messages) {
+      if (msg.senderId !== viewerId && msg.markDelivered()) {
+        updatedIds.push(msg.id.toString());
+      }
+    }
+    if (updatedIds.length > 0) {
+      this.touch();
+      this.addDomainEvent(
+        new MessagesStatusUpdatedEvent(
+          this.id.toString(),
+          new MessagesStatusUpdatedEvent.Payload(
+            this.id.toString(),
+            updatedIds,
+            'delivered',
+            new Date(),
+          ),
+          correlationId,
+        ),
+      );
+    }
+    return updatedIds;
+  }
+
+  public markMessagesRead(
+    viewerId: string,
+    correlationId = 'message-read',
+  ): string[] {
+    if (!this._participants.includes(viewerId)) return [];
+    const updatedIds: string[] = [];
+    for (const msg of this._messages) {
+      if (msg.senderId !== viewerId && !msg.readAt) {
+        if (msg.markRead()) {
+          updatedIds.push(msg.id.toString());
+        }
+      }
+    }
+    if (updatedIds.length > 0) {
+      this.touch();
+      this.addDomainEvent(
+        new MessagesStatusUpdatedEvent(
+          this.id.toString(),
+          new MessagesStatusUpdatedEvent.Payload(
+            this.id.toString(),
+            updatedIds,
+            'read',
+            new Date(),
+          ),
+          correlationId,
+        ),
+      );
+    }
+    return updatedIds;
   }
 
   public close(closedBy: string, correlationId = 'admin-action'): void {

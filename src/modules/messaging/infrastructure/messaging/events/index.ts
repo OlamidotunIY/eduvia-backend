@@ -5,6 +5,8 @@ export * from './classroom-teacher-changed.event';
 export * from './student-enrolled-in-classroom.event';
 export * from './student-removed-from-classroom.event';
 export * from './message-sent.event';
+export * from './message-reaction-updated.event';
+export * from './messages-status-updated.event';
 export * from './conversation-created.event';
 export * from './conversation-closed.event';
 export * from './conversation-reopened.event';

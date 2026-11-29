@@ -15,6 +15,13 @@ export class GetUserConversationsHandler
       query.orgId,
     );
 
-    return conversations.map((c) => ConversationSummaryDto.fromDomain(c));
+    for (const conversation of conversations) {
+      const deliveredIds = conversation.markMessagesDelivered(query.userId);
+      if (deliveredIds.length > 0) {
+        await this.conversationRepository.save(conversation);
+      }
+    }
+
+    return conversations.map((c) => ConversationSummaryDto.fromDomain(c, query.userId));
   }
 }

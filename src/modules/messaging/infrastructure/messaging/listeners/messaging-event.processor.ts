@@ -11,7 +11,9 @@ import {
   ConversationClosedEvent,
   ConversationCreatedEvent,
   ConversationReopenedEvent,
+  MessageReactionUpdatedEvent,
   MessageSentEvent,
+  MessagesStatusUpdatedEvent,
   StudentEnrolledInClassroomEvent,
   StudentRemovedFromClassroomEvent,
 } from '../events';
@@ -44,7 +46,35 @@ export class MessagingEventProcessor extends WorkerHost {
             senderId: payload.senderId,
             content: payload.content,
             attachmentUrl: payload.attachmentUrl ?? null,
+            attachments: payload.attachments ?? [],
+            reactions: {},
+            status: 'sent',
             sentAt: payload.sentAt,
+          });
+        }
+        return;
+      }
+
+      case MessageReactionUpdatedEvent.eventName: {
+        const payload = data.payload as MessageReactionUpdatedEvent['payload'];
+        if (payload?.conversationId && payload?.messageId) {
+          this.chatGateway?.broadcastMessageReaction(payload.conversationId, {
+            conversationId: payload.conversationId,
+            messageId: payload.messageId,
+            reactions: payload.reactions ?? {},
+          });
+        }
+        return;
+      }
+
+      case MessagesStatusUpdatedEvent.eventName: {
+        const payload = data.payload as MessagesStatusUpdatedEvent['payload'];
+        if (payload?.conversationId && Array.isArray(payload?.messageIds)) {
+          this.chatGateway?.broadcastMessageStatus(payload.conversationId, {
+            conversationId: payload.conversationId,
+            messageIds: payload.messageIds,
+            status: payload.status,
+            updatedAt: payload.updatedAt,
           });
         }
         return;

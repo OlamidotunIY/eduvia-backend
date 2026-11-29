@@ -1,4 +1,9 @@
-import { Conversation, Message } from '../../../domain';
+import {
+  Conversation,
+  Message,
+  type MessageAttachmentData,
+  type MessageReactionsMap,
+} from '../../../domain';
 
 export class MessageDto {
   id: string;
@@ -6,6 +11,8 @@ export class MessageDto {
   senderId: string;
   content: string;
   attachmentUrl: string | null;
+  attachments: MessageAttachmentData[];
+  reactions: MessageReactionsMap;
   status: string;
   sentAt: string;
   deliveredAt: string | null;
@@ -18,6 +25,8 @@ export class MessageDto {
     dto.senderId = entity.senderId;
     dto.content = entity.content;
     dto.attachmentUrl = entity.attachmentUrl;
+    dto.attachments = entity.attachments;
+    dto.reactions = entity.reactions;
     dto.status = entity.status;
     dto.sentAt = entity.sentAt.toISOString();
     dto.deliveredAt = entity.deliveredAt ? entity.deliveredAt.toISOString() : null;
@@ -36,12 +45,22 @@ export class ConversationSummaryDto {
   classroomId: string | null;
   subject: string | null;
   status: string;
+  lastMessage: string | null;
+  lastMessageSenderId: string | null;
+  unreadCount: number;
   lastMessageAt: string | null;
   createdAt: string;
   updatedAt: string;
 
-  public static fromDomain(entity: Conversation): ConversationSummaryDto {
+  public static fromDomain(
+    entity: Conversation,
+    currentUserId?: string,
+  ): ConversationSummaryDto {
     const dto = new ConversationSummaryDto();
+    const last =
+      entity.messages.length > 0
+        ? entity.messages[entity.messages.length - 1]
+        : null;
     dto.id = entity.id.toString();
     dto.orgId = entity.orgId;
     dto.type = entity.type;
@@ -51,7 +70,18 @@ export class ConversationSummaryDto {
     dto.classroomId = entity.classroomId;
     dto.subject = entity.subject;
     dto.status = entity.status;
-    dto.lastMessageAt = entity.lastMessageAt ? entity.lastMessageAt.toISOString() : null;
+    dto.lastMessage = last ? last.content : null;
+    dto.lastMessageSenderId = last ? last.senderId : null;
+    dto.unreadCount = currentUserId
+      ? entity.messages.filter(
+          (m) => m.senderId !== currentUserId && !m.readAt && m.status !== 'read',
+        ).length
+      : 0;
+    dto.lastMessageAt = entity.lastMessageAt
+      ? entity.lastMessageAt.toISOString()
+      : last
+        ? last.sentAt.toISOString()
+        : null;
     dto.createdAt = entity.createdAt.toISOString();
     dto.updatedAt = entity.updatedAt.toISOString();
     return dto;
