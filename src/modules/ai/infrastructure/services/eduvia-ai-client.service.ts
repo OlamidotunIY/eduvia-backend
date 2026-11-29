@@ -89,6 +89,29 @@ export interface VoiceTurnRemoteResponse extends AgentTurnRemoteResponse {
   ttsProvider?: string | null;
 }
 
+export interface DictateChunkRemoteRequest {
+  sessionId: string;
+  action: 'chunk' | 'segment_commit' | 'stop' | 'cancel';
+  audioBase64?: string;
+  audioMimeType?: string;
+  filename?: string;
+  draftPrefix?: string;
+  contextHints?: string[];
+  resetSegment?: boolean;
+  maxAllowedTier?: AiModelTierLevel;
+  correlationId: string;
+  teacherContextToken: string;
+}
+
+export interface DictateChunkRemoteResponse {
+  sessionId: string;
+  transcript: string;
+  segmentText: string;
+  rawSegment: string;
+  sttProvider: string;
+  isFinal: boolean;
+}
+
 @Injectable()
 export class EduviaAiClientService {
   private readonly logger = new Logger(EduviaAiClientService.name);
@@ -187,6 +210,7 @@ export class EduviaAiClientService {
 
   public async streamTurn(
     req: RunAgentTurnRemoteRequest,
+    externalSignal?: AbortSignal,
   ): Promise<ReadableStream<Uint8Array>> {
     const path = '/v1/agent/turn/stream';
     const payload = this.buildTurnPayload(req);
@@ -201,16 +225,33 @@ export class EduviaAiClientService {
     headers['Content-Type'] = 'application/json';
     headers['Accept'] = 'text/event-stream';
 
-    const response = await this.performFetch(
-      `${this.baseUrl}${path}`,
-      {
-        method: 'POST',
-        headers,
-        body: canonicalJson(payload),
-        signal: AbortSignal.timeout(this.timeoutMs),
-      },
-      path,
+    // Guard only initial connection handshake; once SSE headers arrive, keep the stream open
+    // across multi-step tool executions without cutting off at 25s.
+    const handshakeController = new AbortController();
+    const handshakeTimeoutMs = Math.max(this.timeoutMs, 45_000);
+    const handshakeTimer = setTimeout(
+      () => handshakeController.abort(new DOMException('SSE handshake timed out', 'TimeoutError')),
+      handshakeTimeoutMs,
     );
+    const combinedSignal = externalSignal
+      ? AbortSignal.any([handshakeController.signal, externalSignal])
+      : handshakeController.signal;
+
+    let response: Response;
+    try {
+      response = await this.performFetch(
+        `${this.baseUrl}${path}`,
+        {
+          method: 'POST',
+          headers,
+          body: canonicalJson(payload),
+          signal: combinedSignal,
+        },
+        path,
+      );
+    } finally {
+      clearTimeout(handshakeTimer);
+    }
 
     if (!response.body) {
       throw new BadGatewayException(
@@ -364,6 +405,54 @@ export class EduviaAiClientService {
       summaryUpdate:
         typeof data.summary_update === 'string' ? data.summary_update : null,
       correlationId: String(data.correlation_id ?? req.correlationId),
+    };
+  }
+
+  public async dictateChunk(
+    req: DictateChunkRemoteRequest,
+  ): Promise<DictateChunkRemoteResponse> {
+    const path = '/v1/voice/dictate';
+    const payload: Record<string, unknown> = {
+      session_id: req.sessionId,
+      action: req.action,
+      audio_base64: req.audioBase64 ?? '',
+      audio_mime_type: req.audioMimeType ?? 'audio/webm',
+      filename: req.filename ?? 'dictation.webm',
+      context_hints: req.contextHints ?? [],
+      reset_segment: Boolean(req.resetSegment),
+      max_allowed_tier: req.maxAllowedTier ?? 'low',
+    };
+    if (req.draftPrefix !== undefined) {
+      payload.draft_prefix = req.draftPrefix;
+    }
+
+    const headers = this.authService.signOutboundHeaders({
+      method: 'POST',
+      path,
+      body: payload,
+      correlationId: req.correlationId,
+      teacherContextToken: req.teacherContextToken,
+    });
+    headers['Content-Type'] = 'application/json';
+
+    const response = await this.performFetch(
+      `${this.baseUrl}${path}`,
+      {
+        method: 'POST',
+        headers,
+        body: canonicalJson(payload),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      },
+      path,
+    );
+    const data = (await response.json()) as Record<string, any>;
+    return {
+      sessionId: String(data.session_id ?? req.sessionId),
+      transcript: String(data.transcript ?? ''),
+      segmentText: String(data.segment_text ?? ''),
+      rawSegment: String(data.raw_segment ?? ''),
+      sttProvider: String(data.stt_provider ?? 'unknown'),
+      isFinal: Boolean(data.is_final),
     };
   }
 

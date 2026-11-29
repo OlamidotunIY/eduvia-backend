@@ -86,6 +86,7 @@ import {
 } from './presentation/controllers';
 import { PlatformSuperAdminGuard } from './presentation/guards/platform-super-admin.guard';
 import { AiInternalGuard } from './presentation/guards/ai-internal.guard';
+import { AiDictationGateway } from './presentation/gateways/ai-dictation.gateway';
 import { AiService } from './presentation/services';
 
 @Module({
@@ -207,8 +208,9 @@ import { AiService } from './presentation/services';
     },
     AiQueryAdapter,
 
-    // BullMQ Event Listeners
+    // BullMQ Event Listeners & Gateways
     AiEventProcessor,
+    AiDictationGateway,
   ],
   exports: [
     IAiQueryPort,

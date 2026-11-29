@@ -26,6 +26,7 @@ import {
 import { GetAiToolsCatalogQuery } from '../../queries/get-ai-tools-catalog/get-ai-tools-catalog.query';
 import { GetInternalAiContextQuery } from '../../queries/get-internal-ai-context/get-internal-ai-context.query';
 import { SendTeacherVoiceTurnCommand } from './send-teacher-voice-turn.command';
+import { UserGateway } from '../../../../user/presentation/gateways/user.gateway';
 
 export interface SendTeacherVoiceTurnResult {
   conversation: AiConversationSummaryDto;
@@ -47,6 +48,8 @@ export class SendTeacherVoiceTurnHandler
     private readonly aiClient: EduviaAiClientService,
     @Optional()
     private readonly queryBus?: QueryBus,
+    @Optional()
+    private readonly userGateway?: UserGateway,
   ) {}
 
   public async execute(
@@ -162,7 +165,7 @@ export class SendTeacherVoiceTurnHandler
         conversation.updateSummary(voiceTurn.summaryUpdate);
       }
 
-      await Promise.all([
+      const [, , consumedQuota] = await Promise.all([
         this.conversationRepository.saveWithNewMessages(conversation, [
           userMessage,
           assistantMessage,
@@ -202,8 +205,18 @@ export class SendTeacherVoiceTurnHandler
                 inputMode: 'voice',
               },
             )
-          : Promise.resolve(),
+          : Promise.resolve(null),
       ]);
+
+      if (consumedQuota) {
+        this.userGateway?.aiTokenUsageUpdated(command.orgId, {
+          orgId: command.orgId,
+          monthlyLimit: consumedQuota.monthlyTokenLimit,
+          monthlyUsed: consumedQuota.monthlyTokensUsed,
+          purchasedBalance: consumedQuota.purchasedTokensBalance,
+          tokensRemaining: consumedQuota.tokensRemaining,
+        });
+      }
 
       return {
         conversation: mapAiConversationSummaryToDto(conversation),

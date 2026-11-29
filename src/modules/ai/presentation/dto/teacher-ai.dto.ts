@@ -80,6 +80,12 @@ export class SendTeacherAiMessageRequestDto {
   @IsOptional()
   @IsObject()
   metadata?: Record<string, any>;
+
+  @ApiPropertyOptional({ maxLength: 64 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  retryMessageId?: string;
 }
 
 export class UpsertTeacherAiPreferenceRequestDto {
@@ -183,4 +189,10 @@ export class SendTeacherVoiceTurnRequestDto {
   @IsOptional()
   @IsObject()
   metadata?: Record<string, any>;
+
+  @ApiPropertyOptional({ maxLength: 64 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  retryMessageId?: string;
 }

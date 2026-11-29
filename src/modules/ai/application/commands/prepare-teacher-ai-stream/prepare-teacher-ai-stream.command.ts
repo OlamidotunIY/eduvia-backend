@@ -11,5 +11,6 @@ export class PrepareTeacherAiStreamCommand {
     public readonly sessionId?: string | null,
     public readonly metadata?: Record<string, any>,
     public readonly correlationId?: string,
+    public readonly retryMessageId?: string,
   ) {}
 }

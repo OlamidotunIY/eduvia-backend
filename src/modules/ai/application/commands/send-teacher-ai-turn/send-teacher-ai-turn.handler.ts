@@ -25,6 +25,7 @@ import {
 import { GetAiToolsCatalogQuery } from '../../queries/get-ai-tools-catalog/get-ai-tools-catalog.query';
 import { GetInternalAiContextQuery } from '../../queries/get-internal-ai-context/get-internal-ai-context.query';
 import { SendTeacherAiTurnCommand } from './send-teacher-ai-turn.command';
+import { UserGateway } from '../../../../user/presentation/gateways/user.gateway';
 
 export interface SendTeacherAiTurnResult {
   conversation: AiConversationSummaryDto;
@@ -45,6 +46,8 @@ export class SendTeacherAiTurnHandler
     private readonly aiClient: EduviaAiClientService,
     @Optional()
     private readonly queryBus?: QueryBus,
+    @Optional()
+    private readonly userGateway?: UserGateway,
   ) {}
 
   public async execute(
@@ -70,6 +73,16 @@ export class SendTeacherAiTurnHandler
     ) {
       throw new ForbiddenException(
         'Organization AI token limit exhausted. Purchase additional AI tokens or upgrade your subscription plan.',
+      );
+    }
+
+    const isFreeTierWithoutPaidTopup =
+      billingStatus.planTier === 'free' &&
+      (billingStatus.purchasedAiTokensBalance ?? 0) <= 0;
+    const surface = command.metadata?.uiContext?.surface;
+    if (isFreeTierWithoutPaidTopup && surface === 'global_drawer') {
+      throw new ForbiddenException(
+        'AI orchestration tools require a paid subscription plan. Upgrade your plan or use the Command Center for basic AI questions.',
       );
     }
 
@@ -130,9 +143,13 @@ export class SendTeacherAiTurnHandler
         inputMode: command.inputMode,
         correlationId,
         teacherContextToken,
-        maxAllowedTier: billingStatus.maxAiModelTier,
+        maxAllowedTier: isFreeTierWithoutPaidTopup
+          ? 'low'
+          : billingStatus.maxAiModelTier,
         preloadedContext,
-        permittedTools: toolsCatalog?.tools ?? null,
+        permittedTools: isFreeTierWithoutPaidTopup
+          ? []
+          : (toolsCatalog?.tools ?? null),
         metadata: command.metadata,
       });
 
@@ -157,7 +174,7 @@ export class SendTeacherAiTurnHandler
         conversation.updateSummary(turn.summaryUpdate);
       }
 
-      await Promise.all([
+      const [, , consumedQuota] = await Promise.all([
         this.conversationRepository.saveWithNewMessages(conversation, [
           assistantMessage,
         ]),
@@ -194,8 +211,18 @@ export class SendTeacherAiTurnHandler
                 model: turn.model,
               },
             )
-          : Promise.resolve(),
+          : Promise.resolve(null),
       ]);
+
+      if (consumedQuota) {
+        this.userGateway?.aiTokenUsageUpdated(command.orgId, {
+          orgId: command.orgId,
+          monthlyLimit: consumedQuota.monthlyTokenLimit,
+          monthlyUsed: consumedQuota.monthlyTokensUsed,
+          purchasedBalance: consumedQuota.purchasedTokensBalance,
+          tokensRemaining: consumedQuota.tokensRemaining,
+        });
+      }
 
       return {
         conversation: mapAiConversationSummaryToDto(conversation),

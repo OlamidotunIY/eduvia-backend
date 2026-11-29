@@ -12,12 +12,13 @@ import {
   Post,
   Put,
   Query,
+  Req,
   Res,
   UseGuards,
 } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import {
   AiQuotaGuard,
   AllowWithoutAiQuota,
@@ -45,6 +46,7 @@ import {
   filterUiNavigationCatalog,
 } from '../../domain';
 import { OrganizationPermission } from '../../../org/domain';
+import { UserGateway } from '../../../user/presentation/gateways/user.gateway';
 import {
   AppendAiMessageCommand,
   ApproveAiActionProposalCommand,
@@ -103,6 +105,8 @@ export class TeacherAiController {
     @Optional()
     @Inject(IBillingQueryPort)
     private readonly billingQueryPort?: IBillingQueryPort,
+    @Optional()
+    private readonly userGateway?: UserGateway,
   ) {}
 
   private requireOrgId(
@@ -126,6 +130,32 @@ export class TeacherAiController {
     return {
       ...metadata,
       uiContext,
+    };
+  }
+
+  @Get('entitlements')
+  @AllowWithoutAiQuota()
+  @RequireOrganizationPermissions(OrganizationPermission.AI_ASSISTANT_USE)
+  public async getAiEntitlements(
+    @Param('organizationId') paramOrgId: string,
+    @CurrentOrganizationId() currentOrgId: string | undefined,
+  ) {
+    const orgId = this.requireOrgId(paramOrgId, currentOrgId);
+    const status = this.billingQueryPort
+      ? await this.billingQueryPort.getOrgBillingStatus(orgId)
+      : null;
+    const planTier = status?.planTier ?? 'free';
+    const purchasedBalance = status?.purchasedAiTokensBalance ?? 0;
+    const canUseOrchestration = planTier !== 'free' || purchasedBalance > 0;
+    return {
+      planTier,
+      canAccessAiFeatures: status?.canAccessAiFeatures ?? true,
+      canUseOrchestration,
+      aiTokensRemaining: status?.aiTokensRemaining ?? 10_000,
+      monthlyAiTokenLimit: status?.monthlyAiTokenLimit ?? 10_000,
+      maxAiModelTier: canUseOrchestration
+        ? (status?.maxAiModelTier ?? 'low')
+        : 'low',
     };
   }
 
@@ -295,6 +325,7 @@ export class TeacherAiController {
     @CurrentOrganizationAuthorization()
     auth: OrganizationAuthorizationDTO | undefined,
     @Body() dto: SendTeacherAiMessageRequestDto,
+    @Req() req: Request,
     @Res() res: Response,
   ): Promise<void> {
     const orgId = this.requireOrgId(paramOrgId, currentOrgId);
@@ -316,33 +347,49 @@ export class TeacherAiController {
           auth?.permissions ?? [],
           user.sessionId ?? null,
           turnMetadata,
+          undefined,
+          dto.retryMessageId,
         ),
       );
-
-    const upstream = await this.aiClient.streamTurn({
-      conversationId: prepared.conversationId,
-      message: dto.message,
-      inputMode,
-      correlationId: prepared.correlationId,
-      teacherContextToken: prepared.teacherContextToken,
-      maxAllowedTier: prepared.maxAllowedTier,
-      preloadedContext: prepared.preloadedContext,
-      permittedTools: prepared.permittedTools,
-      metadata: turnMetadata,
-    });
 
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
     res.setHeader('X-Accel-Buffering', 'no');
     res.flushHeaders?.();
+    res.write(
+      `event: user_message\ndata: ${JSON.stringify({ messageId: prepared.userMessageId })}\n\n`,
+    );
 
-    const reader = upstream.getReader();
+    const upstreamAbort = new AbortController();
+    const handleClientClose = () => {
+      upstreamAbort.abort();
+    };
+    req.on('close', handleClientClose);
+
+    let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
     const decoder = new TextDecoder();
     let sseBuffer = '';
     let donePayload: Record<string, any> | null = null;
 
     try {
+      const upstream = await this.aiClient.streamTurn(
+        {
+          conversationId: prepared.conversationId,
+          message: dto.message,
+          inputMode,
+          correlationId: prepared.correlationId,
+          teacherContextToken: prepared.teacherContextToken,
+          maxAllowedTier: prepared.maxAllowedTier,
+          preloadedContext: prepared.preloadedContext,
+          permittedTools: prepared.permittedTools,
+          metadata: turnMetadata,
+        },
+        upstreamAbort.signal,
+      );
+
+      reader = upstream.getReader();
+
       while (true) {
         const { done, value } = await reader.read();
         if (done) {
@@ -375,7 +422,7 @@ export class TeacherAiController {
         const totalTokens =
           typeof usage.total_tokens === 'number' ? usage.total_tokens : 0;
 
-        await Promise.all([
+        const [, , consumedQuota] = await Promise.all([
           this.commandBus.execute(
             new AppendAiMessageCommand(
               prepared.conversationId,
@@ -429,31 +476,48 @@ export class TeacherAiController {
                   model: donePayload.model,
                 },
               )
-            : Promise.resolve(),
+            : Promise.resolve(null),
         ]);
+
+        if (consumedQuota) {
+          this.userGateway?.aiTokenUsageUpdated(orgId, {
+            orgId,
+            monthlyLimit: consumedQuota.monthlyTokenLimit,
+            monthlyUsed: consumedQuota.monthlyTokensUsed,
+            purchasedBalance: consumedQuota.purchasedTokensBalance,
+            tokensRemaining: consumedQuota.tokensRemaining,
+          });
+        }
       }
     } catch (error) {
-      await this.commandBus.execute(
-        new RecordAiTurnAuditCommand(
-          orgId,
-          teacherId,
-          prepared.conversationId,
-          prepared.correlationId,
-          AiAuditEventType.TURN_FAILED,
-          AiAuditOutcome.FAILED,
-          null,
-          null,
-          null,
-          null,
-          { error: (error as Error).message },
-        ),
-      );
-      res.write(
-        `event: error\ndata: ${JSON.stringify({ message: (error as Error).message })}\n\n`,
-      );
+      if (!upstreamAbort.signal.aborted) {
+        await this.commandBus.execute(
+          new RecordAiTurnAuditCommand(
+            orgId,
+            teacherId,
+            prepared.conversationId,
+            prepared.correlationId,
+            AiAuditEventType.TURN_FAILED,
+            AiAuditOutcome.FAILED,
+            null,
+            null,
+            null,
+            null,
+            { error: (error as Error).message },
+          ),
+        );
+        if (!res.writableEnded) {
+          res.write(
+            `event: error\ndata: ${JSON.stringify({ message: (error as Error).message })}\n\n`,
+          );
+        }
+      }
     } finally {
-      reader.releaseLock();
-      res.end();
+      req.off('close', handleClientClose);
+      reader?.releaseLock();
+      if (!res.writableEnded) {
+        res.end();
+      }
     }
   }
 

@@ -15,6 +15,7 @@ import { PrepareTeacherAiStreamCommand } from './prepare-teacher-ai-stream.comma
 
 export interface PreparedTeacherAiStreamResult {
   conversationId: string;
+  userMessageId: string;
   correlationId: string;
   teacherContextToken: string;
   maxAllowedTier?: AiModelTierLevel;
@@ -43,7 +44,10 @@ export class PrepareTeacherAiStreamHandler
   ): Promise<PreparedTeacherAiStreamResult> {
     const [billingStatus, conversation] = await Promise.all([
       this.billingQueryPort.getOrgBillingStatus(command.orgId),
-      this.conversationRepository.findById(command.conversationId),
+      this.conversationRepository.findByIdWithMessages(
+        command.conversationId,
+        10,
+      ),
     ]);
 
     if (
@@ -64,6 +68,16 @@ export class PrepareTeacherAiStreamHandler
       );
     }
 
+    const isFreeTierWithoutPaidTopup =
+      billingStatus.planTier === 'free' &&
+      (billingStatus.purchasedAiTokensBalance ?? 0) <= 0;
+    const surface = command.metadata?.uiContext?.surface;
+    if (isFreeTierWithoutPaidTopup && surface === 'global_drawer') {
+      throw new ForbiddenException(
+        'AI orchestration tools require a paid subscription plan. Upgrade your plan or use the Command Center for basic AI questions.',
+      );
+    }
+
     if (!conversation) {
       throw new AiConversationNotFoundError(command.conversationId);
     }
@@ -74,15 +88,41 @@ export class PrepareTeacherAiStreamHandler
     }
 
     const correlationId = command.correlationId || uuidv4();
-    const userMessage = conversation.appendMessage({
-      role: AiMessageRole.TEACHER,
-      content: command.message,
-      inputMode: command.inputMode,
-      metadata: command.metadata ?? null,
-    });
-    await this.conversationRepository.saveWithNewMessages(conversation, [
-      userMessage,
-    ]);
+    const recentMessages = conversation.messages;
+    const trailingMessage =
+      recentMessages.length > 0
+        ? recentMessages[recentMessages.length - 1]
+        : null;
+    const matchedRetry = command.retryMessageId
+      ? recentMessages.find(
+          (m) =>
+            m.id.unpack() === command.retryMessageId &&
+            m.role === AiMessageRole.TEACHER,
+        )
+      : null;
+    const reusedTrailingPrompt =
+      !matchedRetry &&
+      trailingMessage &&
+      trailingMessage.role === AiMessageRole.TEACHER &&
+      trailingMessage.content.trim() === command.message.trim()
+        ? trailingMessage
+        : null;
+
+    let userMessageId: string;
+    if (matchedRetry || reusedTrailingPrompt) {
+      userMessageId = (matchedRetry ?? reusedTrailingPrompt)!.id.unpack();
+    } else {
+      const userMessage = conversation.appendMessage({
+        role: AiMessageRole.TEACHER,
+        content: command.message,
+        inputMode: command.inputMode,
+        metadata: command.metadata ?? null,
+      });
+      await this.conversationRepository.saveWithNewMessages(conversation, [
+        userMessage,
+      ]);
+      userMessageId = userMessage.id.unpack();
+    }
 
     const [preloadedContext, toolsCatalog] = this.queryBus
       ? await Promise.all([
@@ -116,11 +156,16 @@ export class PrepareTeacherAiStreamHandler
 
     return {
       conversationId: conversation.id.unpack(),
+      userMessageId,
       correlationId,
       teacherContextToken,
-      maxAllowedTier: billingStatus.maxAiModelTier,
+      maxAllowedTier: isFreeTierWithoutPaidTopup
+        ? 'low'
+        : billingStatus.maxAiModelTier,
       preloadedContext,
-      permittedTools: toolsCatalog?.tools ?? null,
+      permittedTools: isFreeTierWithoutPaidTopup
+        ? []
+        : (toolsCatalog?.tools ?? null),
     };
   }
 }
