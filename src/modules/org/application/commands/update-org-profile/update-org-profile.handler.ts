@@ -46,6 +46,8 @@ export class UpdateOrganizationProfileHandler
       name: payload.name,
       description: payload.description,
       logoUrl: payload.logoUrl,
+      coverImageUrl: payload.coverImageUrl,
+      marketplaceFaqs: payload.marketplaceFaqs,
       websiteUrl: payload.websiteUrl,
       contactEmail: payload.contactEmail,
       contactPhone: payload.contactPhone,

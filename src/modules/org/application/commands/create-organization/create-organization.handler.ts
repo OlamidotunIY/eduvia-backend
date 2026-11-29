@@ -31,9 +31,14 @@ export class CreateOrganizationHandler implements ICommandHandler<
       ownerId: payload.ownerId,
       name: payload.name,
       slug: payload.slug,
+      description: payload.description,
       contactEmail: payload.contactEmail,
       country: payload.country,
       timezone: payload.timezone,
+      logoUrl: payload.logoUrl,
+      websiteUrl: payload.websiteUrl,
+      marketplaceListed: payload.marketplaceListed,
+      acceptingTeachers: payload.acceptingTeachers,
       correlationId: payload.correlationId,
     });
     organization.addPolicy();
