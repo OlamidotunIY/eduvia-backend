@@ -1,13 +1,23 @@
+import { Optional } from '@nestjs/common';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { StartLessonCommand } from './start-lesson.command';
-import { ILessonRepository, LessonNotFoundError } from '../../../domain';
+import {
+  ClassroomInvariantError,
+  ClassroomStatus,
+  IClassroomRepository,
+  ILessonRepository,
+  LessonNotFoundError,
+} from '../../../domain';
 import { assertLessonTeacherOwnership } from '../teacher-ownership.util';
 
 @CommandHandler(StartLessonCommand)
 export class StartLessonHandler
   implements ICommandHandler<StartLessonCommand, { success: boolean; meetLink: string | null }>
 {
-  constructor(private readonly lessonRepository: ILessonRepository) {}
+  constructor(
+    private readonly lessonRepository: ILessonRepository,
+    @Optional() private readonly classroomRepository?: IClassroomRepository,
+  ) {}
 
   async execute(
     command: StartLessonCommand,
@@ -18,6 +28,17 @@ export class StartLessonHandler
       throw new LessonNotFoundError();
     }
     assertLessonTeacherOwnership(lesson, payload);
+
+    if (this.classroomRepository) {
+      const classroom = await this.classroomRepository.findById(
+        lesson.classroomId,
+      );
+      if (classroom && classroom.status === ClassroomStatus.CLOSED) {
+        throw new ClassroomInvariantError(
+          'Cannot start a lesson in a closed classroom',
+        );
+      }
+    }
 
     lesson.start(payload.correlationId);
     await this.lessonRepository.save(lesson);

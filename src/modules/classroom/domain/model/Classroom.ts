@@ -174,11 +174,11 @@ export class Classroom extends AggregateRoot<ClassroomId> {
     );
   }
 
-  public delete(correlationId?: string): void {
+  public delete(correlationId?: string, lessonIds: string[] = []): void {
     this.addDomainEvent(
       new ClassroomDeletedEvent(
         this.id.value,
-        new ClassroomDeletedEvent.Payload(this.id.value, this.orgId),
+        new ClassroomDeletedEvent.Payload(this.id.value, this.orgId, lessonIds),
         correlationId ?? this.id.value,
       ),
     );

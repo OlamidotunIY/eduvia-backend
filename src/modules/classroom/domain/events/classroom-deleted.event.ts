@@ -20,6 +20,7 @@ namespace ClassroomDeletedEvent {
     constructor(
       public readonly classroomId: string,
       public readonly orgId: string,
+      public readonly lessonIds: string[] = [],
     ) {}
   }
 }

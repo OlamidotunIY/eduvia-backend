@@ -5,6 +5,7 @@ import { assertClassroomTeacherOwnership } from '../teacher-ownership.util';
 import {
   ClassroomInvariantError,
   ClassroomNotFoundError,
+  ClassroomStatus,
   IClassroomRepository,
   RecurrencePattern,
 } from '../../../domain';
@@ -29,6 +30,9 @@ export class UpdateClassroomHandler implements ICommandHandler<
     );
     if (!classroom || classroom.orgId !== payload.orgId) {
       throw new ClassroomNotFoundError();
+    }
+    if (classroom.status === ClassroomStatus.CLOSED) {
+      throw new ClassroomInvariantError('Cannot update a closed classroom');
     }
 
     assertClassroomTeacherOwnership(classroom, payload);
