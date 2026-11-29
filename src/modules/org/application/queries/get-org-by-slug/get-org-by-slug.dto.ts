@@ -1,14 +1,45 @@
-export interface OrganizationPublicProfileDTO {
-  id: string;
-  name: string;
-  slug: string;
-  description: string | null;
-  logoUrl: string | null;
-  websiteUrl: string | null;
-  contactEmail: string;
-  country: string;
-  timezone: string;
-  status: string;
-  marketplaceListed: boolean;
-  acceptingTeachers: boolean;
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+
+export class OrganizationPublicProfileDTO {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty()
+  slug!: string;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  description!: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  logoUrl!: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  coverImageUrl!: string | null;
+
+  @ApiProperty({ type: () => Array })
+  marketplaceFaqs!: Array<{ question: string; answer: string }>;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  websiteUrl!: string | null;
+
+  @ApiProperty()
+  contactEmail!: string;
+
+  @ApiProperty()
+  country!: string;
+
+  @ApiProperty()
+  timezone!: string;
+
+  @ApiProperty()
+  status!: string;
+
+  @ApiProperty()
+  marketplaceListed!: boolean;
+
+  @ApiProperty()
+  acceptingTeachers!: boolean;
 }

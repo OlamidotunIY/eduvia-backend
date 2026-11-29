@@ -21,6 +21,8 @@ export class GetOrganizationBySlugHandler
       slug: org.slug,
       description: org.description,
       logoUrl: org.logoUrl,
+      coverImageUrl: org.coverImageUrl,
+      marketplaceFaqs: org.marketplaceFaqs,
       websiteUrl: org.websiteUrl,
       contactEmail: org.contactEmail,
       country: org.country,
