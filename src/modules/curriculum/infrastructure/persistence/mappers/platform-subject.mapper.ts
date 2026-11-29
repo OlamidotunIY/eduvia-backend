@@ -10,9 +10,14 @@ export class PlatformSubjectMapper implements IMapper<PlatformSubject, PrismaPla
       id: PlatformSubjectId.from(record.id),
       name: record.name,
       shortCode: record.shortCode,
+      slug: record.slug,
+      category: record.category,
       description: record.description,
+      displayOrder: record.displayOrder,
+      featured: record.featured,
       isActive: record.isActive,
       createdAt: record.createdAt,
+      updatedAt: record.updatedAt,
     });
   }
 
@@ -20,9 +25,14 @@ export class PlatformSubjectMapper implements IMapper<PlatformSubject, PrismaPla
     return {
       name: entity.name,
       shortCode: entity.shortCode,
+      slug: entity.slug,
+      category: entity.category,
       description: entity.description,
+      displayOrder: entity.displayOrder,
+      featured: entity.featured,
       isActive: entity.isActive,
       createdAt: entity.createdAt,
+      updatedAt: entity.updatedAt,
     };
   }
 }

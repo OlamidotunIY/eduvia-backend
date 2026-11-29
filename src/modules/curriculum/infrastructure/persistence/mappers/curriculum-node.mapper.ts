@@ -43,6 +43,9 @@ export class CurriculumNodeMapper implements IMapper<CurriculumNode, PrismaCurri
       path: entity.path.value,
       isLeaf: entity.isLeaf,
       isActive: entity.isActive,
+      platformTopicId: null,
+      platformSubtopicId: null,
+      platformObjectiveId: null,
       createdAt: entity.createdAt,
       updatedAt: entity.updatedAt,
     };

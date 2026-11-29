@@ -24,7 +24,7 @@ export class PrismaPlatformSubjectRepository implements IPlatformSubjectReposito
 
   public async findAll(): Promise<PlatformSubject[]> {
     const records = await this.prisma.platformSubject.findMany({
-      orderBy: { name: 'asc' },
+      orderBy: [{ displayOrder: 'asc' }, { name: 'asc' }],
     });
     return records.map((record) => this.mapper.toDomain(record));
   }
@@ -39,7 +39,7 @@ export class PrismaPlatformSubjectRepository implements IPlatformSubjectReposito
   public async findActive(): Promise<PlatformSubject[]> {
     const records = await this.prisma.platformSubject.findMany({
       where: { isActive: true },
-      orderBy: { name: 'asc' },
+      orderBy: [{ displayOrder: 'asc' }, { name: 'asc' }],
     });
     return records.map((record) => this.mapper.toDomain(record));
   }
