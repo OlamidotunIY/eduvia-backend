@@ -3,8 +3,10 @@ model Organization {
   ownerId                   String    
   name                      String
   slug                      String    @unique
-  description               String?
+  description               String?   @db.Text
   logoUrl                   String?
+  coverImageUrl             String?   @db.LongText
+  marketplaceFaqs           Json?
   websiteUrl                String?
   contactEmail              String
   contactPhone              String?
