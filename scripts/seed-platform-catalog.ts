@@ -1,86 +1,20 @@
 import 'dotenv/config';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { inspect } from 'node:util';
 import mariadb from 'mariadb';
 import { v7 as uuidv7 } from 'uuid';
-import { inspect } from 'node:util';
+import { PLATFORM_SUBJECTS_CATALOG } from './data/platform-subjects.catalog';
 
 /**
- * Seeds the small, neutral platform catalog needed while the platform-admin
- * CMS is not available. It is safe to run repeatedly: short codes are the
- * stable natural keys and existing records are updated in place.
- *
- * This intentionally does not seed curriculum trees or platform questions.
- * Those records need academically reviewed content and subject-to-node
- * mappings, rather than placeholder data.
+ * Seeds the complete PlatformSubject catalog cleanly (idempotent by `shortCode`)
+ * and exports a deterministic ID manifest (`seeded-platform-subjects.json` and `.ts`)
+ * so per-subject topic/subtopic/objective seed scripts can reference exact DB IDs.
  */
 
-const platformSubjects = [
-  [
-    'MAT',
-    'Mathematics',
-    'Numeracy, algebra, geometry, statistics, and problem solving.',
-  ],
-  [
-    'ENG',
-    'English Language',
-    'Reading, writing, grammar, speaking, and listening.',
-  ],
-  [
-    'LIT',
-    'Literature in English',
-    'Literary study, analysis, and critical writing.',
-  ],
-  ['BIO', 'Biology', 'Living systems, ecology, genetics, and human biology.'],
-  ['CHEM', 'Chemistry', 'Matter, chemical change, and practical chemistry.'],
-  [
-    'PHY',
-    'Physics',
-    'Forces, energy, waves, electricity, and practical physics.',
-  ],
-  [
-    'CSC',
-    'Computer Science',
-    'Computing, programming, digital literacy, and data.',
-  ],
-  ['ECO', 'Economics', 'Economic systems, markets, and decision making.'],
-  [
-    'ACC',
-    'Accounting',
-    'Financial records, reporting, and business accounting.',
-  ],
-  [
-    'GOV',
-    'Government',
-    'Civics, governance, public institutions, and citizenship.',
-  ],
-  ['GEO', 'Geography', 'Places, environments, people, and spatial systems.'],
-  [
-    'HIS',
-    'History',
-    'Historical inquiry, events, evidence, and interpretation.',
-  ],
-  [
-    'CVE',
-    'Civic Education',
-    'Citizenship, rights, responsibilities, and values.',
-  ],
-  ['AGR', 'Agricultural Science', 'Crop, animal, and agricultural systems.'],
-  [
-    'FRE',
-    'French',
-    'French language communication and cultural understanding.',
-  ],
-  ['YOR', 'Yoruba', 'Yoruba language, literature, and cultural understanding.'],
-  [
-    'ART',
-    'Art and Design',
-    'Visual arts, design practice, and creative expression.',
-  ],
-  ['MUS', 'Music', 'Music theory, performance, composition, and listening.'],
-] as const;
-
+const REMOVED_EXAM_SUBJECT_CODES = ['IGC', 'WAE', 'SAT', 'ALV', 'IEL'] as const;
 
 const url = process.env.DATABASE_URL;
-
 if (!url) {
   throw new Error('DATABASE_URL is missing');
 }
@@ -99,21 +33,127 @@ const connectionOptions = {
   allowPublicKeyRetrieval: true,
 };
 
+interface PersistedSubjectRow {
+  id: string;
+  shortCode: string;
+  slug: string | null;
+  name: string;
+  category: string;
+  displayOrder: number;
+  featured: number | boolean;
+  isActive: number | boolean;
+}
+
 async function main(): Promise<void> {
   const connection = await mariadb.createConnection(connectionOptions);
 
   try {
-    for (const [shortCode, name, description] of platformSubjects) {
+    // Clean up any legacy exam-prep rows previously seeded into platform_subjects
+    await connection.query(
+      `DELETE FROM platform_subjects WHERE shortCode IN (?, ?, ?, ?, ?)`,
+      [...REMOVED_EXAM_SUBJECT_CODES],
+    );
+
+    for (const entry of PLATFORM_SUBJECTS_CATALOG) {
       await connection.query(
-        `INSERT INTO platform_subjects (id, shortCode, name, description, isActive, createdAt)
-         VALUES (?, ?, ?, ?, true, NOW())
-         ON DUPLICATE KEY UPDATE name = VALUES(name), description = VALUES(description), isActive = true`,
-        [uuidv7(), shortCode, name, description],
+        `INSERT INTO platform_subjects
+           (id, shortCode, slug, name, category, description, displayOrder, featured, isActive, createdAt, updatedAt)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, true, NOW(), NOW())
+         ON DUPLICATE KEY UPDATE
+           slug = VALUES(slug),
+           name = VALUES(name),
+           category = VALUES(category),
+           description = VALUES(description),
+           displayOrder = VALUES(displayOrder),
+           featured = VALUES(featured),
+           isActive = true,
+           updatedAt = NOW()`,
+        [
+          uuidv7(),
+          entry.shortCode,
+          entry.slug,
+          entry.name,
+          entry.category,
+          entry.description,
+          entry.displayOrder,
+          entry.featured,
+        ],
       );
     }
 
+    const rows = await connection.query<PersistedSubjectRow[]>(
+      `SELECT id, shortCode, slug, name, category, displayOrder, featured, isActive
+       FROM platform_subjects
+       ORDER BY displayOrder ASC, name ASC`,
+    );
+
+    const byShortCode: Record<
+      string,
+      {
+        id: string;
+        shortCode: string;
+        slug: string | null;
+        name: string;
+        category: string;
+      }
+    > = {};
+
+    for (const row of rows) {
+      byShortCode[row.shortCode] = {
+        id: row.id,
+        shortCode: row.shortCode,
+        slug: row.slug,
+        name: row.name,
+        category: row.category,
+      };
+    }
+
+    const outDir = resolve(__dirname, 'data');
+    mkdirSync(outDir, { recursive: true });
+
+    const jsonManifestPath = resolve(outDir, 'seeded-platform-subjects.json');
+    writeFileSync(
+      jsonManifestPath,
+      JSON.stringify(
+        {
+          generatedAt: new Date().toISOString(),
+          count: rows.length,
+          byShortCode,
+          subjects: rows.map((row) => ({
+            id: row.id,
+            shortCode: row.shortCode,
+            slug: row.slug,
+            name: row.name,
+            category: row.category,
+            displayOrder: row.displayOrder,
+            featured: Boolean(row.featured),
+            isActive: Boolean(row.isActive),
+          })),
+        },
+        null,
+        2,
+      ) + '\n',
+      'utf8',
+    );
+
+    const tsLines = rows.map(
+      (row) => `  ${JSON.stringify(row.shortCode)}: ${JSON.stringify(row.id)}, // ${row.name}`,
+    );
+    const tsManifestPath = resolve(outDir, 'seeded-platform-subjects.ts');
+    writeFileSync(
+      tsManifestPath,
+      `// Auto-generated by scripts/seed-platform-catalog.ts\n` +
+        `// Maps PlatformSubject shortCode -> persisted database UUID\n\n` +
+        `export const SEEDED_PLATFORM_SUBJECT_IDS = {\n` +
+        `${tsLines.join('\n')}\n` +
+        `} as const;\n\n` +
+        `export type SeededPlatformSubjectCode = keyof typeof SEEDED_PLATFORM_SUBJECT_IDS;\n`,
+      'utf8',
+    );
+
     console.log(
-      `Platform subject catalog is ready: ${platformSubjects.length} subjects. Curriculum content is seeded separately after editorial review.`,
+      `Platform subject catalog ready: ${PLATFORM_SUBJECTS_CATALOG.length} seeded (${rows.length} total in DB).\n` +
+        `Saved ID manifests to:\n  - ${jsonManifestPath}\n  - ${tsManifestPath}`,
     );
   } finally {
     await connection.end();
@@ -122,5 +162,5 @@ async function main(): Promise<void> {
 
 main().catch((error: unknown) => {
   console.error(inspect(error, { depth: 10, colors: true }));
-  process.exitCode = 1;
+  process.exit(1);
 });
