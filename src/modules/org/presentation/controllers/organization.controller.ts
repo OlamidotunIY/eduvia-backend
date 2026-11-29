@@ -38,7 +38,10 @@ import {
 } from '../dto';
 import { OrganizationService } from '../services';
 import { ApplicationStatus, OrganizationPermission } from '../../domain';
-import { TeacherApplicationDTO } from '../../application/queries';
+import {
+  OrganizationPublicProfileDTO,
+  TeacherApplicationDTO,
+} from '../../application/queries';
 
 @Controller('organizations')
 export class OrganizationController {
@@ -87,6 +90,7 @@ export class OrganizationController {
   }
 
   @Get(':slug')
+  @ApiOkResponse({ type: OrganizationPublicProfileDTO })
   async getOrganizationBySlug(@Param('slug') slug: string) {
     return this.organizationService.getOrganizationBySlug(slug);
   }

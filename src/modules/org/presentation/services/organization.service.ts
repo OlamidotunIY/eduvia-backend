@@ -38,6 +38,8 @@ import {
   UpdateTeacherApplicationSettingsCommand,
 } from '../../application/commands';
 import {
+  GetMarketplaceOrganizationDetailQuery,
+  GetMyTeacherApplicationsQuery,
   GetOrganizationBySlugQuery,
   GetOrganizationMembersQuery,
   GetOrganizationRolesQuery,
@@ -66,11 +68,14 @@ export class OrganizationService {
         ownerId,
         name: dto.name,
         slug: dto.slug,
+        description: dto.description,
         contactEmail: dto.contactEmail,
         country: dto.country,
         timezone: dto.timezone,
         logoUrl: dto.logoUrl,
         websiteUrl: dto.websiteUrl,
+        marketplaceListed: dto.marketplaceListed,
+        acceptingTeachers: dto.acceptingTeachers,
         correlationId,
       }),
     );
@@ -96,6 +101,14 @@ export class OrganizationService {
     return this.queryBus.execute(new ListMarketplaceOrganizationsQuery());
   }
 
+  async getMarketplaceOrganizationDetail(slugOrId: string) {
+    return this.queryBus.execute(new GetMarketplaceOrganizationDetailQuery(slugOrId));
+  }
+
+  async getMyTeacherApplications(applicantUserId: string) {
+    return this.queryBus.execute(new GetMyTeacherApplicationsQuery(applicantUserId));
+  }
+
   async listMarketplaceOrganizationSubjects(orgId: string) {
     return this.queryBus.execute(new GetOrganizationSubjectsQuery(orgId, true));
   }
@@ -113,6 +126,8 @@ export class OrganizationService {
         name: dto.name,
         description: dto.description,
         logoUrl: dto.logoUrl,
+        coverImageUrl: dto.coverImageUrl,
+        marketplaceFaqs: dto.marketplaceFaqs,
         websiteUrl: dto.websiteUrl,
         contactEmail: dto.contactEmail,
         contactPhone: dto.contactPhone,
@@ -258,6 +273,7 @@ export class OrganizationService {
         callerUserId,
         acceptingTeachers: dto.acceptingTeachers,
         marketplaceListed: dto.marketplaceListed,
+        acceptingTeachersFor: dto.acceptingTeachersFor,
         correlationId,
       }),
     );

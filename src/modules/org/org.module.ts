@@ -34,6 +34,8 @@ import {
   SyncOrgEventHandler,
 } from './application/commands';
 import {
+  GetMarketplaceOrganizationDetailHandler,
+  GetMyTeacherApplicationsHandler,
   GetOrganizationBySlugHandler,
   GetOrganizationMembersHandler,
   GetOrganizationRolesHandler,
@@ -106,6 +108,8 @@ const queryHandlers = [
   GetOrganizationRolesHandler,
   GetOrganizationPermissionsHandler,
   ListMarketplaceOrganizationsHandler,
+  GetMarketplaceOrganizationDetailHandler,
+  GetMyTeacherApplicationsHandler,
 ];
 
 const EventProcessors = [OrganizationEventProcessor];

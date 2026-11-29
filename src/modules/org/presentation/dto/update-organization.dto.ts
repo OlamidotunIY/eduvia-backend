@@ -1,10 +1,73 @@
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
+import {
+  IsArray,
+  IsEmail,
+  IsOptional,
+  IsString,
+  ValidateNested,
+} from 'class-validator';
+
+export class OrganizationFaqItemDTO {
+  @IsString()
+  question!: string;
+
+  @IsString()
+  answer!: string;
+}
+
 export class UpdateOrganizationDTO {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
   name?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
   description?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
   logoUrl?: string;
+
+  @ApiPropertyOptional({
+    description: '16:9 showcase cover image URL or compressed base64 data URI',
+  })
+  @IsOptional()
+  @IsString()
+  coverImageUrl?: string | null;
+
+  @ApiPropertyOptional({ type: () => [OrganizationFaqItemDTO] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => OrganizationFaqItemDTO)
+  marketplaceFaqs?: OrganizationFaqItemDTO[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
   websiteUrl?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsEmail()
   contactEmail?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
   contactPhone?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
   country?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
   timezone?: string;
 }

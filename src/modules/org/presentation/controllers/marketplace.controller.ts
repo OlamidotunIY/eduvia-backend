@@ -1,5 +1,21 @@
-import { Controller, Get, Param } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Controller, Get, Param, UseGuards } from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
+import {
+  AuthGuard,
+  CurrentUser,
+  type CurrentUserPayload,
+} from '@modules/shared';
+import {
+  MarketplaceOrganizationDetailDTO,
+  MarketplaceOrganizationDTO,
+  MarketplaceSubjectDTO,
+  MyTeacherApplicationDTO,
+} from '../../application/queries';
 import { OrganizationService } from '../services';
 
 @ApiTags('Marketplace')
@@ -11,15 +27,43 @@ export class MarketplaceController {
   @ApiOperation({
     summary: 'List active organizations available in the marketplace',
   })
-  async listOrganizations() {
+  @ApiOkResponse({ type: MarketplaceOrganizationDTO, isArray: true })
+  async listOrganizations(): Promise<MarketplaceOrganizationDTO[]> {
     return this.organizationService.listMarketplaceOrganizations();
+  }
+
+  @UseGuards(AuthGuard)
+  @ApiBearerAuth('bearer')
+  @Get('my-applications')
+  @ApiOperation({
+    summary: 'List teacher applications submitted by the signed-in user',
+  })
+  @ApiOkResponse({ type: MyTeacherApplicationDTO, isArray: true })
+  async listMyApplications(
+    @CurrentUser() currentUser: CurrentUserPayload,
+  ): Promise<MyTeacherApplicationDTO[]> {
+    return this.organizationService.getMyTeacherApplications(currentUser.userId);
+  }
+
+  @Get('organizations/:slugOrId')
+  @ApiOperation({
+    summary: 'Get public marketplace profile, subjects, and plans for an organization',
+  })
+  @ApiOkResponse({ type: MarketplaceOrganizationDetailDTO })
+  async getOrganizationDetail(
+    @Param('slugOrId') slugOrId: string,
+  ): Promise<MarketplaceOrganizationDetailDTO> {
+    return this.organizationService.getMarketplaceOrganizationDetail(slugOrId);
   }
 
   @Get('organizations/:organizationId/subjects')
   @ApiOperation({
     summary: 'List active subjects offered by an organization for teacher applications',
   })
-  async listOrganizationSubjects(@Param('organizationId') organizationId: string) {
+  @ApiOkResponse({ type: MarketplaceSubjectDTO, isArray: true })
+  async listOrganizationSubjects(
+    @Param('organizationId') organizationId: string,
+  ): Promise<MarketplaceSubjectDTO[]> {
     return this.organizationService.listMarketplaceOrganizationSubjects(organizationId);
   }
 }
