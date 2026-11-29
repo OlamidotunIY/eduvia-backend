@@ -23,6 +23,8 @@ export class SendMessageHandler implements ICommandHandler<SendMessageCommand, s
       command.senderId,
       command.content,
       command.attachmentUrl,
+      'message-poster',
+      command.attachments,
     );
 
     await this.conversationRepository.save(conversation);
