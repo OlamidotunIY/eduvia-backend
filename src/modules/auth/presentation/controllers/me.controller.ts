@@ -1,4 +1,4 @@
-import { Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { Controller, Delete, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { AuthService } from '../services';
 import {
   AuthGuard,
@@ -15,6 +15,19 @@ export class MeController {
   @Get('me')
   async getMe(@CurrentUser() currentUser: CurrentUserPayload) {
     return this.auth.getCurrentUserBootstrap(currentUser.userId);
+  }
+
+  @Get('auth/sessions')
+  async listSessions(@CurrentUser() currentUser: CurrentUserPayload) {
+    return this.auth.listSessions(currentUser.userId, currentUser.sessionId);
+  }
+
+  @Delete('auth/sessions/:sessionId')
+  async revokeSession(
+    @CurrentUser() currentUser: CurrentUserPayload,
+    @Param('sessionId') sessionId: string,
+  ) {
+    return this.auth.revokeSession(currentUser.userId, sessionId);
   }
 
   @Post('logout')

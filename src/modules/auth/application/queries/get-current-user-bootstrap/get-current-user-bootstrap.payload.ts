@@ -27,4 +27,11 @@ export interface CurrentUserBootstrapDTO {
   organizations: Array<{
     id: string; name: string; slug: string; role: string; status: string; memberCount: number;
   }>;
+  activePlan: {
+    planTier: string;
+    name: string;
+    status: string;
+    maxAiModelTier: string;
+    canUseOrchestration: boolean;
+  } | null;
 }
