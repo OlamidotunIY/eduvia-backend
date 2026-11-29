@@ -38,6 +38,8 @@ model Message {
   senderId       String        @map("sender_id")
   content        String        @db.Text
   attachmentUrl  String?       @map("attachment_url")
+  attachments    Json?
+  reactions      Json?
   status         MessageStatus @default(sent)
   sentAt         DateTime      @map("sent_at")
   deliveredAt    DateTime?     @map("delivered_at")
