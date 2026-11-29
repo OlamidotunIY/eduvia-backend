@@ -2,12 +2,11 @@ import { OrgPlanEntitlementsDto } from '@modules/shared';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 import {
   AI_TOKEN_TOP_UP_PACKS,
+  ensureOrgBillingAccount,
   getOrgPlanEntitlements,
   IOrgAiTokenBalanceRepository,
   IOrgBillingAccountRepository,
   OrgAiTokenTransactionRecord,
-  OrgBillingAccountNotFoundError,
-  OrgPlanTier,
 } from '../../../domain';
 import { GetOrgAiQuotaQuery } from './get-org-ai-quota.query';
 
@@ -41,23 +40,21 @@ export class GetOrgAiQuotaHandler
   public async execute(
     query: GetOrgAiQuotaQuery,
   ): Promise<OrgAiQuotaSummaryDto> {
-    const account = await this.accountRepository.findByOrgId(query.orgId);
-    if (!account) {
-      throw new OrgBillingAccountNotFoundError(query.orgId);
-    }
-
-    const entitlements = getOrgPlanEntitlements(account.planTier);
+    const account = await ensureOrgBillingAccount(
+      query.orgId,
+      this.accountRepository,
+      this.tokenBalanceRepository,
+    );
+    const planTier = account.planTier;
+    const entitlements = getOrgPlanEntitlements(planTier);
     const [snapshot, transactions] = await Promise.all([
-      this.tokenBalanceRepository.findOrInitByOrg(
-        query.orgId,
-        account.planTier,
-      ),
+      this.tokenBalanceRepository.findOrInitByOrg(query.orgId, planTier),
       this.tokenBalanceRepository.findTransactionsByOrg(query.orgId, 20),
     ]);
 
     return {
-      orgId: account.orgId,
-      planTier: account.planTier,
+      orgId: account?.orgId ?? query.orgId,
+      planTier,
       entitlements,
       billingPeriodMonth: snapshot.billingPeriodMonth,
       monthlyLimit: snapshot.monthlyLimit,

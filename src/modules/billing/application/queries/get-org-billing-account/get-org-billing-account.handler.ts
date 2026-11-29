@@ -1,22 +1,29 @@
+import { Optional } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 import { GetOrgBillingAccountQuery } from './get-org-billing-account.query';
 import { OrgBillingAccountDto } from '../dto/org-billing-account.dto';
 import {
+  ensureOrgBillingAccount,
+  IOrgAiTokenBalanceRepository,
   IOrgBillingAccountRepository,
-  OrgBillingAccountNotFoundError,
 } from '../../../domain';
 
 @QueryHandler(GetOrgBillingAccountQuery)
 export class GetOrgBillingAccountHandler
   implements IQueryHandler<GetOrgBillingAccountQuery, OrgBillingAccountDto>
 {
-  constructor(private readonly accountRepository: IOrgBillingAccountRepository) {}
+  constructor(
+    private readonly accountRepository: IOrgBillingAccountRepository,
+    @Optional()
+    private readonly tokenBalanceRepository?: IOrgAiTokenBalanceRepository,
+  ) {}
 
   async execute(query: GetOrgBillingAccountQuery): Promise<OrgBillingAccountDto> {
-    const account = await this.accountRepository.findByOrgId(query.orgId);
-    if (!account) {
-      throw new OrgBillingAccountNotFoundError(query.orgId);
-    }
+    const account = await ensureOrgBillingAccount(
+      query.orgId,
+      this.accountRepository,
+      this.tokenBalanceRepository,
+    );
 
     return new OrgBillingAccountDto(
       account.id.toString(),

@@ -8,11 +8,11 @@ import {
 } from '@modules/shared';
 import {
   BillingAccountStatus,
+  ensureOrgBillingAccount,
   getOrgPlanEntitlements,
   IOrgAiTokenBalanceRepository,
   IOrgBillingAccountRepository,
   IParentSubscriptionRepository,
-  OrgPlanTier,
 } from '../../domain';
 
 @Injectable()
@@ -64,10 +64,11 @@ export class BillingQueryAdapter implements IBillingQueryPort {
       }
     }
 
-    const account = await this.accountRepository.findByOrgId(orgId);
-    if (!account) {
-      return null;
-    }
+    const account = await ensureOrgBillingAccount(
+      orgId,
+      this.accountRepository,
+      this.tokenBalanceRepository,
+    );
 
     const entitlements = getOrgPlanEntitlements(account.planTier);
     const balance = this.tokenBalanceRepository
@@ -82,11 +83,21 @@ export class BillingQueryAdapter implements IBillingQueryPort {
           tokensRemaining: entitlements.monthlyAiTokenLimit,
         };
 
+    const effectiveMonthlyLimit =
+      balance.monthlyLimit > 0
+        ? balance.monthlyLimit
+        : entitlements.monthlyAiTokenLimit;
+    const effectiveTokensRemaining =
+      balance.monthlyLimit === 0 && entitlements.monthlyAiTokenLimit > 0
+        ? Math.max(0, effectiveMonthlyLimit - balance.monthlyUsed) +
+          balance.purchasedBalance
+        : balance.tokensRemaining;
+
     const isActive = account.status === BillingAccountStatus.active;
     const canAccessAiFeatures =
       isActive &&
       (entitlements.aiFeaturesEnabled || balance.purchasedBalance > 0) &&
-      balance.tokensRemaining > 0;
+      effectiveTokensRemaining > 0;
 
     const statusDto: SharedOrgBillingStatusDto = {
       orgId: account.orgId,
@@ -96,10 +107,10 @@ export class BillingQueryAdapter implements IBillingQueryPort {
       canAccessAiFeatures,
       isSuspended: account.status === BillingAccountStatus.suspended,
       seatCount: account.seatCount,
-      monthlyAiTokenLimit: balance.monthlyLimit,
+      monthlyAiTokenLimit: effectiveMonthlyLimit,
       monthlyAiTokensUsed: balance.monthlyUsed,
       purchasedAiTokensBalance: balance.purchasedBalance,
-      aiTokensRemaining: balance.tokensRemaining,
+      aiTokensRemaining: effectiveTokensRemaining,
       maxAiModelTier: entitlements.maxAiModelTier,
       entitlements,
     };
@@ -126,8 +137,12 @@ export class BillingQueryAdapter implements IBillingQueryPort {
     correlationId?: string,
     metadata?: Record<string, any>,
   ): Promise<ConsumeAiTokensResultDto> {
-    const account = await this.accountRepository.findByOrgId(orgId);
-    const planTier = account?.planTier ?? OrgPlanTier.free;
+    const account = await ensureOrgBillingAccount(
+      orgId,
+      this.accountRepository,
+      this.tokenBalanceRepository,
+    );
+    const planTier = account.planTier;
     const safeTokens = Math.max(0, Math.floor(tokens));
 
     if (!this.tokenBalanceRepository) {

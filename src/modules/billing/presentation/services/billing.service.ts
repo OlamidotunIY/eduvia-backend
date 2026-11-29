@@ -41,7 +41,7 @@ import {
 } from '../dto';
 import {
   IPaymentGatewayPort,
-  ORG_PLAN_ENTITLEMENTS,
+  ORG_PLAN_CATALOG,
   AI_TOKEN_TOP_UP_PACKS,
   PaymentProvider,
   BillingEventType,
@@ -254,7 +254,7 @@ export class BillingService {
 
   getPlanCatalog() {
     return {
-      tiers: Object.values(ORG_PLAN_ENTITLEMENTS),
+      tiers: Object.values(ORG_PLAN_CATALOG),
       topUpPacks: Object.values(AI_TOKEN_TOP_UP_PACKS),
     };
   }

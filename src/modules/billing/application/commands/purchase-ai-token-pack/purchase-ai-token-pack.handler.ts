@@ -2,10 +2,10 @@ import { BadRequestException, Optional } from '@nestjs/common';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import {
   AI_TOKEN_TOP_UP_PACKS,
+  ensureOrgBillingAccount,
   IOrgAiTokenBalanceRepository,
   IOrgBillingAccountRepository,
   OrgAiTokenBalanceSnapshot,
-  OrgBillingAccountNotFoundError,
 } from '../../../domain';
 import { BillingQueryAdapter } from '../../../infrastructure/services';
 import { PurchaseAiTokenPackCommand } from './purchase-ai-token-pack.command';
@@ -25,10 +25,11 @@ export class PurchaseAiTokenPackHandler
   public async execute(
     command: PurchaseAiTokenPackCommand,
   ): Promise<OrgAiTokenBalanceSnapshot> {
-    const account = await this.accountRepository.findByOrgId(command.orgId);
-    if (!account) {
-      throw new OrgBillingAccountNotFoundError(command.orgId);
-    }
+    await ensureOrgBillingAccount(
+      command.orgId,
+      this.accountRepository,
+      this.tokenBalanceRepository,
+    );
 
     let tokens = 0;
     let packMeta: Record<string, any> = {};
