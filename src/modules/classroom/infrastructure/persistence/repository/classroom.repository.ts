@@ -54,28 +54,45 @@ export class PrismaClassroomRepository
 
   public async deleteAggregate(classroom: Classroom): Promise<void> {
     const events = classroom.pullDomainEvents();
-    const outboxWrites = events.map((event) =>
-      this.prisma.outboxMessage.create({
-        data: {
-          id: OutboxMessageId.create().value,
-          eventId: event.eventId,
-          type: event.eventName,
-          aggregateType: classroom.constructor.name,
-          aggregateId: classroom.getId(),
-          payload: event.payload as object,
-          correlationId: event.correlationId,
-          occurredAt: event.occurredAt,
-          status: OutboxStatus.PENDING,
-        },
-      }),
-    );
 
-    await this.prisma.$transaction([
-      ...outboxWrites,
-      this.prisma.classroom.delete({
+    await this.prisma.$transaction(async (tx) => {
+      let cachedLessonIds: string[] | null = null;
+
+      for (const event of events) {
+        let payload = event.payload as Record<string, unknown>;
+        if (
+          event.eventName === 'ClassroomDeletedEvent' &&
+          (!Array.isArray(payload.lessonIds) || payload.lessonIds.length === 0)
+        ) {
+          if (cachedLessonIds === null) {
+            const lessons = await tx.lesson.findMany({
+              where: { classroomId: classroom.id.value },
+              select: { id: true },
+            });
+            cachedLessonIds = lessons.map((l) => l.id);
+          }
+          payload = { ...payload, lessonIds: cachedLessonIds };
+        }
+
+        await tx.outboxMessage.create({
+          data: {
+            id: OutboxMessageId.create().value,
+            eventId: event.eventId,
+            type: event.eventName,
+            aggregateType: classroom.constructor.name,
+            aggregateId: classroom.getId(),
+            payload: payload as object,
+            correlationId: event.correlationId,
+            occurredAt: event.occurredAt,
+            status: OutboxStatus.PENDING,
+          },
+        });
+      }
+
+      await tx.classroom.delete({
         where: { id: classroom.id.value },
-      }),
-    ]);
+      });
+    });
 
     if (events.length > 0) {
       OutboxWakeup.notify();

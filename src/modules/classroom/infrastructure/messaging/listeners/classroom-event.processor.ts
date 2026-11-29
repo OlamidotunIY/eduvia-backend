@@ -132,6 +132,10 @@ export class ClassroomEventProcessor extends WorkerHost {
         }
         return;
       }
+
+      case 'ClassroomDeletedEvent': {
+        return;
+      }
     }
   }
 }
