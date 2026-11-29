@@ -17,7 +17,11 @@ import {
   type CurrentUserPayload,
 } from '@modules/shared';
 import { ConversationsService } from '../services/conversations.service';
-import { CreateConversationDto, SendMessageDto } from '../dto';
+import {
+  CreateConversationDto,
+  SendMessageDto,
+  ToggleMessageReactionDto,
+} from '../dto';
 import { ConversationType } from '../../domain';
 
 @Controller('conversations')
@@ -83,6 +87,40 @@ export class ConversationsController {
   ) {
     const userId = user.userId ?? (user as any).id;
     return this.conversationsService.sendMessage(id, userId, dto);
+  }
+
+  @Post(':id/messages/:messageId/reactions')
+  async toggleReaction(
+    @Param('id') id: string,
+    @Param('messageId') messageId: string,
+    @CurrentUser() user: CurrentUserPayload,
+    @Body() dto: ToggleMessageReactionDto,
+  ) {
+    const userId = user.userId ?? (user as any).id;
+    return this.conversationsService.toggleMessageReaction(
+      id,
+      messageId,
+      userId,
+      dto,
+    );
+  }
+
+  @Post(':id/delivered')
+  async markDelivered(
+    @Param('id') id: string,
+    @CurrentUser() user: CurrentUserPayload,
+  ) {
+    const userId = user.userId ?? (user as any).id;
+    return this.conversationsService.markMessagesStatus(id, userId, 'delivered');
+  }
+
+  @Post(':id/read')
+  async markRead(
+    @Param('id') id: string,
+    @CurrentUser() user: CurrentUserPayload,
+  ) {
+    const userId = user.userId ?? (user as any).id;
+    return this.conversationsService.markMessagesStatus(id, userId, 'read');
   }
 
   @Post(':id/close')

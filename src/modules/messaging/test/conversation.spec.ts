@@ -5,6 +5,8 @@ import {
   MessageStatus,
   ConversationCreatedEvent,
   MessageSentEvent,
+  MessageReactionUpdatedEvent,
+  MessagesStatusUpdatedEvent,
   ConversationClosedEvent,
   ConversationReopenedEvent,
   ConversationClosedError,
@@ -172,5 +174,59 @@ describe('Conversation Aggregate Root', () => {
     // Adding same participant should not duplicate
     conversation.addParticipant(studentId);
     expect(conversation.participants).toEqual([teacherId, studentId]);
+  });
+
+  it('should toggle message reactions and emit MessageReactionUpdatedEvent', () => {
+    const conversation = Conversation.create({
+      orgId,
+      type: ConversationType.student_teacher,
+      participants: [studentId, teacherId],
+      studentId,
+    });
+    const msg = conversation.postMessage(studentId, 'Hello teacher');
+    conversation.pullDomainEvents();
+
+    const added = conversation.toggleMessageReaction(
+      msg.id.toString(),
+      teacherId,
+      '👍',
+    );
+    expect(added).toEqual({ '👍': [teacherId] });
+
+    const toggledOff = conversation.toggleMessageReaction(
+      msg.id.toString(),
+      teacherId,
+      '👍',
+    );
+    expect(toggledOff).toEqual({});
+
+    const events = conversation.pullDomainEvents();
+    expect(events).toHaveLength(2);
+    expect(events[0]).toBeInstanceOf(MessageReactionUpdatedEvent);
+  });
+
+  it('should transition sent -> delivered -> read and emit MessagesStatusUpdatedEvent', () => {
+    const conversation = Conversation.create({
+      orgId,
+      type: ConversationType.student_teacher,
+      participants: [studentId, teacherId],
+      studentId,
+    });
+    const msg = conversation.postMessage(studentId, 'Status check');
+    expect(msg.status).toBe(MessageStatus.sent);
+    conversation.pullDomainEvents();
+
+    const deliveredIds = conversation.markMessagesDelivered(teacherId);
+    expect(deliveredIds).toEqual([msg.id.toString()]);
+    expect(msg.status).toBe(MessageStatus.delivered);
+
+    const readIds = conversation.markMessagesRead(teacherId);
+    expect(readIds).toEqual([msg.id.toString()]);
+    expect(msg.status).toBe(MessageStatus.read);
+
+    const events = conversation.pullDomainEvents();
+    expect(events).toHaveLength(2);
+    expect(events[0]).toBeInstanceOf(MessagesStatusUpdatedEvent);
+    expect(events[1]).toBeInstanceOf(MessagesStatusUpdatedEvent);
   });
 });

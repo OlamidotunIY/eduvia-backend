@@ -27,10 +27,23 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   constructor(
     @Optional()
     private readonly conversationRepository?: IConversationRepository,
+    @Optional()
+    private readonly wsJwtGuard?: WsJwtGuard,
   ) {}
 
-  handleConnection(client: Socket): void {
+  async handleConnection(client: Socket): Promise<void> {
+    if (this.wsJwtGuard) {
+      try {
+        await this.wsJwtGuard.authenticate(client);
+      } catch {
+        client.disconnect(true);
+        return;
+      }
+    }
     const userId = client.auth?.userId || client.auth?.sub;
+    if (userId) {
+      await client.join(`user:${userId}`);
+    }
     this.logger.log(`Client ${client.id} connected to /chat (User: ${userId})`);
   }
 
@@ -100,6 +113,35 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     this.server
       .to(`conversation:${conversationId}`)
       .emit('chat:new_message', message);
+  }
+
+  public broadcastMessageReaction(
+    conversationId: string,
+    payload: {
+      conversationId: string;
+      messageId: string;
+      reactions: Record<string, string[]>;
+    },
+  ): void {
+    if (!this.server) return;
+    this.server
+      .to(`conversation:${conversationId}`)
+      .emit('chat:message_reaction', payload);
+  }
+
+  public broadcastMessageStatus(
+    conversationId: string,
+    payload: {
+      conversationId: string;
+      messageIds: string[];
+      status: 'delivered' | 'read';
+      updatedAt: Date | string;
+    },
+  ): void {
+    if (!this.server) return;
+    this.server
+      .to(`conversation:${conversationId}`)
+      .emit('chat:message_status', payload);
   }
 
   public sendDirectMessage(

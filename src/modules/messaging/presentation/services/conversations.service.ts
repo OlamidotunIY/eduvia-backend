@@ -3,6 +3,8 @@ import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
   CreateConversationCommand,
   SendMessageCommand,
+  ToggleMessageReactionCommand,
+  MarkMessagesStatusCommand,
   CloseConversationCommand,
   ReopenConversationCommand,
 } from '../../application/commands';
@@ -12,7 +14,11 @@ import {
   ConversationSummaryDto,
   ConversationDetailDto,
 } from '../../application/queries';
-import { CreateConversationDto, SendMessageDto } from '../dto';
+import {
+  CreateConversationDto,
+  SendMessageDto,
+  ToggleMessageReactionDto,
+} from '../dto';
 
 @Injectable()
 export class ConversationsService {
@@ -71,9 +77,38 @@ export class ConversationsService {
         senderId,
         dto.content,
         dto.attachmentUrl,
+        dto.attachments ?? [],
       ),
     );
     return { messageId };
+  }
+
+  async toggleMessageReaction(
+    conversationId: string,
+    messageId: string,
+    userId: string,
+    dto: ToggleMessageReactionDto,
+  ): Promise<{ reactions: Record<string, string[]> }> {
+    const reactions = await this.commandBus.execute(
+      new ToggleMessageReactionCommand(
+        conversationId,
+        messageId,
+        userId,
+        dto.emoji,
+      ),
+    );
+    return { reactions };
+  }
+
+  async markMessagesStatus(
+    conversationId: string,
+    userId: string,
+    status: 'delivered' | 'read',
+  ): Promise<{ updatedIds: string[] }> {
+    const updatedIds = await this.commandBus.execute(
+      new MarkMessagesStatusCommand(conversationId, userId, status),
+    );
+    return { updatedIds };
   }
 
   async closeConversation(
