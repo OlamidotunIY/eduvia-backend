@@ -8,7 +8,7 @@ import {
   ConnectedSocket,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
-import { Logger, UseGuards, UseFilters } from '@nestjs/common';
+import { Logger, Optional, UseGuards, UseFilters } from '@nestjs/common';
 import { WsJwtGuard, WsExceptionFilter } from '@modules/shared';
 
 @WebSocketGateway({
@@ -23,7 +23,17 @@ export class BoardGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   private readonly logger = new Logger(BoardGateway.name);
 
-  handleConnection(client: Socket): void {
+  constructor(@Optional() private readonly wsJwtGuard?: WsJwtGuard) {}
+
+  async handleConnection(client: Socket): Promise<void> {
+    if (this.wsJwtGuard) {
+      try {
+        await this.wsJwtGuard.authenticate(client);
+      } catch {
+        client.disconnect(true);
+        return;
+      }
+    }
     const userId = client.auth?.userId || client.auth?.sub;
     this.logger.log(`Client ${client.id} connected to /board (User: ${userId})`);
   }

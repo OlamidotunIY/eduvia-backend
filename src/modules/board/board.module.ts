@@ -14,6 +14,7 @@ import { ClassroomModule } from '../classroom/classroom.module';
 import { AssessmentModule } from '../assessment/assessment.module';
 import {
   CreateBoardHandler,
+  DeleteBoardsByLessonIdsHandler,
   SwitchBoardModeHandler,
   LockBoardHandler,
   UnlockBoardHandler,
@@ -72,6 +73,7 @@ import { BoardService } from './presentation/services';
 
 const commandHandlers = [
   CreateBoardHandler,
+  DeleteBoardsByLessonIdsHandler,
   SwitchBoardModeHandler,
   LockBoardHandler,
   UnlockBoardHandler,
@@ -88,6 +90,7 @@ const commandHandlers = [
   SaveCanvasStateHandler,
   SyncBoardDocumentHandler,
   UpsertBoardObjectHandler,
+  DeleteBoardsByLessonIdsHandler,
 ];
 
 const queryHandlers = [

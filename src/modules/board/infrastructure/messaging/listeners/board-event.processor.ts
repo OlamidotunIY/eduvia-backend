@@ -3,6 +3,12 @@ import { Job } from 'bullmq';
 import { Injectable, Logger } from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
 import {
+  BoardCreatedEvent,
+  QuestionAttachedToBoardEvent,
+  QuestionRemovedFromBoardEvent,
+  TeacherMarkSubmittedEvent,
+} from '../../../domain/events';
+import {
   BoardLockedEvent,
   BoardModeChangedEvent,
   BoardSectionAddedEvent,
@@ -11,7 +17,11 @@ import {
   BoardUnlockedEvent,
   LessonCreatedEvent,
 } from '../events';
-import { CreateBoardCommand, SyncBoardDocumentCommand } from '../../../application/commands';
+import {
+  CreateBoardCommand,
+  DeleteBoardsByLessonIdsCommand,
+  SyncBoardDocumentCommand,
+} from '../../../application/commands';
 import { BoardGateway } from '../../../presentation/gateways/board.gateway';
 
 @Processor('board-events')
@@ -118,6 +128,26 @@ export class BoardEventProcessor extends WorkerHost {
         const payload = job.data?.payload ?? job.data;
         if (payload?.boardId && payload?.sectionId) {
           this.boardGateway.broadcastSectionRemoved(payload.boardId, payload.sectionId);
+        }
+        return;
+      }
+
+      case BoardCreatedEvent.name:
+      case QuestionAttachedToBoardEvent.name:
+      case QuestionRemovedFromBoardEvent.name:
+      case TeacherMarkSubmittedEvent.name: {
+        return;
+      }
+
+      case 'ClassroomDeletedEvent': {
+        const payload = job.data?.payload ?? job.data;
+        const lessonIds = Array.isArray(payload?.lessonIds)
+          ? payload.lessonIds
+          : [];
+        if (lessonIds.length > 0) {
+          await this.commandBus.execute(
+            new DeleteBoardsByLessonIdsCommand({ lessonIds }),
+          );
         }
         return;
       }

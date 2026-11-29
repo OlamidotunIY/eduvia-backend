@@ -332,6 +332,13 @@ export class ShareDBBackendService implements OnModuleInit, OnModuleDestroy {
     return this.documents.get(boardId) ?? null;
   }
 
+  public deleteDocument(boardId: string): void {
+    this.documents.delete(boardId);
+    for (const session of this.clients.values()) {
+      session.subscribedBoards.delete(boardId);
+    }
+  }
+
   public getConnectedClientCount(): number {
     return this.clients.size;
   }

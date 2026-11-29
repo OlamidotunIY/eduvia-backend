@@ -31,4 +31,8 @@ export class BoardDocumentService {
   async getBoardSnapshot(boardId: string): Promise<BoardSnapshot | null> {
     return this.shareDBBackend.getDocumentSnapshot(boardId);
   }
+
+  async deleteBoardDocument(boardId: string): Promise<void> {
+    this.shareDBBackend.deleteDocument(boardId);
+  }
 }
