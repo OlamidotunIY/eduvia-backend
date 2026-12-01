@@ -14,6 +14,7 @@ import {
   MarketplaceOrganizationDetailDTO,
   MarketplaceOrganizationDTO,
   MarketplaceSubjectDTO,
+  MarketplaceTeacherProfileDTO,
   MyTeacherApplicationDTO,
 } from '../../application/queries';
 import { OrganizationService } from '../services';
@@ -65,5 +66,16 @@ export class MarketplaceController {
     @Param('organizationId') organizationId: string,
   ): Promise<MarketplaceSubjectDTO[]> {
     return this.organizationService.listMarketplaceOrganizationSubjects(organizationId);
+  }
+
+  @Get('teachers/:userId')
+  @ApiOperation({
+    summary: 'Get public educator portfolio, verified career stats, and affiliated academies',
+  })
+  @ApiOkResponse({ type: MarketplaceTeacherProfileDTO })
+  async getTeacherProfile(
+    @Param('userId') userId: string,
+  ): Promise<MarketplaceTeacherProfileDTO> {
+    return this.organizationService.getMarketplaceTeacherProfile(userId);
   }
 }

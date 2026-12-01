@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
+import { TeacherPortfolioService } from '../../../user/presentation/services';
 import {
   ApproveApplicationDTO,
   ChangeMemberRoleDTO,
@@ -56,6 +57,8 @@ export class OrganizationService {
   constructor(
     private readonly commandBus: CommandBus,
     private readonly queryBus: QueryBus,
+    @Optional()
+    private readonly teacherPortfolioService?: TeacherPortfolioService,
   ) {}
 
   async createOrganization(
@@ -111,6 +114,13 @@ export class OrganizationService {
 
   async listMarketplaceOrganizationSubjects(orgId: string) {
     return this.queryBus.execute(new GetOrganizationSubjectsQuery(orgId, true));
+  }
+
+  async getMarketplaceTeacherProfile(userId: string) {
+    if (!this.teacherPortfolioService) {
+      throw new NotFoundException('Educator profile service is unavailable');
+    }
+    return this.teacherPortfolioService.getPublicTeacherProfile(userId);
   }
 
   async updateProfile(
