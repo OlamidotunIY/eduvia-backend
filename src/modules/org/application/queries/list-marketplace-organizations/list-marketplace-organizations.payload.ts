@@ -112,6 +112,101 @@ export class MarketplaceFaqDTO {
   answer!: string;
 }
 
+export class MarketplaceTeacherAccomplishmentDTO {
+  @ApiProperty()
+  title!: string;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  issuer?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  year?: string | null;
+}
+
+export class MarketplaceTeacherCareerStatsDTO {
+  @ApiProperty()
+  completedLessonsCount!: number;
+
+  @ApiProperty()
+  teachingHours!: number;
+
+  @ApiProperty()
+  studentsTaughtCount!: number;
+
+  @ApiProperty()
+  academiesCount!: number;
+
+  @ApiProperty()
+  reportsSubmittedCount!: number;
+
+  @ApiPropertyOptional({ type: Number, nullable: true })
+  averageRating!: number | null;
+}
+
+export class MarketplaceTeacherAffiliatedAcademyDTO {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty()
+  slug!: string;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  logoUrl!: string | null;
+
+  @ApiProperty()
+  country!: string;
+
+  @ApiProperty()
+  role!: string;
+}
+
+export class MarketplaceTeacherProfileDTO {
+  @ApiProperty()
+  userId!: string;
+
+  @ApiProperty()
+  firstName!: string;
+
+  @ApiProperty()
+  lastName!: string;
+
+  @ApiProperty()
+  fullName!: string;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  avatarUrl!: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  headline!: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  bio!: string | null;
+
+  @ApiProperty()
+  qualification!: string;
+
+  @ApiProperty()
+  yearOfExperience!: number;
+
+  @ApiProperty({ type: [String] })
+  subjects!: string[];
+
+  @ApiProperty({ type: () => [MarketplaceTeacherAccomplishmentDTO] })
+  accomplishments!: MarketplaceTeacherAccomplishmentDTO[];
+
+  @ApiProperty({ type: () => MarketplaceTeacherCareerStatsDTO })
+  careerStats!: MarketplaceTeacherCareerStatsDTO;
+
+  @ApiProperty({ type: () => [MarketplaceTeacherAffiliatedAcademyDTO] })
+  affiliations!: MarketplaceTeacherAffiliatedAcademyDTO[];
+
+  @ApiProperty()
+  memberSince!: string;
+}
+
 export class MarketplaceOrganizationDetailDTO {
   @ApiProperty()
   id!: string;
@@ -169,4 +264,13 @@ export class MarketplaceOrganizationDetailDTO {
 
   @ApiProperty()
   activeClassroomCount!: number;
+
+  @ApiPropertyOptional({
+    type: () => MarketplaceTeacherProfileDTO,
+    nullable: true,
+  })
+  founder?: MarketplaceTeacherProfileDTO | null;
+
+  @ApiPropertyOptional({ type: () => [MarketplaceTeacherProfileDTO] })
+  teachers?: MarketplaceTeacherProfileDTO[];
 }
