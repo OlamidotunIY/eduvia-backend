@@ -39,7 +39,7 @@ import {
   UserMapper,
   UserQueryAdapter,
 } from './infrastructure';
-import { UserController, UserService } from './presentation';
+import { TeacherPortfolioService, UserController, UserService } from './presentation';
 import { UserGateway } from './presentation/gateways/user.gateway';
 
 const CommandHandlers = [
@@ -61,6 +61,7 @@ const QueryHandlers = [GetUserByEmailHandler, GetUserByIdHandler, GetParentStude
     WsJwtGuard,
     UserGateway,
     UserService,
+    TeacherPortfolioService,
     UserMapper,
     ParentProfileMapper,
     StudentProfileMapper,
@@ -76,6 +77,6 @@ const QueryHandlers = [GetUserByEmailHandler, GetUserByIdHandler, GetParentStude
     ...EventProcessors,
     ...QueryHandlers,
   ],
-  exports: [IUserQueryPort, UserGateway],
+  exports: [IUserQueryPort, UserGateway, TeacherPortfolioService],
 })
 export class UserModule {}

@@ -3,7 +3,8 @@ import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { PrismaService } from '@modules/shared';
 import { GetParentStudentsQuery, GetUserByIdQuery } from '../../application';
 import { UpdateUserCommand } from '../../application/commands/update-user';
-import { CompleteUserOnboardingDto, RegisterStudentDto, UpdateUserDto } from '../dto';
+import { CompleteUserOnboardingDto, RegisterStudentDto, UpdateTeacherProfileDto, UpdateUserDto } from '../dto';
+import { TeacherPortfolioService } from './teacher-portfolio.service';
 import { UserId } from '../../domain';
 import { RegisterStudentCommand } from '../../application/commands/register-student';
 import { CompleteUserOnboardingCommand } from '../../application/commands/complete-user-onboarding';
@@ -14,10 +15,19 @@ export class UserService {
     private readonly commandBus: CommandBus,
     private readonly queryBus: QueryBus,
     private readonly prisma: PrismaService,
+    private readonly teacherPortfolioService: TeacherPortfolioService,
   ) {}
 
   async getMe(userId: string) {
     return this.queryBus.execute(new GetUserByIdQuery({ userId }));
+  }
+
+  async getMyTeacherProfile(userId: string) {
+    return this.teacherPortfolioService.getMyTeacherProfile(userId);
+  }
+
+  async updateMyTeacherProfile(userId: string, dto: UpdateTeacherProfileDto) {
+    return this.teacherPortfolioService.updateMyTeacherProfile(userId, dto);
   }
 
   async getParentStudents(parentUserId: string) {
@@ -77,7 +87,7 @@ export class UserService {
       phoneNumber: settings?.phoneNumber ?? null,
       locale: settings?.locale ?? 'en-US',
       appearance: (settings?.appearance as Record<string, unknown>) ?? {
-        theme: 'system',
+        theme: 'light',
         compactMode: false,
         reducedMotion: false,
       },
