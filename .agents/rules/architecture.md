@@ -371,3 +371,10 @@ It MUST NOT export:
 | Domain error | `<Name>Error` | `AuthAccountAlreadySuspendedError` |
 | Domain event | `<Name>Event` | `AuthAccountCreatedEvent` |
 | BullMQ processor | `<module>-events.processor.ts` | `auth-events.processor.ts` |
+
+---
+
+## 10. Git Commit Workflow Rule
+
+- **All completed code and rule edits must be committed immediately in mini chunks before running any test, build, or typecheck script whatsoever.**
+- Do not defer `git commit` until after test scripts run; commit the completed changes first, then execute verification scripts afterward.
