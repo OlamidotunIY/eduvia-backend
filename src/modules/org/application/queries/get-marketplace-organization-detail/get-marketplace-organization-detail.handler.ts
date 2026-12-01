@@ -1,6 +1,7 @@
 import { NotFoundException, Optional } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 import { PrismaService } from '@modules/shared';
+import { TeacherPortfolioService } from '../../../../user/presentation/services';
 import { GetMarketplaceOrganizationDetailQuery } from './get-marketplace-organization-detail.query';
 import { MarketplaceOrganizationDetailDTO } from '../list-marketplace-organizations/list-marketplace-organizations.payload';
 import {
@@ -20,6 +21,8 @@ export class GetMarketplaceOrganizationDetailHandler
     private readonly orgSubjectRepository?: IOrganizationSubjectRepository,
     @Optional()
     private readonly prisma?: PrismaService,
+    @Optional()
+    private readonly teacherPortfolioService?: TeacherPortfolioService,
   ) {}
 
   async execute(
@@ -51,7 +54,13 @@ export class GetMarketplaceOrganizationDetailHandler
       subjects.map((subject) => [subject.getId(), subject.name]),
     );
 
-    const [plans, teacherCount, activeClassroomCount, studentRows] = this.prisma
+    const [
+      plans,
+      teacherCount,
+      activeClassroomCount,
+      studentRows,
+      memberRows,
+    ] = this.prisma
       ? await Promise.all([
           this.prisma.subscriptionPlan.findMany({
             where: { orgId, isActive: true },
@@ -68,8 +77,36 @@ export class GetMarketplaceOrganizationDetailHandler
             select: { studentId: true },
             distinct: ['studentId'],
           }),
+          this.prisma.organizationMembership?.findMany
+            ? this.prisma.organizationMembership.findMany({
+                where: { orgId, status: 'active' },
+                select: { userId: true },
+                take: 12,
+              })
+            : Promise.resolve([]),
         ])
-      : [[], 0, 0, []];
+      : [[], 0, 0, [], []];
+
+    const ownerId =
+      typeof organization.ownerId === 'string' && organization.ownerId.trim()
+        ? organization.ownerId.trim()
+        : null;
+    const memberUserIds = memberRows
+      .map((row) => row.userId)
+      .filter((id): id is string => typeof id === 'string' && id.trim().length > 0);
+    const portfolioIds = Array.from(
+      new Set([...(ownerId ? [ownerId] : []), ...memberUserIds]),
+    );
+
+    const portfolioMap =
+      this.teacherPortfolioService && portfolioIds.length > 0
+        ? await this.teacherPortfolioService.getTeacherProfilesMap(portfolioIds)
+        : new Map();
+
+    const founder = ownerId ? (portfolioMap.get(ownerId) ?? null) : null;
+    const teachers = memberUserIds
+      .map((uid) => portfolioMap.get(uid))
+      .filter((item): item is NonNullable<typeof item> => Boolean(item));
 
     return {
       id: orgId,
@@ -107,6 +144,8 @@ export class GetMarketplaceOrganizationDetailHandler
       teacherCount,
       studentCount: studentRows.length,
       activeClassroomCount,
+      founder,
+      teachers,
     };
   }
 }
