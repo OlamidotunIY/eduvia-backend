@@ -115,6 +115,29 @@ export class RejectAiProposalRequestDto {
   reason?: string;
 }
 
+export class ResumeTeacherAiTurnRequestDto {
+  @ApiProperty({ enum: ['approve', 'edit', 'reject'] })
+  @IsString()
+  @IsNotEmpty()
+  decision: 'approve' | 'edit' | 'reject';
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  editedArguments?: Record<string, any>;
+
+  @ApiPropertyOptional({ maxLength: 500 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  feedback?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  metadata?: Record<string, any>;
+}
+
 export class UpsertAiDelegationPolicyRequestDto {
   @ApiProperty({ enum: AiDelegationMode })
   @IsEnum(AiDelegationMode)

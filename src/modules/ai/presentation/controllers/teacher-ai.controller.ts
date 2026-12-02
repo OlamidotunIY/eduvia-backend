@@ -82,11 +82,15 @@ import {
   ListAiDelegationPoliciesQuery,
   ListKnowledgeDocumentsQuery,
 } from '../../application/queries';
-import { EduviaAiClientService } from '../../infrastructure/services';
+import {
+  AiServiceAuthService,
+  EduviaAiClientService,
+} from '../../infrastructure/services';
 import {
   CreateAiConversationRequestDto,
   IngestKnowledgeDocumentRequestDto,
   RejectAiProposalRequestDto,
+  ResumeTeacherAiTurnRequestDto,
   SendTeacherAiMessageRequestDto,
   SendTeacherVoiceTurnRequestDto,
   UpsertAiDelegationPolicyRequestDto,
@@ -107,6 +111,8 @@ export class TeacherAiController {
     private readonly billingQueryPort?: IBillingQueryPort,
     @Optional()
     private readonly userGateway?: UserGateway,
+    @Optional()
+    private readonly aiAuthService?: AiServiceAuthService,
   ) {}
 
   private requireOrgId(
@@ -511,6 +517,148 @@ export class TeacherAiController {
             `event: error\ndata: ${JSON.stringify({ message: (error as Error).message })}\n\n`,
           );
         }
+      }
+    } finally {
+      req.off('close', handleClientClose);
+      reader?.releaseLock();
+      if (!res.writableEnded) {
+        res.end();
+      }
+    }
+  }
+
+  @Post('conversations/:conversationId/resume')
+  @AllowWithoutAiQuota()
+  @RequireOrganizationPermissions(OrganizationPermission.AI_ASSISTANT_USE)
+  public async resumeConversationTurn(
+    @Param('organizationId') paramOrgId: string,
+    @Param('conversationId') conversationId: string,
+    @CurrentOrganizationId() currentOrgId: string | undefined,
+    @CurrentUser() user: CurrentUserPayload,
+    @CurrentOrganizationAuthorization()
+    auth: OrganizationAuthorizationDTO | undefined,
+    @Body() dto: ResumeTeacherAiTurnRequestDto,
+  ) {
+    const orgId = this.requireOrgId(paramOrgId, currentOrgId);
+    const teacherId = user.userId || user.sub;
+    const correlationId = `resume-${conversationId}-${Date.now()}`;
+    const teacherContextToken = this.aiAuthService?.mintTeacherContextToken({
+      teacherId,
+      orgId,
+      conversationId,
+      sessionId: user.sessionId ?? null,
+      correlationId,
+      permissionsSnapshot: auth?.permissions ?? [],
+      billingTier: 'standard',
+    });
+    if (!teacherContextToken) {
+      throw new BadRequestException('AI service auth is not configured.');
+    }
+
+    const result = await this.aiClient.resumeTurn({
+      conversationId,
+      decision: dto.decision,
+      editedArguments: dto.editedArguments,
+      feedback: dto.feedback,
+      correlationId,
+      teacherContextToken,
+      metadata: dto.metadata ?? {},
+    });
+
+    if (result.assistantMessage && !result.interrupted) {
+      await this.commandBus.execute(
+        new AppendAiMessageCommand(
+          conversationId,
+          orgId,
+          teacherId,
+          AiMessageRole.ASSISTANT,
+          result.assistantMessage,
+          AiInputMode.TEXT,
+          {
+            citations: result.citations,
+            toolExecutionsSummary: result.toolExecutionsSummary,
+            usage: result.usage,
+            provider: result.provider,
+            model: result.model,
+            finishReason: result.finishReason,
+            correlationId,
+          },
+          result.summaryUpdate ?? undefined,
+        ),
+      );
+    }
+
+    return result;
+  }
+
+  @Post('conversations/:conversationId/resume/stream')
+  @AllowWithoutAiQuota()
+  @RequireOrganizationPermissions(OrganizationPermission.AI_ASSISTANT_USE)
+  public async streamResumeConversationTurn(
+    @Param('organizationId') paramOrgId: string,
+    @Param('conversationId') conversationId: string,
+    @CurrentOrganizationId() currentOrgId: string | undefined,
+    @CurrentUser() user: CurrentUserPayload,
+    @CurrentOrganizationAuthorization()
+    auth: OrganizationAuthorizationDTO | undefined,
+    @Body() dto: ResumeTeacherAiTurnRequestDto,
+    @Req() req: Request,
+    @Res() res: Response,
+  ): Promise<void> {
+    const orgId = this.requireOrgId(paramOrgId, currentOrgId);
+    const teacherId = user.userId || user.sub;
+    const correlationId = `resume-${conversationId}-${Date.now()}`;
+    const teacherContextToken = this.aiAuthService?.mintTeacherContextToken({
+      teacherId,
+      orgId,
+      conversationId,
+      sessionId: user.sessionId ?? null,
+      correlationId,
+      permissionsSnapshot: auth?.permissions ?? [],
+      billingTier: 'standard',
+    });
+    if (!teacherContextToken) {
+      throw new BadRequestException('AI service auth is not configured.');
+    }
+
+    res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders?.();
+
+    const upstreamAbort = new AbortController();
+    const handleClientClose = () => upstreamAbort.abort();
+    req.on('close', handleClientClose);
+    let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
+    const decoder = new TextDecoder();
+
+    try {
+      const upstream = await this.aiClient.streamResumeTurn(
+        {
+          conversationId,
+          decision: dto.decision,
+          editedArguments: dto.editedArguments,
+          feedback: dto.feedback,
+          correlationId,
+          teacherContextToken,
+          metadata: dto.metadata ?? {},
+        },
+        upstreamAbort.signal,
+      );
+      reader = upstream.getReader();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) {
+          break;
+        }
+        res.write(decoder.decode(value, { stream: true }));
+      }
+    } catch (error) {
+      if (!upstreamAbort.signal.aborted && !res.writableEnded) {
+        res.write(
+          `event: error\ndata: ${JSON.stringify({ message: (error as Error).message })}\n\n`,
+        );
       }
     } finally {
       req.off('close', handleClientClose);

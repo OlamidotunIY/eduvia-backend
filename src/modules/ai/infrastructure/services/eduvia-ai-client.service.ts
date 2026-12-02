@@ -31,12 +31,35 @@ export interface AgentUsageDto {
   latencyMs: number;
 }
 
+export interface AgentInterruptSummaryDto {
+  interruptId: string;
+  toolName: string;
+  arguments: Record<string, any>;
+  humanSummary: string;
+  riskLevel?: string | null;
+  allowedDecisions: Array<'approve' | 'edit' | 'reject'>;
+}
+
+export interface ResumeAgentTurnRemoteRequest {
+  conversationId: string;
+  decision: 'approve' | 'edit' | 'reject';
+  editedArguments?: Record<string, any> | null;
+  feedback?: string | null;
+  correlationId: string;
+  teacherContextToken: string;
+  maxAllowedTier?: AiModelTierLevel;
+  permittedTools?: Array<Record<string, any>> | null;
+  metadata?: Record<string, any>;
+}
+
 export interface AgentTurnRemoteResponse {
   conversationId: string;
   assistantMessage: string;
   citations: Array<Record<string, any>>;
   proposalsCreated: Array<Record<string, any>>;
   toolExecutionsSummary: Array<Record<string, any>>;
+  interrupts?: AgentInterruptSummaryDto[];
+  interrupted?: boolean;
   usage: AgentUsageDto;
   provider: string;
   model: string;
@@ -179,10 +202,39 @@ export class EduviaAiClientService {
     );
 
     const data = (await response.json()) as Record<string, any>;
-    const usage = (data.usage ?? {}) as Record<string, any>;
+    return this.mapAgentTurnResponse(data, req.conversationId, req.correlationId);
+  }
 
+  private mapInterrupts(raw: unknown): AgentInterruptSummaryDto[] {
+    if (!Array.isArray(raw)) {
+      return [];
+    }
+    return raw
+      .filter((item): item is Record<string, any> => item !== null && typeof item === 'object')
+      .map((item) => ({
+        interruptId: String(item.interrupt_id ?? ''),
+        toolName: String(item.tool_name ?? ''),
+        arguments:
+          item.arguments && typeof item.arguments === 'object'
+            ? (item.arguments as Record<string, any>)
+            : {},
+        humanSummary: String(item.human_summary ?? ''),
+        riskLevel: typeof item.risk_level === 'string' ? item.risk_level : null,
+        allowedDecisions: Array.isArray(item.allowed_decisions)
+          ? item.allowed_decisions
+          : ['approve', 'edit', 'reject'],
+      }));
+  }
+
+  private mapAgentTurnResponse(
+    data: Record<string, any>,
+    fallbackConversationId: string,
+    fallbackCorrelationId: string,
+  ): AgentTurnRemoteResponse {
+    const usage = (data.usage ?? {}) as Record<string, any>;
+    const interrupts = this.mapInterrupts(data.interrupts);
     return {
-      conversationId: String(data.conversation_id ?? req.conversationId),
+      conversationId: String(data.conversation_id ?? fallbackConversationId),
       assistantMessage: String(data.assistant_message ?? ''),
       citations: Array.isArray(data.citations) ? data.citations : [],
       proposalsCreated: Array.isArray(data.proposals_created)
@@ -191,6 +243,8 @@ export class EduviaAiClientService {
       toolExecutionsSummary: Array.isArray(data.tool_executions_summary)
         ? data.tool_executions_summary
         : [],
+      interrupts,
+      interrupted: Boolean(data.interrupted) || interrupts.length > 0,
       usage: {
         inputTokens: Number(usage.input_tokens ?? 0),
         outputTokens: Number(usage.output_tokens ?? 0),
@@ -204,8 +258,93 @@ export class EduviaAiClientService {
       outOfScope: Boolean(data.out_of_scope),
       summaryUpdate:
         typeof data.summary_update === 'string' ? data.summary_update : null,
-      correlationId: String(data.correlation_id ?? req.correlationId),
+      correlationId: String(data.correlation_id ?? fallbackCorrelationId),
     };
+  }
+
+  private buildResumePayload(req: ResumeAgentTurnRemoteRequest): Record<string, any> {
+    const payload: Record<string, any> = {
+      conversation_id: req.conversationId,
+      decision: req.decision,
+      correlation_id: req.correlationId,
+      metadata: req.metadata ?? {},
+    };
+    if (req.editedArguments) {
+      payload.edited_arguments = req.editedArguments;
+    }
+    if (req.feedback) {
+      payload.feedback = req.feedback;
+    }
+    if (req.maxAllowedTier) {
+      payload.max_allowed_tier = req.maxAllowedTier;
+    }
+    if (req.permittedTools) {
+      payload.permitted_tools = req.permittedTools;
+    }
+    return payload;
+  }
+
+  public async resumeTurn(
+    req: ResumeAgentTurnRemoteRequest,
+  ): Promise<AgentTurnRemoteResponse> {
+    const path = '/v1/agent/turn/resume';
+    const payload = this.buildResumePayload(req);
+    const headers = this.authService.signOutboundHeaders({
+      method: 'POST',
+      path,
+      body: payload,
+      correlationId: req.correlationId,
+      teacherContextToken: req.teacherContextToken,
+    });
+    headers['Content-Type'] = 'application/json';
+    headers['Accept'] = 'application/json';
+
+    const response = await this.performFetch(
+      `${this.baseUrl}${path}`,
+      {
+        method: 'POST',
+        headers,
+        body: canonicalJson(payload),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      },
+      path,
+    );
+    const data = (await response.json()) as Record<string, any>;
+    return this.mapAgentTurnResponse(data, req.conversationId, req.correlationId);
+  }
+
+  public async streamResumeTurn(
+    req: ResumeAgentTurnRemoteRequest,
+    externalSignal?: AbortSignal,
+  ): Promise<ReadableStream<Uint8Array>> {
+    const path = '/v1/agent/turn/resume/stream';
+    const payload = this.buildResumePayload(req);
+    const headers = this.authService.signOutboundHeaders({
+      method: 'POST',
+      path,
+      body: payload,
+      correlationId: req.correlationId,
+      teacherContextToken: req.teacherContextToken,
+    });
+    headers['Content-Type'] = 'application/json';
+    headers['Accept'] = 'text/event-stream';
+
+    const response = await this.performFetch(
+      `${this.baseUrl}${path}`,
+      {
+        method: 'POST',
+        headers,
+        body: canonicalJson(payload),
+        signal: externalSignal ?? AbortSignal.timeout(Math.max(this.timeoutMs, 45_000)),
+      },
+      path,
+    );
+    if (!response.body) {
+      throw new BadGatewayException(
+        'eduvia-ai resume SSE stream returned an empty response body.',
+      );
+    }
+    return response.body;
   }
 
   public async streamTurn(
