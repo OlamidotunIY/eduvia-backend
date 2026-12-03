@@ -7,7 +7,9 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import { AuthGuard } from '@modules/shared';
+import { SubscriptionPlanDto } from '../../application/queries';
 import { BillingService } from '../services/billing.service';
 import {
   SetupOrgBillingDto,
@@ -15,6 +17,7 @@ import {
   ConnectPayPalDto,
   UpgradeOrgTierDto,
   CreateSubscriptionPlanDto,
+  CreateSubscriptionPlanResponseDto,
   AddPlanDiscountDto,
   PurchaseAiTokenPackDto,
 } from '../dto';
@@ -80,18 +83,20 @@ export class OrgBillingController {
   }
 
   @Get('subscription-plans')
+  @ApiOkResponse({ type: SubscriptionPlanDto, isArray: true })
   async listSubscriptionPlans(
     @Param('orgId') orgId: string,
     @Query('activeOnly') activeOnly?: string,
-  ) {
+  ): Promise<SubscriptionPlanDto[]> {
     return this.billingService.listOrgSubscriptionPlans(orgId, activeOnly === 'true');
   }
 
   @Post('subscription-plans')
+  @ApiCreatedResponse({ type: CreateSubscriptionPlanResponseDto })
   async createSubscriptionPlan(
     @Param('orgId') orgId: string,
     @Body() dto: CreateSubscriptionPlanDto,
-  ) {
+  ): Promise<CreateSubscriptionPlanResponseDto> {
     return this.billingService.createSubscriptionPlan(orgId, dto);
   }
 

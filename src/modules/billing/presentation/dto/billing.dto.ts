@@ -36,6 +36,10 @@ export class CreateSubscriptionPlanDto {
   lessonsPerInterval!: number;
 }
 
+export class CreateSubscriptionPlanResponseDto {
+  id!: string;
+}
+
 export class AddPlanDiscountDto {
   type!: DiscountType;
   amount!: number;

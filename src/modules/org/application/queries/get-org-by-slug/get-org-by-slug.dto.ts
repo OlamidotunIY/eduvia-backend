@@ -1,4 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { OrganizationFaqItemDTO } from '../../../presentation/dto/update-organization.dto';
 
 export class OrganizationPublicProfileDTO {
   @ApiProperty()
@@ -19,8 +20,8 @@ export class OrganizationPublicProfileDTO {
   @ApiPropertyOptional({ type: String, nullable: true })
   coverImageUrl!: string | null;
 
-  @ApiProperty({ type: () => Array })
-  marketplaceFaqs!: Array<{ question: string; answer: string }>;
+  @ApiProperty({ type: () => [OrganizationFaqItemDTO] })
+  marketplaceFaqs!: OrganizationFaqItemDTO[];
 
   @ApiPropertyOptional({ type: String, nullable: true })
   websiteUrl!: string | null;

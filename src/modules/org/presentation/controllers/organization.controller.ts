@@ -39,6 +39,7 @@ import {
 import { OrganizationService } from '../services';
 import { ApplicationStatus, OrganizationPermission } from '../../domain';
 import {
+  OrganizationMemberDTO,
   OrganizationPublicProfileDTO,
   TeacherApplicationDTO,
 } from '../../application/queries';
@@ -325,11 +326,12 @@ export class OrganizationController {
 
   @UseGuards(AuthGuard, OrganizationPermissionGuard)
   @RequireOrganizationPermissions(OrganizationPermission.MEMBERS_READ)
+  @ApiOkResponse({ type: OrganizationMemberDTO, isArray: true })
   @Get(':organizationId/members')
   async getMembers(
     @CurrentUser() currentUser: CurrentUserPayload,
     @Param('organizationId') organizationId: string,
-  ) {
+  ): Promise<OrganizationMemberDTO[]> {
     return this.organizationService.getMembers(
       organizationId,
       currentUser.userId,

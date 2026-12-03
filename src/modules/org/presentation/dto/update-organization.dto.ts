@@ -1,4 +1,4 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsArray,
@@ -9,9 +9,11 @@ import {
 } from 'class-validator';
 
 export class OrganizationFaqItemDTO {
+  @ApiProperty()
   @IsString()
   question!: string;
 
+  @ApiProperty()
   @IsString()
   answer!: string;
 }
