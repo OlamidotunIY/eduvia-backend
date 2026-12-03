@@ -1,16 +1,45 @@
-export interface CurriculumNodeDto {
-  id: string;
-  curriculumId: string;
-  parentNodeId: string | null;
-  nodeType: string;
-  name: string;
-  code: string | null;
-  description: string | null;
-  gradeLevel: string | null;
-  depth: number;
-  path: string;
-  isLeaf: boolean;
-  isActive: boolean;
-  createdAt: Date;
-  updatedAt: Date;
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+
+export class CurriculumNodeDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  curriculumId!: string;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  parentNodeId!: string | null;
+
+  @ApiProperty()
+  nodeType!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  code!: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  description!: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  gradeLevel!: string | null;
+
+  @ApiProperty()
+  depth!: number;
+
+  @ApiProperty()
+  path!: string;
+
+  @ApiProperty()
+  isLeaf!: boolean;
+
+  @ApiProperty()
+  isActive!: boolean;
+
+  @ApiProperty()
+  createdAt!: Date;
+
+  @ApiProperty()
+  updatedAt!: Date;
 }
