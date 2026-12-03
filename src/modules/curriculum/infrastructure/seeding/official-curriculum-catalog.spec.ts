@@ -1,3 +1,4 @@
+import { validate as validateUuid, version as uuidVersion } from 'uuid';
 import {
   collectPlatformSubjectCodes,
   deterministicNodeId,
@@ -15,9 +16,10 @@ describe('Official curriculum catalog integrity', () => {
     for (const profile of officialCurriculumCatalog) {
       expect(profile.countryCode).toMatch(/^[A-Z]{2,3}$/);
       expect(profile.jurisdictionCode.length).toBeGreaterThanOrEqual(2);
-      expect(deterministicProfileId(profile.shortCode)).toBe(
-        deterministicProfileId(profile.shortCode),
-      );
+      const profileId = deterministicProfileId(profile.shortCode);
+      expect(profileId).toBe(deterministicProfileId(profile.shortCode));
+      expect(validateUuid(profileId)).toBe(true);
+      expect(uuidVersion(profileId)).toBe(7);
 
       const seenCodes = new Set<string>();
       const pathsByCode = new Map<string, string>();
@@ -30,6 +32,8 @@ describe('Official curriculum catalog integrity', () => {
         expect(node.name.length).toBeLessThanOrEqual(300);
 
         const nodeId = deterministicNodeId(profile.shortCode, node.code);
+        expect(validateUuid(nodeId)).toBe(true);
+        expect(uuidVersion(nodeId)).toBe(7);
         let path: string;
         if (node.parentCode) {
           const parentPath = pathsByCode.get(node.parentCode);

@@ -10,7 +10,7 @@ import {
 } from './catalog/seed-helpers';
 import { officialCurriculumCatalog } from './official-mathematics-catalog.seed.data';
 
-const OFFICIAL_CURRICULUM_SEED_KEY = 'official-curriculum-catalog-v2-ca-on-gr10';
+const OFFICIAL_CURRICULUM_SEED_KEY = 'official-curriculum-catalog-v3-ca-on-gr10';
 
 /** Runs in the application pod after the migration init-container completes. */
 @Injectable()

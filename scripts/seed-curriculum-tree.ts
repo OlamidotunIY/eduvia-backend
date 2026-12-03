@@ -28,7 +28,7 @@ if (
   );
 }
 
-const OFFICIAL_CURRICULUM_SEED_KEY = 'official-curriculum-catalog-v2-ca-on-gr10';
+const OFFICIAL_CURRICULUM_SEED_KEY = 'official-curriculum-catalog-v3-ca-on-gr10';
 
 async function main(): Promise<void> {
   const connection = await mariadb.createConnection({

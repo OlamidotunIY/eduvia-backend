@@ -1,13 +1,15 @@
 import { createHash } from 'node:crypto';
 import type { OfficialCurriculumNodeSeed } from './types';
 
-function uuidv5(name: string, namespace: string): string {
+function deterministicUuidV7(name: string, namespace: string): string {
   const namespaceBytes = Buffer.from(namespace.replace(/-/g, ''), 'hex');
-  const hash = createHash('sha1')
+  const hash = createHash('sha256')
     .update(namespaceBytes)
     .update(name, 'utf8')
     .digest();
-  hash[6] = (hash[6] & 0x0f) | 0x50;
+  // Set RFC 9562 UUIDv7 version nibble (7) and variant bits (10xx) so
+  // BaseEntityId / uuid.version(id) === 7 passes across domain reconstitution.
+  hash[6] = (hash[6] & 0x0f) | 0x70;
   hash[8] = (hash[8] & 0x3f) | 0x80;
   const hex = hash.subarray(0, 16).toString('hex');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20, 32)}`;
@@ -78,11 +80,14 @@ export const PLATFORM_SUBJECT_DEFAULTS: Record<
 };
 
 export function deterministicProfileId(shortCode: string): string {
-  return uuidv5(`profile:${shortCode.trim().toUpperCase()}`, CURRICULUM_UUID_NAMESPACE);
+  return deterministicUuidV7(
+    `profile:${shortCode.trim().toUpperCase()}`,
+    CURRICULUM_UUID_NAMESPACE,
+  );
 }
 
 export function deterministicNodeId(shortCode: string, nodeCode: string): string {
-  return uuidv5(
+  return deterministicUuidV7(
     `node:${shortCode.trim().toUpperCase()}:${nodeCode.trim()}`,
     CURRICULUM_UUID_NAMESPACE,
   );
