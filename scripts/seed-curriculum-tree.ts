@@ -42,11 +42,11 @@ async function main(): Promise<void> {
   });
 
   try {
-    const [target] = await connection.query<{ database: string }[]>(
-      'SELECT DATABASE() AS database',
+    const [target] = await connection.query<{ dbName: string }[]>(
+      'SELECT DATABASE() AS dbName',
     );
     console.log(
-      `${isResetMode ? 'Resetting' : 'Upserting'} platform curriculum in database: ${target?.database ?? '<unknown>'}`,
+      `${isResetMode ? 'Resetting' : 'Upserting'} platform curriculum in database: ${target?.dbName ?? '<unknown>'}`,
     );
 
     const subjectIdByCode = new Map<string, string>();
