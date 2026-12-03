@@ -4,11 +4,15 @@ import {
   IsArray,
   IsBoolean,
   IsEnum,
+  IsIn,
+  IsInt,
   IsNotEmpty,
   IsObject,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
+  Min,
   ValidateNested,
 } from 'class-validator';
 import {
@@ -58,6 +62,72 @@ export class UiContextSnapshotDto {
   viewport?: Record<string, number>;
 }
 
+export const AI_CONTEXT_CATEGORIES = [
+  'classroom',
+  'lesson',
+  'curriculum',
+  'assessment',
+  'question',
+  'subject',
+  'report',
+  'student',
+] as const;
+
+export type AiContextCategory = (typeof AI_CONTEXT_CATEGORIES)[number];
+
+export class AiContextAttachmentDto {
+  @ApiProperty({ example: 'cls-1' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(128)
+  id: string;
+
+  @ApiProperty({ example: 'SS2A Mathematics' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(255)
+  label: string;
+
+  @ApiProperty({ enum: AI_CONTEXT_CATEGORIES, example: 'classroom' })
+  @IsIn(AI_CONTEXT_CATEGORIES)
+  category: AiContextCategory;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsObject()
+  metadata?: Record<string, any>;
+}
+
+export class AiAttachmentDto {
+  @ApiProperty({ example: 'lesson-notes.md' })
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(255)
+  name: string;
+
+  @ApiPropertyOptional({ example: 'text/markdown' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(128)
+  mimeType?: string;
+
+  @ApiPropertyOptional({ example: 2048 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10_000_000)
+  sizeBytes?: number;
+
+  @ApiPropertyOptional({ maxLength: 50000 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(50000)
+  textContent?: string;
+}
+
+export const AI_EFFORT_LEVELS = ['low', 'medium', 'high'] as const;
+export type AiEffortLevel = (typeof AI_EFFORT_LEVELS)[number];
+
 export class SendTeacherAiMessageRequestDto {
   @ApiProperty({ maxLength: 8000 })
   @IsString()
@@ -70,11 +140,30 @@ export class SendTeacherAiMessageRequestDto {
   @IsEnum(AiInputMode)
   inputMode?: AiInputMode;
 
+  @ApiPropertyOptional({ enum: AI_EFFORT_LEVELS, default: 'medium' })
+  @IsOptional()
+  @IsIn(AI_EFFORT_LEVELS)
+  effort?: AiEffortLevel;
+
   @ApiPropertyOptional({ type: UiContextSnapshotDto })
   @IsOptional()
   @ValidateNested()
   @Type(() => UiContextSnapshotDto)
   uiContext?: UiContextSnapshotDto;
+
+  @ApiPropertyOptional({ type: [AiContextAttachmentDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AiContextAttachmentDto)
+  contexts?: AiContextAttachmentDto[];
+
+  @ApiPropertyOptional({ type: [AiAttachmentDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AiAttachmentDto)
+  attachments?: AiAttachmentDto[];
 
   @ApiPropertyOptional()
   @IsOptional()

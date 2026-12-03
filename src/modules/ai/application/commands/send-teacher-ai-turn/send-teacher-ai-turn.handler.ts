@@ -141,6 +141,7 @@ export class SendTeacherAiTurnHandler
         conversationId: conversation.id.unpack(),
         message: command.message,
         inputMode: command.inputMode,
+        effort: command.effort,
         correlationId,
         teacherContextToken,
         maxAllowedTier: isFreeTierWithoutPaidTopup
@@ -150,6 +151,8 @@ export class SendTeacherAiTurnHandler
         permittedTools: isFreeTierWithoutPaidTopup
           ? []
           : (toolsCatalog?.tools ?? null),
+        contexts: command.contexts,
+        attachments: command.attachments,
         metadata: command.metadata,
       });
 

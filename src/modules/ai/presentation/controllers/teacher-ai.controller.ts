@@ -129,13 +129,18 @@ export class TeacherAiController {
   private buildTurnMetadata(
     metadata?: Record<string, any>,
     uiContext?: Record<string, any>,
+    extra?: {
+      effort?: string;
+      contexts?: Array<Record<string, any>>;
+      attachments?: Array<Record<string, any>>;
+    },
   ): Record<string, any> {
-    if (!uiContext) {
-      return metadata ?? {};
-    }
     return {
       ...metadata,
-      uiContext,
+      ...(uiContext ? { uiContext } : {}),
+      ...(extra?.effort ? { effort: extra.effort } : {}),
+      ...(extra?.contexts?.length ? { contexts: extra.contexts } : {}),
+      ...(extra?.attachments?.length ? { attachments: extra.attachments } : {}),
     };
   }
 
@@ -283,7 +288,19 @@ export class TeacherAiController {
         dto.inputMode ?? AiInputMode.TEXT,
         auth?.permissions ?? [],
         user.sessionId ?? null,
-        this.buildTurnMetadata(dto.metadata, dto.uiContext as Record<string, any> | undefined),
+        this.buildTurnMetadata(
+          dto.metadata,
+          dto.uiContext as Record<string, any> | undefined,
+          {
+            effort: dto.effort,
+            contexts: dto.contexts as Array<Record<string, any>> | undefined,
+            attachments: dto.attachments as Array<Record<string, any>> | undefined,
+          },
+        ),
+        undefined,
+        dto.effort,
+        dto.contexts as Array<Record<string, any>> | undefined,
+        dto.attachments as Array<Record<string, any>> | undefined,
       ),
     );
   }
@@ -315,7 +332,19 @@ export class TeacherAiController {
         auth?.permissions ?? [],
         user.sessionId ?? null,
         undefined,
-        this.buildTurnMetadata(dto.metadata, dto.uiContext as Record<string, any> | undefined),
+        this.buildTurnMetadata(
+          dto.metadata,
+          dto.uiContext as Record<string, any> | undefined,
+          {
+            effort: dto.effort,
+            contexts: dto.contexts as Array<Record<string, any>> | undefined,
+            attachments: dto.attachments as Array<Record<string, any>> | undefined,
+          },
+        ),
+        undefined,
+        dto.effort,
+        dto.contexts as Array<Record<string, any>> | undefined,
+        dto.attachments as Array<Record<string, any>> | undefined,
       ),
     );
   }
@@ -341,6 +370,11 @@ export class TeacherAiController {
     const turnMetadata = this.buildTurnMetadata(
       dto.metadata,
       dto.uiContext as Record<string, any> | undefined,
+      {
+        effort: dto.effort,
+        contexts: dto.contexts as Array<Record<string, any>> | undefined,
+        attachments: dto.attachments as Array<Record<string, any>> | undefined,
+      },
     );
     const prepared: PreparedTeacherAiStreamResult =
       await this.commandBus.execute(
@@ -384,11 +418,14 @@ export class TeacherAiController {
           conversationId: prepared.conversationId,
           message: dto.message,
           inputMode,
+          effort: dto.effort,
           correlationId: prepared.correlationId,
           teacherContextToken: prepared.teacherContextToken,
           maxAllowedTier: prepared.maxAllowedTier,
           preloadedContext: prepared.preloadedContext,
           permittedTools: prepared.permittedTools,
+          contexts: dto.contexts as Array<Record<string, any>> | undefined,
+          attachments: dto.attachments as Array<Record<string, any>> | undefined,
           metadata: turnMetadata,
         },
         upstreamAbort.signal,

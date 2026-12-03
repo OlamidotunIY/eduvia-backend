@@ -15,18 +15,23 @@ export interface RunAgentTurnRemoteRequest {
   conversationId: string;
   message: string;
   inputMode: 'text' | 'voice';
+  effort?: AiModelTierLevel;
   correlationId: string;
   teacherContextToken: string;
   maxAllowedTier?: AiModelTierLevel;
   preloadedContext?: Record<string, any> | null;
   permittedTools?: Array<Record<string, any>> | null;
+  contexts?: Array<Record<string, any>>;
+  attachments?: Array<Record<string, any>>;
   metadata?: Record<string, any>;
 }
 
 export interface AgentUsageDto {
   inputTokens: number;
   outputTokens: number;
+  reasoningTokens?: number;
   totalTokens: number;
+  contextLimit?: number;
   estimatedCostUsd: number;
   latencyMs: number;
 }
@@ -159,6 +164,7 @@ export class EduviaAiClientService {
       conversation_id: req.conversationId,
       message: req.message,
       input_mode: req.inputMode,
+      effort: req.effort ?? 'medium',
       correlation_id: req.correlationId,
       metadata: req.metadata ?? {},
     };
@@ -170,6 +176,12 @@ export class EduviaAiClientService {
     }
     if (req.permittedTools) {
       payload.permitted_tools = req.permittedTools;
+    }
+    if (req.contexts?.length) {
+      payload.contexts = req.contexts;
+    }
+    if (req.attachments?.length) {
+      payload.attachments = req.attachments;
     }
     return payload;
   }
@@ -248,7 +260,9 @@ export class EduviaAiClientService {
       usage: {
         inputTokens: Number(usage.input_tokens ?? 0),
         outputTokens: Number(usage.output_tokens ?? 0),
+        reasoningTokens: Number(usage.reasoning_tokens ?? 0),
         totalTokens: Number(usage.total_tokens ?? 0),
+        contextLimit: Number(usage.context_limit ?? 128000),
         estimatedCostUsd: Number(usage.estimated_cost_usd ?? 0),
         latencyMs: Number(usage.latency_ms ?? 0),
       },
@@ -533,7 +547,9 @@ export class EduviaAiClientService {
       usage: {
         inputTokens: Number(usage.input_tokens ?? 0),
         outputTokens: Number(usage.output_tokens ?? 0),
+        reasoningTokens: Number(usage.reasoning_tokens ?? 0),
         totalTokens: Number(usage.total_tokens ?? 0),
+        contextLimit: Number(usage.context_limit ?? 128000),
         estimatedCostUsd: Number(usage.estimated_cost_usd ?? 0),
         latencyMs: Number(usage.latency_ms ?? 0),
       },

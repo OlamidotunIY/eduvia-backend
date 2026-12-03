@@ -1,3 +1,4 @@
+import type { AiModelTierLevel } from '@modules/shared';
 import { AiInputMode } from '../../../domain';
 
 export class SendTeacherAiTurnCommand {
@@ -11,5 +12,8 @@ export class SendTeacherAiTurnCommand {
     public readonly sessionId?: string | null,
     public readonly metadata?: Record<string, any>,
     public readonly correlationId?: string,
+    public readonly effort?: AiModelTierLevel,
+    public readonly contexts?: Array<Record<string, any>>,
+    public readonly attachments?: Array<Record<string, any>>,
   ) {}
 }
