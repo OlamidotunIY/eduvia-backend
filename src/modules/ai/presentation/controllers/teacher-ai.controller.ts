@@ -335,16 +335,7 @@ export class TeacherAiController {
         this.buildTurnMetadata(
           dto.metadata,
           dto.uiContext as Record<string, any> | undefined,
-          {
-            effort: dto.effort,
-            contexts: dto.contexts as Array<Record<string, any>> | undefined,
-            attachments: dto.attachments as Array<Record<string, any>> | undefined,
-          },
         ),
-        undefined,
-        dto.effort,
-        dto.contexts as Array<Record<string, any>> | undefined,
-        dto.attachments as Array<Record<string, any>> | undefined,
       ),
     );
   }
