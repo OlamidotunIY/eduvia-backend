@@ -25,6 +25,7 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "seed:platform-catalog": "tsx scripts/seed-platform-catalog.ts",
+    "seed:platform-admin": "tsx scripts/seed-platform-admin.ts",
     "seed:curriculum-tree": "tsx scripts/seed-curriculum-tree.ts",
     "seed:curriculum-catalog:reset": "tsx scripts/seed-curriculum-tree.ts",
     "docker:up": "docker compose -f infrastructure/docker/docker-compose.yml up -d --build",
