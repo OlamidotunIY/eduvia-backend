@@ -47,6 +47,10 @@ export class BoardGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @ConnectedSocket() client: Socket,
     @MessageBody() data: { boardId: string },
   ): Promise<{ status: 'ok' } | { error: string }> {
+    const userId = client.auth?.userId || client.auth?.sub;
+    if (!userId) {
+      return { error: 'Unauthorized' };
+    }
     if (!data?.boardId) {
       return { error: 'boardId is required' };
     }
@@ -54,7 +58,6 @@ export class BoardGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const room = `board:${data.boardId}`;
     client.join(room);
 
-    const userId = client.auth?.userId || client.auth?.sub;
     client.to(room).emit('board:user_joined', {
       boardId: data.boardId,
       userId,
@@ -105,17 +108,20 @@ export class BoardGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @SubscribeMessage('board:stroke')
   handleBoardStroke(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { boardId: string; stroke: Record<string, unknown> },
+    @MessageBody()
+    data: { boardId: string; stroke: Record<string, unknown>; clientOpId?: string },
   ): void {
     if (!data?.boardId || !data?.stroke) return;
 
     const room = `board:${data.boardId}`;
+    if (!client.rooms.has(room)) return;
     const userId = client.auth?.userId || client.auth?.sub;
 
     client.to(room).emit('board:stroke_drawn', {
       boardId: data.boardId,
       userId,
       stroke: data.stroke,
+      clientOpId: data.clientOpId,
       timestamp: Date.now(),
     });
   }
@@ -123,16 +129,18 @@ export class BoardGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @SubscribeMessage('board:clear')
   handleBoardClear(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { boardId: string },
+    @MessageBody() data: { boardId: string; clientOpId?: string },
   ): void {
     if (!data?.boardId) return;
 
     const room = `board:${data.boardId}`;
+    if (!client.rooms.has(room)) return;
     const userId = client.auth?.userId || client.auth?.sub;
 
     client.to(room).emit('board:canvas_cleared', {
       boardId: data.boardId,
       userId,
+      clientOpId: data.clientOpId,
       timestamp: Date.now(),
     });
   }
@@ -140,17 +148,20 @@ export class BoardGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @SubscribeMessage('board:surface')
   handleBoardSurface(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { boardId: string; surfaceStyle: string },
+    @MessageBody()
+    data: { boardId: string; surfaceStyle: string; clientOpId?: string },
   ): void {
     if (!data?.boardId || !data?.surfaceStyle) return;
 
     const room = `board:${data.boardId}`;
+    if (!client.rooms.has(room)) return;
     const userId = client.auth?.userId || client.auth?.sub;
 
     client.to(room).emit('board:surface_changed', {
       boardId: data.boardId,
       userId,
       surfaceStyle: data.surfaceStyle,
+      clientOpId: data.clientOpId,
       timestamp: Date.now(),
     });
   }
@@ -159,17 +170,23 @@ export class BoardGateway implements OnGatewayConnection, OnGatewayDisconnect {
   handleBoardCanvasReplace(
     @ConnectedSocket() client: Socket,
     @MessageBody()
-    data: { boardId: string; strokes: Array<Record<string, unknown>> },
+    data: {
+      boardId: string;
+      strokes: Array<Record<string, unknown>>;
+      clientOpId?: string;
+    },
   ): void {
     if (!data?.boardId || !Array.isArray(data?.strokes)) return;
 
     const room = `board:${data.boardId}`;
+    if (!client.rooms.has(room)) return;
     const userId = client.auth?.userId || client.auth?.sub;
 
     client.to(room).emit('board:canvas_replaced', {
       boardId: data.boardId,
       userId,
       strokes: data.strokes,
+      clientOpId: data.clientOpId,
       timestamp: Date.now(),
     });
   }
@@ -178,17 +195,19 @@ export class BoardGateway implements OnGatewayConnection, OnGatewayDisconnect {
   handleBoardObjectUpsert(
     @ConnectedSocket() client: Socket,
     @MessageBody()
-    data: { boardId: string; object: Record<string, unknown> },
+    data: { boardId: string; object: Record<string, unknown>; clientOpId?: string },
   ): void {
     if (!data?.boardId || !data?.object) return;
 
     const room = `board:${data.boardId}`;
+    if (!client.rooms.has(room)) return;
     const userId = client.auth?.userId || client.auth?.sub;
 
     client.to(room).emit('board:object_upserted', {
       boardId: data.boardId,
       userId,
       object: data.object,
+      clientOpId: data.clientOpId,
       timestamp: Date.now(),
     });
   }
@@ -196,17 +215,20 @@ export class BoardGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @SubscribeMessage('board:object_delete')
   handleBoardObjectDelete(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { boardId: string; objectId: string },
+    @MessageBody()
+    data: { boardId: string; objectId: string; clientOpId?: string },
   ): void {
     if (!data?.boardId || !data?.objectId) return;
 
     const room = `board:${data.boardId}`;
+    if (!client.rooms.has(room)) return;
     const userId = client.auth?.userId || client.auth?.sub;
 
     client.to(room).emit('board:object_deleted', {
       boardId: data.boardId,
       userId,
       objectId: data.objectId,
+      clientOpId: data.clientOpId,
       timestamp: Date.now(),
     });
   }
