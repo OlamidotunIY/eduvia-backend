@@ -48,13 +48,12 @@ import {
   UpgradeOrgTierDto,
 } from '../dto';
 import {
-  AI_TOKEN_TOP_UP_PACKS,
   BillingEventType,
+  deriveFeatureKeysFromEntitlements,
   EnrollmentAcquisitionSource,
   ensureOrgBillingAccount,
   IOrgBillingAccountRepository,
   IPaymentGatewayPort,
-  ORG_PLAN_CATALOG,
   PaymentProvider,
   resolvePlatformFeeBps,
 } from '../../domain';
@@ -536,10 +535,106 @@ export class BillingService {
     );
   }
 
-  getPlanCatalog(): PlatformPlanCatalogResponseDto {
+  async getPlanCatalog(): Promise<PlatformPlanCatalogResponseDto> {
+    const [plans, packs] = await Promise.all([
+      this.prisma.platformPlan.findMany({
+        where: { isActive: true },
+        orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      }),
+      this.prisma.aiTokenPack.findMany({
+        where: { isActive: true },
+        orderBy: [{ sortOrder: 'asc' }, { tokens: 'asc' }],
+      }),
+    ]);
+
     return {
-      tiers: Object.values(ORG_PLAN_CATALOG),
-      topUpPacks: Object.values(AI_TOKEN_TOP_UP_PACKS),
+      tiers: plans.map((plan) => {
+        const ent = (plan.entitlements ?? {}) as Record<string, unknown>;
+        const features = Array.isArray(plan.features)
+          ? plan.features.map((f) => String(f))
+          : [];
+        const storedKeys = Array.isArray(plan.featureKeys)
+          ? plan.featureKeys.map((k) => String(k))
+          : null;
+
+        const base = {
+          planTier: plan.tier,
+          name: plan.name,
+          tagline: plan.tagline ?? '',
+          monthlyPriceUsd:
+            plan.monthlyPriceAmount !== null
+              ? Math.round(plan.monthlyPriceAmount / 100)
+              : null,
+          yearlyPriceUsd:
+            plan.yearlyPriceAmount !== null
+              ? Math.round(plan.yearlyPriceAmount / 100)
+              : null,
+          yearlyDiscountPercent: plan.yearlyDiscountPercent,
+          popular: plan.popular,
+          aiFeaturesEnabled: Boolean(ent.aiFeaturesEnabled),
+          aiOrchestrationEnabled: Boolean(ent.aiOrchestrationEnabled),
+          aiAssistedTeachingEnabled: Boolean(ent.aiAssistedTeachingEnabled),
+          aiLessonPlansEnabled: Boolean(ent.aiLessonPlansEnabled),
+          advancedBoardEnabled: Boolean(ent.advancedBoardEnabled),
+          advancedBoardFeatures: Array.isArray(ent.advancedBoardFeatures)
+            ? ent.advancedBoardFeatures.map((f) => String(f))
+            : [],
+          monthlyAiTokenLimit: Number(ent.monthlyAiTokenLimit ?? 0),
+          maxAiModelTier: String(ent.maxAiModelTier ?? 'low') as
+            | 'low'
+            | 'medium'
+            | 'high',
+          maxTeachers:
+            ent.maxTeachers === null || ent.maxTeachers === undefined
+              ? null
+              : Number(ent.maxTeachers),
+          maxEnrolledStudents:
+            ent.maxEnrolledStudents === null || ent.maxEnrolledStudents === undefined
+              ? null
+              : Number(ent.maxEnrolledStudents),
+          maxClassrooms:
+            ent.maxClassrooms === null || ent.maxClassrooms === undefined
+              ? null
+              : Number(ent.maxClassrooms),
+          maxStudentsPerClassroom:
+            ent.maxStudentsPerClassroom === null ||
+            ent.maxStudentsPerClassroom === undefined
+              ? null
+              : Number(ent.maxStudentsPerClassroom),
+          maxSubjects:
+            ent.maxSubjects === null || ent.maxSubjects === undefined
+              ? null
+              : Number(ent.maxSubjects),
+          maxSupportedCountries:
+            ent.maxSupportedCountries === null ||
+            ent.maxSupportedCountries === undefined
+              ? null
+              : Number(ent.maxSupportedCountries),
+          analyticsEnabled: Boolean(ent.analyticsEnabled),
+          customBrandingEnabled: Boolean(ent.customBrandingEnabled),
+          directParentInviteEnabled: Boolean(ent.directParentInviteEnabled),
+          marketplaceFeePercent: plan.marketplaceFeeBps / 100,
+          directInviteFeePercent: plan.directInviteFeeBps / 100,
+        };
+
+        return {
+          ...base,
+          features,
+          featureKeys:
+            storedKeys ?? deriveFeatureKeysFromEntitlements(base),
+          stripeProductId: plan.stripeProductId,
+          stripeMonthlyPriceId: plan.stripeMonthlyPriceId,
+          stripeYearlyPriceId: plan.stripeYearlyPriceId,
+        };
+      }),
+      topUpPacks: packs.map((pack) => ({
+        id: pack.id,
+        label: pack.label,
+        tokens: pack.tokens,
+        priceUsdCents: pack.priceUsdCents,
+        stripeProductId: pack.stripeProductId,
+        stripePriceId: pack.stripePriceId,
+      })),
     };
   }
 }

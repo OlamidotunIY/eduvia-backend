@@ -36,7 +36,7 @@ export class OrgBillingController {
 
   @Get('billing/plans')
   @ApiOkResponse({ type: PlatformPlanCatalogResponseDto })
-  getPlanCatalog(): PlatformPlanCatalogResponseDto {
+  async getPlanCatalog(): Promise<PlatformPlanCatalogResponseDto> {
     return this.billingService.getPlanCatalog();
   }
 

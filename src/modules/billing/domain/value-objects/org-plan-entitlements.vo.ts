@@ -8,6 +8,47 @@ export const ADVANCED_BOARD_FEATURES = [
   'ai_board_import',
 ] as const;
 
+export interface PlatformFeatureDefinition {
+  lookupKey: string;
+  name: string;
+}
+
+/**
+ * Canonical Stripe Entitlement Feature definitions attached to Stripe Products
+ * and persisted in `platform_plans.feature_keys` for UI & API feature gating.
+ */
+export const PLATFORM_FEATURE_DEFINITIONS: readonly PlatformFeatureDefinition[] = [
+  { lookupKey: 'ai_basic_qa', name: 'Basic AI Command Center Q&A' },
+  { lookupKey: 'ai_orchestration', name: 'AI Orchestration & Multi-Step Workflows' },
+  { lookupKey: 'ai_assisted_teaching', name: 'AI-Assisted Live Teaching' },
+  { lookupKey: 'ai_lesson_plans', name: 'AI Lesson Plan Generator' },
+  { lookupKey: 'advanced_board_suite', name: 'Advanced Whiteboard (Smart Ink & Graphing)' },
+  { lookupKey: 'org_analytics', name: 'Organization Analytics & Reporting' },
+  { lookupKey: 'custom_branding', name: 'Custom Academy Branding' },
+  { lookupKey: 'direct_parent_invites', name: 'Direct Parent Invitations' },
+  { lookupKey: 'high_tier_ai_models', name: 'High-Tier Reasoning AI Models' },
+  { lookupKey: 'enterprise_custom_limits', name: 'Custom Limits & Dedicated SLA' },
+] as const;
+
+export function deriveFeatureKeysFromEntitlements(
+  entitlements: OrgPlanEntitlementsDto,
+): string[] {
+  const keys: string[] = [];
+  if (entitlements.aiFeaturesEnabled) keys.push('ai_basic_qa');
+  if (entitlements.aiOrchestrationEnabled) keys.push('ai_orchestration');
+  if (entitlements.aiAssistedTeachingEnabled) keys.push('ai_assisted_teaching');
+  if (entitlements.aiLessonPlansEnabled) keys.push('ai_lesson_plans');
+  if (entitlements.advancedBoardEnabled) keys.push('advanced_board_suite');
+  if (entitlements.analyticsEnabled) keys.push('org_analytics');
+  if (entitlements.customBrandingEnabled) keys.push('custom_branding');
+  if (entitlements.directParentInviteEnabled) keys.push('direct_parent_invites');
+  if (entitlements.maxAiModelTier === 'high') keys.push('high_tier_ai_models');
+  if (entitlements.planTier === OrgPlanTier.enterprise) {
+    keys.push('enterprise_custom_limits');
+  }
+  return keys;
+}
+
 export const ORG_PLAN_ENTITLEMENTS: Record<OrgPlanTier, OrgPlanEntitlementsDto> = {
   [OrgPlanTier.free]: {
     planTier: OrgPlanTier.free,

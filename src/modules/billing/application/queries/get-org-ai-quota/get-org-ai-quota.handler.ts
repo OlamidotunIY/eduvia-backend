@@ -1,12 +1,12 @@
-import { OrgPlanEntitlementsDto } from '@modules/shared';
+import { OrgPlanEntitlementsDto, PrismaService } from '@modules/shared';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 import {
-  AI_TOKEN_TOP_UP_PACKS,
   ensureOrgBillingAccount,
   getOrgPlanEntitlements,
   IOrgAiTokenBalanceRepository,
   IOrgBillingAccountRepository,
   OrgAiTokenTransactionRecord,
+  OrgPlanTier,
 } from '../../../domain';
 import { GetOrgAiQuotaQuery } from './get-org-ai-quota.query';
 
@@ -35,6 +35,7 @@ export class GetOrgAiQuotaHandler
   constructor(
     private readonly accountRepository: IOrgBillingAccountRepository,
     private readonly tokenBalanceRepository: IOrgAiTokenBalanceRepository,
+    private readonly prisma: PrismaService,
   ) {}
 
   public async execute(
@@ -47,9 +48,13 @@ export class GetOrgAiQuotaHandler
     );
     const planTier = account.planTier;
     const entitlements = getOrgPlanEntitlements(planTier);
-    const [snapshot, transactions] = await Promise.all([
+    const [snapshot, transactions, packs] = await Promise.all([
       this.tokenBalanceRepository.findOrInitByOrg(query.orgId, planTier),
       this.tokenBalanceRepository.findTransactionsByOrg(query.orgId, 20),
+      this.prisma.aiTokenPack.findMany({
+        where: { isActive: true },
+        orderBy: [{ sortOrder: 'asc' }, { tokens: 'asc' }],
+      }),
     ]);
 
     return {
@@ -61,7 +66,12 @@ export class GetOrgAiQuotaHandler
       monthlyUsed: snapshot.monthlyUsed,
       purchasedBalance: snapshot.purchasedBalance,
       tokensRemaining: snapshot.tokensRemaining,
-      availableTopUpPacks: Object.values(AI_TOKEN_TOP_UP_PACKS),
+      availableTopUpPacks: packs.map((pack) => ({
+        id: pack.id,
+        label: pack.label,
+        tokens: pack.tokens,
+        priceUsdCents: pack.priceUsdCents,
+      })),
       recentTransactions: transactions,
     };
   }

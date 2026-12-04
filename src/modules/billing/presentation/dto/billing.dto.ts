@@ -338,6 +338,18 @@ export class PlatformPlanCatalogItemDto {
 
   @ApiProperty({ type: [String] })
   features!: string[];
+
+  @ApiProperty({ type: [String] })
+  featureKeys!: string[];
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  stripeProductId?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  stripeMonthlyPriceId?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  stripeYearlyPriceId?: string | null;
 }
 
 export class AiTokenTopUpPackDto {
@@ -352,6 +364,12 @@ export class AiTokenTopUpPackDto {
 
   @ApiProperty()
   priceUsdCents!: number;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  stripeProductId?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  stripePriceId?: string | null;
 }
 
 export class PlatformPlanCatalogResponseDto {

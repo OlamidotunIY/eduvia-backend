@@ -2,7 +2,63 @@ import 'dotenv/config';
 import Stripe from 'stripe';
 import { PrismaClient, OrgPlanTier, Prisma } from '../src/generated/prisma/client';
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
-import { ORG_PLAN_CATALOG } from '../src/modules/billing/domain/value-objects/org-plan-entitlements.vo';
+import {
+  AI_TOKEN_TOP_UP_PACKS,
+  deriveFeatureKeysFromEntitlements,
+  ORG_PLAN_CATALOG,
+  PLATFORM_FEATURE_DEFINITIONS,
+} from '../src/modules/billing/domain/value-objects/org-plan-entitlements.vo';
+
+async function ensureStripeEntitlementFeatures(
+  stripe: Stripe,
+): Promise<Map<string, string>> {
+  const featureIdByKey = new Map<string, string>();
+  const existing = await stripe.entitlements.features.list({ limit: 100 });
+  for (const feat of existing.data) {
+    if (feat.lookup_key) {
+      featureIdByKey.set(feat.lookup_key, feat.id);
+    }
+  }
+
+  for (const def of PLATFORM_FEATURE_DEFINITIONS) {
+    if (!featureIdByKey.has(def.lookupKey)) {
+      const created = await stripe.entitlements.features.create(
+        {
+          name: def.name,
+          lookup_key: def.lookupKey,
+        },
+        { idempotencyKey: `entitlement_feature_${def.lookupKey}` },
+      );
+      featureIdByKey.set(def.lookupKey, created.id);
+      console.log(`Created Stripe entitlement feature: ${def.lookupKey} (${created.id})`);
+    }
+  }
+
+  return featureIdByKey;
+}
+
+async function attachProductFeatures(
+  stripe: Stripe,
+  productId: string,
+  featureKeys: string[],
+  featureIdByKey: Map<string, string>,
+): Promise<void> {
+  const attached = await stripe.products.listFeatures(productId, { limit: 100 });
+  const attachedIds = new Set(
+    attached.data.map((pf) => pf.entitlement_feature.id),
+  );
+
+  for (const key of featureKeys) {
+    const featureId = featureIdByKey.get(key);
+    if (!featureId || attachedIds.has(featureId)) continue;
+    await stripe.products.createFeature(
+      productId,
+      { entitlement_feature: featureId },
+      { idempotencyKey: `product_feature_${productId}_${key}` },
+    );
+    console.log(`Attached feature '${key}' to Stripe product ${productId}`);
+  }
+}
 
 async function main() {
   const databaseUrl = process.env.DATABASE_URL;
@@ -26,10 +82,20 @@ async function main() {
   const stripe = secretKey ? new Stripe(secretKey) : null;
 
   try {
+    const featureIdByKey = stripe
+      ? await ensureStripeEntitlementFeatures(stripe)
+      : new Map<string, string>();
+
     const tiers = Object.values(ORG_PLAN_CATALOG);
 
-    for (const item of tiers) {
+    for (let idx = 0; idx < tiers.length; idx++) {
+      const item = tiers[idx];
       const tierEnum = item.planTier as OrgPlanTier;
+      const featureKeys = deriveFeatureKeysFromEntitlements(item);
+      const marketingFeatures = item.features.slice(0, 15).map((name) => ({
+        name: name.slice(0, 80),
+      }));
+
       const existing = await prisma.platformPlan.findUnique({
         where: { tier: tierEnum },
       });
@@ -44,12 +110,27 @@ async function main() {
             {
               name: `Eduvia ${item.name}`,
               description: item.tagline,
+              marketing_features: marketingFeatures,
               metadata: { planTier: item.planTier },
             },
             { idempotencyKey: `platform_plan_product_${item.planTier}` },
           );
           stripeProductId = product.id;
+        } else {
+          await stripe.products.update(stripeProductId, {
+            name: `Eduvia ${item.name}`,
+            description: item.tagline,
+            marketing_features: marketingFeatures,
+            metadata: { planTier: item.planTier },
+          });
         }
+
+        await attachProductFeatures(
+          stripe,
+          stripeProductId,
+          featureKeys,
+          featureIdByKey,
+        );
 
         if (!stripeMonthlyPriceId) {
           const monthly = await stripe.prices.create(
@@ -123,6 +204,8 @@ async function main() {
           directInviteFeeBps: item.directInviteFeeBps,
           entitlements: entitlementsPayload as unknown as Prisma.InputJsonValue,
           features: item.features as unknown as Prisma.InputJsonValue,
+          featureKeys: featureKeys as unknown as Prisma.InputJsonValue,
+          sortOrder: idx,
           popular: item.popular,
           isActive: true,
         },
@@ -141,11 +224,76 @@ async function main() {
           directInviteFeeBps: item.directInviteFeeBps,
           entitlements: entitlementsPayload as unknown as Prisma.InputJsonValue,
           features: item.features as unknown as Prisma.InputJsonValue,
+          featureKeys: featureKeys as unknown as Prisma.InputJsonValue,
+          sortOrder: idx,
           popular: item.popular,
         },
       });
 
-      console.log(`Synced platform plan: ${item.planTier}`);
+      console.log(`Synced platform plan: ${item.planTier} (${featureKeys.length} entitlement features)`);
+    }
+
+    // Sync AI Token Top-Up Packs into DB + Stripe one-time Products/Prices
+    const packs = Object.values(AI_TOKEN_TOP_UP_PACKS);
+    for (let idx = 0; idx < packs.length; idx++) {
+      const pack = packs[idx];
+      const existingPack = await prisma.aiTokenPack.findUnique({
+        where: { id: pack.id },
+      });
+
+      let stripeProductId = existingPack?.stripeProductId ?? null;
+      let stripePriceId = existingPack?.stripePriceId ?? null;
+
+      if (stripe) {
+        if (!stripeProductId) {
+          const prod = await stripe.products.create(
+            {
+              name: `Eduvia ${pack.label}`,
+              description: `One-time top-up of ${pack.tokens.toLocaleString()} AI tokens for Eduvia academies.`,
+              metadata: { aiTokenPackId: pack.id, tokens: String(pack.tokens) },
+            },
+            { idempotencyKey: `ai_token_pack_product_${pack.id}` },
+          );
+          stripeProductId = prod.id;
+        }
+        if (!stripePriceId) {
+          const price = await stripe.prices.create(
+            {
+              product: stripeProductId,
+              unit_amount: pack.priceUsdCents,
+              currency: 'usd',
+              metadata: { aiTokenPackId: pack.id, tokens: String(pack.tokens) },
+            },
+            { idempotencyKey: `ai_token_pack_price_${pack.id}_${pack.priceUsdCents}` },
+          );
+          stripePriceId = price.id;
+        }
+      }
+
+      await prisma.aiTokenPack.upsert({
+        where: { id: pack.id },
+        create: {
+          id: pack.id,
+          label: pack.label,
+          tokens: pack.tokens,
+          priceUsdCents: pack.priceUsdCents,
+          stripeProductId,
+          stripePriceId,
+          sortOrder: idx,
+          isActive: true,
+        },
+        update: {
+          label: pack.label,
+          tokens: pack.tokens,
+          priceUsdCents: pack.priceUsdCents,
+          stripeProductId,
+          stripePriceId,
+          sortOrder: idx,
+          isActive: true,
+        },
+      });
+
+      console.log(`Synced AI token pack: ${pack.id}`);
     }
   } finally {
     await prisma.$disconnect();

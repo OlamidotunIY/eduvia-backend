@@ -264,6 +264,8 @@ model PlatformPlan {
   directInviteFeeBps    Int         @default(1000) @map("direct_invite_fee_bps")
   entitlements          Json
   features              Json
+  featureKeys           Json?       @map("feature_keys")
+  sortOrder             Int         @default(0) @map("sort_order")
   popular               Boolean     @default(false)
   isActive              Boolean     @default(true) @map("is_active")
   createdAt             DateTime    @default(now()) @map("created_at")
@@ -272,6 +274,21 @@ model PlatformPlan {
   subscriptions         OrgPlatformSubscription[]
 
   @@map("platform_plans")
+}
+
+model AiTokenPack {
+  id              String   @id
+  label           String
+  tokens          Int
+  priceUsdCents   Int      @map("price_usd_cents")
+  stripeProductId String?  @map("stripe_product_id")
+  stripePriceId   String?  @map("stripe_price_id")
+  sortOrder       Int      @default(0) @map("sort_order")
+  isActive        Boolean  @default(true) @map("is_active")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@map("ai_token_packs")
 }
 
 model OrgPlatformSubscription {
