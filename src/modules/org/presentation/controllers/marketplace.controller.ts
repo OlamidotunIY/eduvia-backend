@@ -1,8 +1,9 @@
-import { Controller, Get, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiOkResponse,
   ApiOperation,
+  ApiQuery,
   ApiTags,
 } from '@nestjs/swagger';
 import {
@@ -38,9 +39,17 @@ export class MarketplaceController {
   @ApiOperation({
     summary: 'List active organizations available in the marketplace',
   })
+  @ApiQuery({
+    name: 'country',
+    required: false,
+    type: String,
+    description: 'Optional ISO alpha-2 country code to filter organizations accepting students from that country',
+  })
   @ApiOkResponse({ type: MarketplaceOrganizationDTO, isArray: true })
-  async listOrganizations(): Promise<MarketplaceOrganizationDTO[]> {
-    return this.organizationService.listMarketplaceOrganizations();
+  async listOrganizations(
+    @Query('country') country?: string,
+  ): Promise<MarketplaceOrganizationDTO[]> {
+    return this.organizationService.listMarketplaceOrganizations(country);
   }
 
   @UseGuards(AuthGuard)

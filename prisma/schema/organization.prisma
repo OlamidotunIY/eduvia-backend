@@ -9,8 +9,10 @@ model Organization {
   marketplaceFaqs           Json?
   websiteUrl                String?
   contactEmail              String
+  publicContactEmail        String?
   contactPhone              String?
   country                   String
+  supportedCountries        Json?
   timezone                  String
   status                    OrgStatus
   marketplaceListed         Boolean   @default(false)

@@ -13,8 +13,10 @@ export class UpdateOrganizationProfileCommand extends Command<UpdateOrganization
       marketplaceFaqs?: Array<{ question: string; answer: string }>;
       websiteUrl?: string | null;
       contactEmail?: string;
+      publicContactEmail?: string | null;
       contactPhone?: string | null;
       country?: string;
+      supportedCountries?: string[];
       timezone?: string;
       correlationId: string;
     },

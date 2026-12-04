@@ -29,8 +29,14 @@ export class OrganizationPublicProfileDTO {
   @ApiProperty()
   contactEmail!: string;
 
+  @ApiPropertyOptional({ type: String, nullable: true })
+  publicContactEmail!: string | null;
+
   @ApiProperty()
   country!: string;
+
+  @ApiProperty({ type: [String] })
+  supportedCountries!: string[];
 
   @ApiProperty()
   timezone!: string;

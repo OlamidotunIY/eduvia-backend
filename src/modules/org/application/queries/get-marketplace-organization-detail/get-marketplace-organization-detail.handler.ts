@@ -118,6 +118,7 @@ export class GetMarketplaceOrganizationDetailHandler
       marketplaceFaqs: organization.marketplaceFaqs,
       websiteUrl: organization.websiteUrl,
       country: organization.country,
+      supportedCountries: organization.supportedCountries,
       timezone: organization.timezone,
       status: organization.status,
       marketplaceListed: organization.marketplaceListed,

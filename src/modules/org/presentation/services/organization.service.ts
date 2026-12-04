@@ -106,8 +106,8 @@ export class OrganizationService {
     return this.queryBus.execute(new GetOrganizationBySlugQuery(slug));
   }
 
-  async listMarketplaceOrganizations() {
-    return this.queryBus.execute(new ListMarketplaceOrganizationsQuery());
+  async listMarketplaceOrganizations(country?: string) {
+    return this.queryBus.execute(new ListMarketplaceOrganizationsQuery(country));
   }
 
   async getMarketplaceOrganizationDetail(slugOrId: string) {
@@ -146,8 +146,10 @@ export class OrganizationService {
         marketplaceFaqs: dto.marketplaceFaqs,
         websiteUrl: dto.websiteUrl,
         contactEmail: dto.contactEmail,
+        publicContactEmail: dto.publicContactEmail,
         contactPhone: dto.contactPhone,
         country: dto.country,
+        supportedCountries: dto.supportedCountries,
         timezone: dto.timezone,
         correlationId,
       }),

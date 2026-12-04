@@ -31,6 +31,17 @@ function parseFaqs(raw: Prisma.JsonValue | null | undefined): OrganizationFaqIte
   return items;
 }
 
+function parseStringArray(raw: Prisma.JsonValue | null | undefined): string[] {
+  if (!Array.isArray(raw)) return [];
+  return Array.from(
+    new Set(
+      raw
+        .map((entry) => String(entry).trim().toUpperCase())
+        .filter(Boolean),
+    ),
+  );
+}
+
 @Injectable()
 export class OrganizationMapper implements IMapper<
   Organization,
@@ -52,8 +63,10 @@ export class OrganizationMapper implements IMapper<
       marketplaceFaqs: parseFaqs(record.marketplaceFaqs),
       websiteUrl: record.websiteUrl,
       contactEmail: record.contactEmail,
+      publicContactEmail: record.publicContactEmail ?? null,
       contactPhone: record.contactPhone,
       country: record.country,
+      supportedCountries: parseStringArray(record.supportedCountries),
       timezone: record.timezone,
       status: record.status as OrganizationStatus,
       marketplaceListed: record.marketplaceListed,
@@ -86,8 +99,10 @@ export class OrganizationMapper implements IMapper<
       marketplaceFaqs: entity.marketplaceFaqs as unknown as Prisma.InputJsonValue,
       websiteUrl: entity.websiteUrl,
       contactEmail: entity.contactEmail,
+      publicContactEmail: entity.publicContactEmail,
       contactPhone: entity.contactPhone,
       country: entity.country,
+      supportedCountries: entity.supportedCountries as unknown as Prisma.InputJsonValue,
       timezone: entity.timezone,
       status: entity.status,
       marketplaceListed: entity.marketplaceListed,

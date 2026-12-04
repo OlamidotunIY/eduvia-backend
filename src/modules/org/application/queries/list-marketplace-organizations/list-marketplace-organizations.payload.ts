@@ -79,6 +79,9 @@ export class MarketplaceOrganizationDTO {
   @ApiProperty()
   country!: string;
 
+  @ApiProperty({ type: [String] })
+  supportedCountries!: string[];
+
   @ApiProperty()
   timezone!: string;
 
@@ -234,6 +237,9 @@ export class MarketplaceOrganizationDetailDTO {
 
   @ApiProperty()
   country!: string;
+
+  @ApiProperty({ type: [String] })
+  supportedCountries!: string[];
 
   @ApiProperty()
   timezone!: string;

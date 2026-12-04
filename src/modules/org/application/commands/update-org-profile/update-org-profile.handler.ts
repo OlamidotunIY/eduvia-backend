@@ -50,8 +50,10 @@ export class UpdateOrganizationProfileHandler
       marketplaceFaqs: payload.marketplaceFaqs,
       websiteUrl: payload.websiteUrl,
       contactEmail: payload.contactEmail,
+      publicContactEmail: payload.publicContactEmail,
       contactPhone: payload.contactPhone,
       country: payload.country,
+      supportedCountries: payload.supportedCountries,
       timezone: payload.timezone,
       correlationId: payload.correlationId,
     });

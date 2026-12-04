@@ -3,4 +3,8 @@ import { MarketplaceOrganizationDTO } from './list-marketplace-organizations.pay
 
 export class ListMarketplaceOrganizationsQuery extends Query<
   MarketplaceOrganizationDTO[]
-> {}
+> {
+  constructor(public readonly country?: string) {
+    super();
+  }
+}

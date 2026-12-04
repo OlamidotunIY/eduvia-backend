@@ -30,8 +30,10 @@ export class Organization extends AggregateRoot<OrganizationId> {
   private _marketplaceFaqs: OrganizationFaqItem[];
   private _websiteUrl: string | null;
   private _contactEmail: string;
+  private _publicContactEmail: string | null;
   private _contactPhone: string | null;
   private _country: string;
+  private _supportedCountries: string[];
   private _timezone: string;
   private _status: OrganizationStatus;
   private _marketplaceListed: boolean;
@@ -52,8 +54,10 @@ export class Organization extends AggregateRoot<OrganizationId> {
     marketplaceFaqs: OrganizationFaqItem[];
     websiteUrl: string | null;
     contactEmail: string;
+    publicContactEmail: string | null;
     contactPhone: string | null;
     country: string;
+    supportedCountries: string[];
     timezone: string;
     status: OrganizationStatus;
     marketplaceListed: boolean;
@@ -74,8 +78,10 @@ export class Organization extends AggregateRoot<OrganizationId> {
     this._marketplaceFaqs = params.marketplaceFaqs;
     this._websiteUrl = params.websiteUrl;
     this._contactEmail = params.contactEmail;
+    this._publicContactEmail = params.publicContactEmail;
     this._contactPhone = params.contactPhone;
     this._country = params.country;
+    this._supportedCountries = params.supportedCountries;
     this._timezone = params.timezone;
     this._status = params.status;
     this._marketplaceListed = params.marketplaceListed;
@@ -115,8 +121,10 @@ export class Organization extends AggregateRoot<OrganizationId> {
       marketplaceFaqs: params.marketplaceFaqs ?? [],
       websiteUrl: params.websiteUrl ?? null,
       contactEmail: params.contactEmail,
+      publicContactEmail: null,
       contactPhone: null,
       country: params.country,
+      supportedCountries: [],
       timezone: params.timezone,
       status: OrganizationStatus.ACTIVE,
       marketplaceListed: params.marketplaceListed ?? false,
@@ -154,8 +162,10 @@ export class Organization extends AggregateRoot<OrganizationId> {
     marketplaceFaqs?: OrganizationFaqItem[];
     websiteUrl: string | null;
     contactEmail: string;
+    publicContactEmail?: string | null;
     contactPhone: string | null;
     country: string;
+    supportedCountries?: string[];
     timezone: string;
     status: OrganizationStatus;
     marketplaceListed: boolean;
@@ -169,6 +179,8 @@ export class Organization extends AggregateRoot<OrganizationId> {
       ...params,
       coverImageUrl: params.coverImageUrl ?? null,
       marketplaceFaqs: params.marketplaceFaqs ?? [],
+      publicContactEmail: params.publicContactEmail ?? null,
+      supportedCountries: params.supportedCountries ?? [],
     });
   }
 
@@ -199,8 +211,10 @@ export class Organization extends AggregateRoot<OrganizationId> {
     marketplaceFaqs?: OrganizationFaqItem[];
     websiteUrl?: string | null;
     contactEmail?: string;
+    publicContactEmail?: string | null;
     contactPhone?: string | null;
     country?: string;
+    supportedCountries?: string[];
     timezone?: string;
     correlationId: string;
   }): void {
@@ -241,6 +255,11 @@ export class Organization extends AggregateRoot<OrganizationId> {
       changedFields.contactEmail = params.contactEmail;
     }
 
+    if (params.publicContactEmail !== undefined) {
+      this._publicContactEmail = params.publicContactEmail;
+      changedFields.publicContactEmail = params.publicContactEmail;
+    }
+
     if (params.contactPhone !== undefined) {
       this._contactPhone = params.contactPhone;
       changedFields.contactPhone = params.contactPhone;
@@ -249,6 +268,18 @@ export class Organization extends AggregateRoot<OrganizationId> {
     if (params.country !== undefined) {
       this._country = params.country;
       changedFields.country = params.country;
+    }
+
+    if (params.supportedCountries !== undefined) {
+      const normalized = Array.from(
+        new Set(
+          params.supportedCountries
+            .map((c) => c.trim().toUpperCase())
+            .filter(Boolean),
+        ),
+      );
+      this._supportedCountries = normalized;
+      changedFields.supportedCountries = normalized;
     }
 
     if (params.timezone !== undefined) {
@@ -376,12 +407,20 @@ export class Organization extends AggregateRoot<OrganizationId> {
     return this._contactEmail;
   }
 
+  public get publicContactEmail(): string | null {
+    return this._publicContactEmail;
+  }
+
   public get contactPhone(): string | null {
     return this._contactPhone;
   }
 
   public get country(): string {
     return this._country;
+  }
+
+  public get supportedCountries(): string[] {
+    return [...this._supportedCountries];
   }
 
   public get timezone(): string {

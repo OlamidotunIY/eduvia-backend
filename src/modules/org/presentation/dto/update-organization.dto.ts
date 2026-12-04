@@ -58,6 +58,15 @@ export class UpdateOrganizationDTO {
   @IsEmail()
   contactEmail?: string;
 
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Organization public contact email shown on marketplace listings',
+  })
+  @IsOptional()
+  @IsEmail()
+  publicContactEmail?: string | null;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
@@ -67,6 +76,15 @@ export class UpdateOrganizationDTO {
   @IsOptional()
   @IsString()
   country?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'ISO alpha-2 country codes from which this organization accepts students',
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  supportedCountries?: string[];
 
   @ApiPropertyOptional()
   @IsOptional()

@@ -23,8 +23,18 @@ export class ListMarketplaceOrganizationsHandler
     private readonly prisma?: PrismaService,
   ) {}
 
-  async execute(): Promise<MarketplaceOrganizationDTO[]> {
-    const organizations = await this.organizationRepository.findMarketplaceListings();
+  async execute(
+    query: ListMarketplaceOrganizationsQuery,
+  ): Promise<MarketplaceOrganizationDTO[]> {
+    const allOrganizations = await this.organizationRepository.findMarketplaceListings();
+    const filterCountry = query.country?.trim().toUpperCase();
+    const organizations = filterCountry
+      ? allOrganizations.filter((org) =>
+          org.supportedCountries.length > 0
+            ? org.supportedCountries.includes(filterCountry)
+            : org.country.trim().toUpperCase() === filterCountry,
+        )
+      : allOrganizations;
     if (organizations.length === 0) return [];
 
     const orgIds = organizations.map((org) => org.getId());
@@ -115,6 +125,7 @@ export class ListMarketplaceOrganizationsHandler
           coverImageUrl: organization.coverImageUrl,
           websiteUrl: organization.websiteUrl,
           country: organization.country,
+          supportedCountries: organization.supportedCountries,
           timezone: organization.timezone,
           acceptingTeachers: organization.acceptingTeachers,
           ...(subjects !== undefined ? { subjects } : {}),
