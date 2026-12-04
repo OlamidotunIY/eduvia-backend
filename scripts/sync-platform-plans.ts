@@ -10,7 +10,16 @@ async function main() {
     throw new Error('DATABASE_URL is required to sync platform plans.');
   }
 
-  const adapter = new PrismaMariaDb(databaseUrl);
+  const parsed = new URL(databaseUrl);
+  const adapter = new PrismaMariaDb({
+    host: parsed.hostname,
+    port: Number(parsed.port || 3306),
+    user: decodeURIComponent(parsed.username),
+    password: decodeURIComponent(parsed.password),
+    database: decodeURIComponent(parsed.pathname.slice(1)),
+    allowPublicKeyRetrieval: true,
+    connectTimeout: 10_000,
+  });
   const prisma = new PrismaClient({ adapter });
 
   const secretKey = process.env.STRIPE_SECRET_KEY?.trim();
