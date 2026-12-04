@@ -20,10 +20,20 @@ export interface OrgBillingAccountProps {
   paypalMerchantId: string | null;
   paymentProvider: PaymentProvider | null;
   stripeCustomerId: string | null;
+  stripePlatformSubscriptionId?: string | null;
   seatCount: number;
   freeTierActive: boolean;
   planTier: OrgPlanTier;
   currentPeriodEnd: Date | null;
+  cancelAtPeriodEnd?: boolean;
+  defaultCurrency?: string;
+  connectChargesEnabled?: boolean;
+  connectPayoutsEnabled?: boolean;
+  connectDetailsSubmitted?: boolean;
+  connectRequirementsDue?: unknown | null;
+  customMarketplaceFeeBps?: number | null;
+  customDirectInviteFeeBps?: number | null;
+  customEntitlementsOverride?: Record<string, unknown> | null;
   status: BillingAccountStatus;
   createdAt: Date;
   updatedAt: Date;
@@ -36,10 +46,20 @@ export class OrgBillingAccount extends AggregateRoot<OrgBillingAccountId> {
   private _paypalMerchantId: string | null;
   private _paymentProvider: PaymentProvider | null;
   private _stripeCustomerId: string | null;
+  private _stripePlatformSubscriptionId: string | null;
   private _seatCount: number;
   private _freeTierActive: boolean;
   private _planTier: OrgPlanTier;
   private _currentPeriodEnd: Date | null;
+  private _cancelAtPeriodEnd: boolean;
+  private _defaultCurrency: string;
+  private _connectChargesEnabled: boolean;
+  private _connectPayoutsEnabled: boolean;
+  private _connectDetailsSubmitted: boolean;
+  private _connectRequirementsDue: unknown | null;
+  private _customMarketplaceFeeBps: number | null;
+  private _customDirectInviteFeeBps: number | null;
+  private _customEntitlementsOverride: Record<string, unknown> | null;
   private _status: BillingAccountStatus;
   private _createdAt: Date;
   private _updatedAt: Date;
@@ -52,10 +72,20 @@ export class OrgBillingAccount extends AggregateRoot<OrgBillingAccountId> {
     this._paypalMerchantId = props.paypalMerchantId;
     this._paymentProvider = props.paymentProvider;
     this._stripeCustomerId = props.stripeCustomerId;
+    this._stripePlatformSubscriptionId = props.stripePlatformSubscriptionId ?? null;
     this._seatCount = props.seatCount;
     this._freeTierActive = props.freeTierActive;
     this._planTier = props.planTier;
     this._currentPeriodEnd = props.currentPeriodEnd ? new Date(props.currentPeriodEnd) : null;
+    this._cancelAtPeriodEnd = props.cancelAtPeriodEnd ?? false;
+    this._defaultCurrency = props.defaultCurrency ?? 'USD';
+    this._connectChargesEnabled = props.connectChargesEnabled ?? false;
+    this._connectPayoutsEnabled = props.connectPayoutsEnabled ?? false;
+    this._connectDetailsSubmitted = props.connectDetailsSubmitted ?? false;
+    this._connectRequirementsDue = props.connectRequirementsDue ?? null;
+    this._customMarketplaceFeeBps = props.customMarketplaceFeeBps ?? null;
+    this._customDirectInviteFeeBps = props.customDirectInviteFeeBps ?? null;
+    this._customEntitlementsOverride = props.customEntitlementsOverride ?? null;
     this._status = props.status;
     this._createdAt = new Date(props.createdAt);
     this._updatedAt = new Date(props.updatedAt);
@@ -139,6 +169,93 @@ export class OrgBillingAccount extends AggregateRoot<OrgBillingAccountId> {
 
   public get stripeCustomerId(): string | null {
     return this._stripeCustomerId;
+  }
+
+  public get stripePlatformSubscriptionId(): string | null {
+    return this._stripePlatformSubscriptionId;
+  }
+
+  public get cancelAtPeriodEnd(): boolean {
+    return this._cancelAtPeriodEnd;
+  }
+
+  public get defaultCurrency(): string {
+    return this._defaultCurrency;
+  }
+
+  public get connectChargesEnabled(): boolean {
+    return this._connectChargesEnabled;
+  }
+
+  public get connectPayoutsEnabled(): boolean {
+    return this._connectPayoutsEnabled;
+  }
+
+  public get connectDetailsSubmitted(): boolean {
+    return this._connectDetailsSubmitted;
+  }
+
+  public get connectRequirementsDue(): unknown | null {
+    return this._connectRequirementsDue;
+  }
+
+  public get customMarketplaceFeeBps(): number | null {
+    return this._customMarketplaceFeeBps;
+  }
+
+  public get customDirectInviteFeeBps(): number | null {
+    return this._customDirectInviteFeeBps;
+  }
+
+  public get customEntitlementsOverride(): Record<string, unknown> | null {
+    return this._customEntitlementsOverride;
+  }
+
+  public updateConnectReadiness(params: {
+    chargesEnabled: boolean;
+    payoutsEnabled: boolean;
+    detailsSubmitted: boolean;
+    requirementsDue?: unknown | null;
+  }): void {
+    this._connectChargesEnabled = params.chargesEnabled;
+    this._connectPayoutsEnabled = params.payoutsEnabled;
+    this._connectDetailsSubmitted = params.detailsSubmitted;
+    this._connectRequirementsDue = params.requirementsDue ?? null;
+    this._touch();
+  }
+
+  public setPlatformSubscription(params: {
+    stripeSubscriptionId: string | null;
+    cancelAtPeriodEnd?: boolean;
+    currentPeriodEnd?: Date | null;
+  }): void {
+    this._stripePlatformSubscriptionId = params.stripeSubscriptionId;
+    if (params.cancelAtPeriodEnd !== undefined) {
+      this._cancelAtPeriodEnd = params.cancelAtPeriodEnd;
+    }
+    if (params.currentPeriodEnd !== undefined) {
+      this._currentPeriodEnd = params.currentPeriodEnd
+        ? new Date(params.currentPeriodEnd)
+        : null;
+    }
+    this._touch();
+  }
+
+  public setCustomOverrides(params: {
+    customMarketplaceFeeBps?: number | null;
+    customDirectInviteFeeBps?: number | null;
+    customEntitlementsOverride?: Record<string, unknown> | null;
+  }): void {
+    if (params.customMarketplaceFeeBps !== undefined) {
+      this._customMarketplaceFeeBps = params.customMarketplaceFeeBps;
+    }
+    if (params.customDirectInviteFeeBps !== undefined) {
+      this._customDirectInviteFeeBps = params.customDirectInviteFeeBps;
+    }
+    if (params.customEntitlementsOverride !== undefined) {
+      this._customEntitlementsOverride = params.customEntitlementsOverride;
+    }
+    this._touch();
   }
 
   public get seatCount(): number {

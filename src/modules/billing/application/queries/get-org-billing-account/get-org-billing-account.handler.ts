@@ -3,9 +3,11 @@ import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 import { GetOrgBillingAccountQuery } from './get-org-billing-account.query';
 import { OrgBillingAccountDto } from '../dto/org-billing-account.dto';
 import {
+  EnrollmentAcquisitionSource,
   ensureOrgBillingAccount,
   IOrgAiTokenBalanceRepository,
   IOrgBillingAccountRepository,
+  resolvePlatformFeeBps,
 } from '../../../domain';
 
 @QueryHandler(GetOrgBillingAccountQuery)
@@ -25,6 +27,24 @@ export class GetOrgBillingAccountHandler
       this.tokenBalanceRepository,
     );
 
+    const feeOverrides = {
+      customMarketplaceFeeBps: account.customMarketplaceFeeBps,
+      customDirectInviteFeeBps: account.customDirectInviteFeeBps,
+    };
+
+    const marketplaceFeePercent =
+      resolvePlatformFeeBps(
+        account.planTier,
+        EnrollmentAcquisitionSource.marketplace,
+        feeOverrides,
+      ) / 100;
+    const directInviteFeePercent =
+      resolvePlatformFeeBps(
+        account.planTier,
+        EnrollmentAcquisitionSource.direct_invite,
+        feeOverrides,
+      ) / 100;
+
     return new OrgBillingAccountDto(
       account.id.toString(),
       account.orgId,
@@ -40,6 +60,17 @@ export class GetOrgBillingAccountHandler
       account.status,
       account.createdAt,
       account.updatedAt,
+      {
+        stripePlatformSubscriptionId: account.stripePlatformSubscriptionId,
+        cancelAtPeriodEnd: account.cancelAtPeriodEnd,
+        defaultCurrency: account.defaultCurrency,
+        connectChargesEnabled: account.connectChargesEnabled,
+        connectPayoutsEnabled: account.connectPayoutsEnabled,
+        connectDetailsSubmitted: account.connectDetailsSubmitted,
+        connectRequirementsDue: account.connectRequirementsDue,
+        marketplaceFeePercent,
+        directInviteFeePercent,
+      },
     );
   }
 }

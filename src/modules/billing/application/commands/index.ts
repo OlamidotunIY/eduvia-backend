@@ -13,6 +13,9 @@ export * from './upgrade-org-tier/upgrade-org-tier.handler';
 export * from './create-subscription-plan/create-subscription-plan.command';
 export * from './create-subscription-plan/create-subscription-plan.handler';
 
+export * from './update-subscription-plan/update-subscription-plan.command';
+export * from './update-subscription-plan/update-subscription-plan.handler';
+
 export * from './deactivate-subscription-plan/deactivate-subscription-plan.command';
 export * from './deactivate-subscription-plan/deactivate-subscription-plan.handler';
 
@@ -44,6 +47,7 @@ import { ConnectStripeHandler } from './connect-stripe/connect-stripe.handler';
 import { ConnectPayPalHandler } from './connect-paypal/connect-paypal.handler';
 import { UpgradeOrgTierHandler } from './upgrade-org-tier/upgrade-org-tier.handler';
 import { CreateSubscriptionPlanHandler } from './create-subscription-plan/create-subscription-plan.handler';
+import { UpdateSubscriptionPlanHandler } from './update-subscription-plan/update-subscription-plan.handler';
 import { DeactivateSubscriptionPlanHandler } from './deactivate-subscription-plan/deactivate-subscription-plan.handler';
 import { AddPlanDiscountHandler } from './add-plan-discount/add-plan-discount.handler';
 import { SubscribeParentHandler } from './subscribe-parent/subscribe-parent.handler';
@@ -60,6 +64,7 @@ export const COMMAND_HANDLERS = [
   ConnectPayPalHandler,
   UpgradeOrgTierHandler,
   CreateSubscriptionPlanHandler,
+  UpdateSubscriptionPlanHandler,
   DeactivateSubscriptionPlanHandler,
   AddPlanDiscountHandler,
   SubscribeParentHandler,

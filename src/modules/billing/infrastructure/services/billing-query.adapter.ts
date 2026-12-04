@@ -9,10 +9,10 @@ import {
 import {
   BillingAccountStatus,
   ensureOrgBillingAccount,
-  getOrgPlanEntitlements,
   IOrgAiTokenBalanceRepository,
   IOrgBillingAccountRepository,
   IParentSubscriptionRepository,
+  resolveEffectiveEntitlements,
 } from '../../domain';
 
 @Injectable()
@@ -70,7 +70,14 @@ export class BillingQueryAdapter implements IBillingQueryPort {
       this.tokenBalanceRepository,
     );
 
-    const entitlements = getOrgPlanEntitlements(account.planTier);
+    const entitlements = resolveEffectiveEntitlements(
+      account.planTier,
+      account.customEntitlementsOverride,
+      {
+        customMarketplaceFeeBps: account.customMarketplaceFeeBps,
+        customDirectInviteFeeBps: account.customDirectInviteFeeBps,
+      },
+    );
     const balance = this.tokenBalanceRepository
       ? await this.tokenBalanceRepository.findOrInitByOrg(
           orgId,

@@ -1,18 +1,28 @@
 model OrgBillingAccount {
-  id               String               @id
-  orgId            String               @unique @map("org_id")
-  billingModel     BillingModel         @map("billing_model")
-  stripeAccountId  String?              @map("stripe_account_id")
-  paypalMerchantId String?              @map("paypal_merchant_id")
-  paymentProvider  PaymentProvider?     @map("payment_provider")
-  stripeCustomerId String?              @map("stripe_customer_id")
-  seatCount        Int                  @default(0) @map("seat_count")
-  freeTierActive   Boolean              @default(true) @map("free_tier_active")
-  planTier         OrgPlanTier          @default(free) @map("plan_tier")
-  currentPeriodEnd DateTime?            @map("current_period_end")
-  status           BillingAccountStatus @default(active)
-  createdAt        DateTime             @default(now()) @map("created_at")
-  updatedAt        DateTime             @updatedAt @map("updated_at")
+  id                           String               @id
+  orgId                        String               @unique @map("org_id")
+  billingModel                 BillingModel         @map("billing_model")
+  stripeAccountId              String?              @unique @map("stripe_account_id")
+  paypalMerchantId             String?              @map("paypal_merchant_id")
+  paymentProvider              PaymentProvider?     @map("payment_provider")
+  stripeCustomerId             String?              @unique @map("stripe_customer_id")
+  stripePlatformSubscriptionId String?              @unique @map("stripe_platform_subscription_id")
+  seatCount                    Int                  @default(0) @map("seat_count")
+  freeTierActive               Boolean              @default(true) @map("free_tier_active")
+  planTier                     OrgPlanTier          @default(free) @map("plan_tier")
+  currentPeriodEnd             DateTime?            @map("current_period_end")
+  cancelAtPeriodEnd            Boolean              @default(false) @map("cancel_at_period_end")
+  defaultCurrency              String               @default("USD") @map("default_currency")
+  connectChargesEnabled        Boolean              @default(false) @map("connect_charges_enabled")
+  connectPayoutsEnabled        Boolean              @default(false) @map("connect_payouts_enabled")
+  connectDetailsSubmitted      Boolean              @default(false) @map("connect_details_submitted")
+  connectRequirementsDue       Json?                @map("connect_requirements_due")
+  customMarketplaceFeeBps      Int?                 @map("custom_marketplace_fee_bps")
+  customDirectInviteFeeBps     Int?                 @map("custom_direct_invite_fee_bps")
+  customEntitlementsOverride   Json?                @map("custom_entitlements_override")
+  status                       BillingAccountStatus @default(active)
+  createdAt                    DateTime             @default(now()) @map("created_at")
+  updatedAt                    DateTime             @updatedAt @map("updated_at")
 
   @@map("org_billing_accounts")
 }
@@ -42,20 +52,29 @@ enum BillingAccountStatus {
 }
 
 model SubscriptionPlan {
-  id                 String          @id
-  orgId              String          @map("org_id")
-  subjectId          String          @map("subject_id")
-  name               String
-  description        String?         @db.Text
-  priceAmount        Int             @map("price_amount")
-  currency           String
-  billingInterval    BillingInterval @map("billing_interval")
-  lessonsPerInterval Int             @map("lessons_per_interval")
-  isActive           Boolean         @default(true) @map("is_active")
-  stripePriceId      String?         @map("stripe_price_id")
-  paypalPlanId       String?         @map("paypal_plan_id")
-  createdAt          DateTime        @default(now()) @map("created_at")
-  updatedAt          DateTime        @updatedAt @map("updated_at")
+  id                    String          @id
+  orgId                 String          @map("org_id")
+  subjectId             String?         @map("subject_id")
+  appliesToAllSubjects  Boolean         @default(false) @map("applies_to_all_subjects")
+  subjectIds            Json?           @map("subject_ids")
+  name                  String
+  description           String?         @db.Text
+  priceAmount           Int             @map("price_amount")
+  currency              String
+  billingInterval       BillingInterval @map("billing_interval")
+  lessonsPerWeek        Int             @default(2) @map("lessons_per_week")
+  lessonsPerInterval    Int             @map("lessons_per_interval")
+  defaultFormat         String          @default("group") @map("default_format")
+  allowOneOnOneUpgrade  Boolean         @default(false) @map("allow_one_on_one_upgrade")
+  oneOnOneUpgradeAmount Int             @default(0) @map("one_on_one_upgrade_amount")
+  allowExtraLessons     Boolean         @default(true) @map("allow_extra_lessons")
+  maxExtraLessonsPerWeek Int            @default(3) @map("max_extra_lessons_per_week")
+  isActive              Boolean         @default(true) @map("is_active")
+  stripeProductId       String?         @map("stripe_product_id")
+  stripePriceId         String?         @map("stripe_price_id")
+  paypalPlanId          String?         @map("paypal_plan_id")
+  createdAt             DateTime        @default(now()) @map("created_at")
+  updatedAt             DateTime        @updatedAt @map("updated_at")
 
   discounts          PlanDiscount[]
   subscriptions      ParentSubscription[]
@@ -72,17 +91,19 @@ enum BillingInterval {
 }
 
 model PlanDiscount {
-  id        String        @id
-  planId    String        @map("plan_id")
-  type      DiscountType
-  amount    Int
-  currency  String?
-  scope     DiscountScope
-  parentId  String?       @map("parent_id")
-  expiresAt DateTime?     @map("expires_at")
-  isActive  Boolean       @default(true) @map("is_active")
-  code      String?
-  createdAt DateTime      @default(now()) @map("created_at")
+  id                    String        @id
+  planId                String        @map("plan_id")
+  type                  DiscountType
+  amount                Int
+  currency              String?
+  scope                 DiscountScope
+  parentId              String?       @map("parent_id")
+  expiresAt             DateTime?     @map("expires_at")
+  isActive              Boolean       @default(true) @map("is_active")
+  code                  String?
+  stripeCouponId        String?       @map("stripe_coupon_id")
+  stripePromotionCodeId String?       @map("stripe_promotion_code_id")
+  createdAt             DateTime      @default(now()) @map("created_at")
 
   plan      SubscriptionPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
 
@@ -101,24 +122,38 @@ enum DiscountScope {
   specific_parent
 }
 
+enum EnrollmentAcquisitionSource {
+  marketplace
+  direct_invite
+}
+
 model ParentSubscription {
-  id                     String             @id
-  orgId                  String             @map("org_id")
-  planId                 String             @map("plan_id")
-  parentId               String             @map("parent_id")
-  studentId              String             @map("student_id")
-  subjectId              String             @map("subject_id")
-  provider               PaymentProvider
-  providerSubscriptionId String             @map("provider_subscription_id")
-  status                 SubscriptionStatus
-  discountId             String?            @map("discount_id")
-  effectivePriceAmount   Int                @map("effective_price_amount")
-  currentPeriodStart     DateTime           @map("current_period_start")
-  currentPeriodEnd       DateTime           @map("current_period_end")
-  cancelledAt            DateTime?          @map("cancelled_at")
-  cancelReason           String?            @map("cancel_reason")
-  createdAt              DateTime           @default(now()) @map("created_at")
-  updatedAt              DateTime           @updatedAt @map("updated_at")
+  id                      String                      @id
+  orgId                   String                      @map("org_id")
+  planId                  String                      @map("plan_id")
+  parentId                String                      @map("parent_id")
+  studentId               String                      @map("student_id")
+  subjectId               String                      @map("subject_id")
+  provider                PaymentProvider
+  providerSubscriptionId  String                      @map("provider_subscription_id")
+  stripeCustomerId        String?                     @map("stripe_customer_id")
+  acquisitionSource       EnrollmentAcquisitionSource @default(marketplace) @map("acquisition_source")
+  appliedPlatformFeeBps   Int                         @default(3000) @map("applied_platform_fee_bps")
+  extraLessonsPerWeek     Int                         @default(0) @map("extra_lessons_per_week")
+  selectedFormat          String                      @default("group") @map("selected_format")
+  totalLessonsPerWeek     Int?                        @map("total_lessons_per_week")
+  totalLessonsPerInterval Int?                        @map("total_lessons_per_interval")
+  status                  SubscriptionStatus
+  discountId              String?                     @map("discount_id")
+  effectivePriceAmount    Int                         @map("effective_price_amount")
+  currentPeriodStart      DateTime                    @map("current_period_start")
+  currentPeriodEnd        DateTime                    @map("current_period_end")
+  cancelAtPeriodEnd       Boolean                     @default(false) @map("cancel_at_period_end")
+  latestInvoiceId         String?                     @map("latest_invoice_id")
+  cancelledAt             DateTime?                   @map("cancelled_at")
+  cancelReason            String?                     @map("cancel_reason")
+  createdAt               DateTime                    @default(now()) @map("created_at")
+  updatedAt               DateTime                    @updatedAt @map("updated_at")
 
   plan                   SubscriptionPlan   @relation(fields: [planId], references: [id])
 
@@ -210,4 +245,167 @@ model OrgAiTokenTransaction {
   @@index([orgId, createdAt])
   @@index([correlationId])
   @@map("org_ai_token_transactions")
+}
+
+
+model PlatformPlan {
+  id                    String      @id
+  tier                  OrgPlanTier @unique
+  name                  String
+  tagline               String?     @db.Text
+  monthlyPriceAmount    Int?        @map("monthly_price_amount")
+  yearlyPriceAmount     Int?        @map("yearly_price_amount")
+  yearlyDiscountPercent Int         @default(0) @map("yearly_discount_percent")
+  currency              String      @default("USD")
+  stripeProductId       String?     @map("stripe_product_id")
+  stripeMonthlyPriceId  String?     @map("stripe_monthly_price_id")
+  stripeYearlyPriceId   String?     @map("stripe_yearly_price_id")
+  marketplaceFeeBps     Int         @default(2000) @map("marketplace_fee_bps")
+  directInviteFeeBps    Int         @default(1000) @map("direct_invite_fee_bps")
+  entitlements          Json
+  features              Json
+  popular               Boolean     @default(false)
+  isActive              Boolean     @default(true) @map("is_active")
+  createdAt             DateTime    @default(now()) @map("created_at")
+  updatedAt             DateTime    @updatedAt @map("updated_at")
+
+  subscriptions         OrgPlatformSubscription[]
+
+  @@map("platform_plans")
+}
+
+model OrgPlatformSubscription {
+  id                   String             @id
+  orgId                String             @unique @map("org_id")
+  platformPlanId       String             @map("platform_plan_id")
+  billingCycle         String             @map("billing_cycle")
+  stripeSubscriptionId String?            @unique @map("stripe_subscription_id")
+  stripeCustomerId     String             @map("stripe_customer_id")
+  status               SubscriptionStatus
+  cancelAtPeriodEnd    Boolean            @default(false) @map("cancel_at_period_end")
+  currentPeriodStart   DateTime           @map("current_period_start")
+  currentPeriodEnd     DateTime           @map("current_period_end")
+  cancelledAt          DateTime?          @map("cancelled_at")
+  createdAt            DateTime           @default(now()) @map("created_at")
+  updatedAt            DateTime           @updatedAt @map("updated_at")
+
+  platformPlan         PlatformPlan       @relation(fields: [platformPlanId], references: [id])
+
+  @@index([platformPlanId])
+  @@map("org_platform_subscriptions")
+}
+
+model StripeWebhookEvent {
+  id              String    @id
+  stripeEventId   String    @unique @map("stripe_event_id")
+  source          String
+  stripeAccountId String?   @map("stripe_account_id")
+  eventType       String    @map("event_type")
+  payload         Json
+  status          String    @default("received")
+  attempts        Int       @default(0)
+  lastError       String?   @db.Text @map("last_error")
+  receivedAt      DateTime  @default(now()) @map("received_at")
+  processedAt     DateTime? @map("processed_at")
+
+  @@index([eventType, status])
+  @@index([stripeAccountId])
+  @@map("stripe_webhook_events")
+}
+
+model PaymentTransaction {
+  id                    String                       @id
+  kind                  String
+  acquisitionSource     EnrollmentAcquisitionSource? @map("acquisition_source")
+  orgId                 String                       @map("org_id")
+  payerUserId           String?                      @map("payer_user_id")
+  parentSubscriptionId  String?                      @map("parent_subscription_id")
+  orgPlatformSubId      String?                      @map("org_platform_sub_id")
+  invoiceId             String?                      @map("invoice_id")
+  idempotencyKey        String                       @unique @map("idempotency_key")
+  stripePaymentIntentId String?                      @unique @map("stripe_payment_intent_id")
+  stripeChargeId        String?                      @unique @map("stripe_charge_id")
+  stripeTransferId      String?                      @map("stripe_transfer_id")
+  grossAmount           Int                          @map("gross_amount")
+  platformFeeAmount     Int                          @default(0) @map("platform_fee_amount")
+  stripeProcessingFee   Int?                         @map("stripe_processing_fee")
+  netAmount             Int                          @map("net_amount")
+  currency              String
+  status                String
+  failureCode           String?                      @map("failure_code")
+  failureMessage        String?                      @db.Text @map("failure_message")
+  paidAt                DateTime?                    @map("paid_at")
+  createdAt             DateTime                     @default(now()) @map("created_at")
+  updatedAt             DateTime                     @updatedAt @map("updated_at")
+
+  refunds               RefundRecord[]
+
+  @@index([orgId, createdAt])
+  @@index([payerUserId])
+  @@index([status])
+  @@map("payment_transactions")
+}
+
+model BillingInvoice {
+  id               String    @id
+  orgId            String    @map("org_id")
+  payerUserId      String?   @map("payer_user_id")
+  kind             String
+  stripeInvoiceId  String    @unique @map("stripe_invoice_id")
+  invoiceNumber    String?   @map("invoice_number")
+  status           String
+  subtotal         Int
+  discountAmount   Int       @default(0) @map("discount_amount")
+  taxAmount        Int       @default(0) @map("tax_amount")
+  total            Int
+  amountPaid       Int       @default(0) @map("amount_paid")
+  currency         String
+  hostedInvoiceUrl String?   @db.Text @map("hosted_invoice_url")
+  invoicePdfUrl    String?   @db.Text @map("invoice_pdf_url")
+  periodStart      DateTime? @map("period_start")
+  periodEnd        DateTime? @map("period_end")
+  paidAt           DateTime? @map("paid_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  @@index([orgId, createdAt])
+  @@index([payerUserId])
+  @@map("billing_invoices")
+}
+
+model RefundRecord {
+  id                   String             @id
+  paymentTransactionId String             @map("payment_transaction_id")
+  orgId                String             @map("org_id")
+  stripeRefundId       String             @unique @map("stripe_refund_id")
+  amount               Int
+  currency             String
+  reason               String?
+  status               String
+  createdAt            DateTime           @default(now()) @map("created_at")
+
+  paymentTransaction   PaymentTransaction @relation(fields: [paymentTransactionId], references: [id], onDelete: Cascade)
+
+  @@index([paymentTransactionId])
+  @@index([orgId])
+  @@map("refund_records")
+}
+
+model OrgPayoutRecord {
+  id              String    @id
+  orgId           String    @map("org_id")
+  stripeAccountId String    @map("stripe_account_id")
+  stripePayoutId  String    @unique @map("stripe_payout_id")
+  amount          Int
+  currency        String
+  status          String
+  arrivalDate     DateTime? @map("arrival_date")
+  failureCode     String?   @map("failure_code")
+  failureMessage  String?   @db.Text @map("failure_message")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@index([orgId, createdAt])
+  @@index([stripeAccountId])
+  @@map("org_payout_records")
 }

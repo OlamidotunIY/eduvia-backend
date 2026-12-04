@@ -20,7 +20,7 @@ namespace SubscriptionPlanCreatedEvent {
     constructor(
       public readonly planId: string,
       public readonly orgId: string,
-      public readonly subjectId: string,
+      public readonly subjectId: string | null,
       public readonly name: string,
       public readonly priceAmount: number,
       public readonly currency: string,

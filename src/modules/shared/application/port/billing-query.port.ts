@@ -3,13 +3,24 @@ export type AiModelTierLevel = 'low' | 'medium' | 'high';
 export interface OrgPlanEntitlementsDto {
   planTier: string;
   aiFeaturesEnabled: boolean;
+  aiOrchestrationEnabled: boolean;
+  aiAssistedTeachingEnabled: boolean;
+  aiLessonPlansEnabled: boolean;
+  advancedBoardEnabled: boolean;
+  advancedBoardFeatures: string[];
   monthlyAiTokenLimit: number;
   maxAiModelTier: AiModelTierLevel;
   maxTeachers: number | null;
+  maxEnrolledStudents: number | null;
   maxClassrooms: number | null;
   maxStudentsPerClassroom: number | null;
+  maxSubjects: number | null;
+  maxSupportedCountries: number | null;
   analyticsEnabled: boolean;
   customBrandingEnabled: boolean;
+  directParentInviteEnabled: boolean;
+  marketplaceFeePercent: number;
+  directInviteFeePercent: number;
 }
 
 export interface SharedOrgBillingStatusDto {

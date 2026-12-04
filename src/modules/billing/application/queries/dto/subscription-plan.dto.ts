@@ -68,8 +68,14 @@ export class SubscriptionPlanDto {
   @ApiProperty()
   readonly orgId: string;
 
+  @ApiPropertyOptional({ type: String, nullable: true })
+  readonly subjectId: string | null;
+
   @ApiProperty()
-  readonly subjectId: string;
+  readonly appliesToAllSubjects: boolean;
+
+  @ApiProperty({ type: [String] })
+  readonly subjectIds: string[];
 
   @ApiProperty()
   readonly name: string;
@@ -87,10 +93,34 @@ export class SubscriptionPlanDto {
   readonly billingInterval: string;
 
   @ApiProperty()
+  readonly lessonsPerWeek: number;
+
+  @ApiProperty()
   readonly lessonsPerInterval: number;
 
   @ApiProperty()
+  readonly pricePerLesson: number;
+
+  @ApiProperty({ enum: ['group', 'one_on_one'] })
+  readonly defaultFormat: string;
+
+  @ApiProperty()
+  readonly allowOneOnOneUpgrade: boolean;
+
+  @ApiProperty()
+  readonly oneOnOneUpgradeAmount: number;
+
+  @ApiProperty()
+  readonly allowExtraLessons: boolean;
+
+  @ApiProperty()
+  readonly maxExtraLessonsPerWeek: number;
+
+  @ApiProperty()
   readonly isActive: boolean;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  readonly stripeProductId: string | null;
 
   @ApiPropertyOptional({ type: String, nullable: true })
   readonly stripePriceId: string | null;
@@ -110,7 +140,7 @@ export class SubscriptionPlanDto {
   constructor(
     id: string,
     orgId: string,
-    subjectId: string,
+    subjectId: string | null,
     name: string,
     description: string | null,
     priceAmount: number,
@@ -123,17 +153,42 @@ export class SubscriptionPlanDto {
     discounts: PlanDiscountDto[],
     createdAt: Date,
     updatedAt: Date,
+    extras?: {
+      appliesToAllSubjects?: boolean;
+      subjectIds?: string[];
+      lessonsPerWeek?: number;
+      pricePerLesson?: number;
+      defaultFormat?: string;
+      allowOneOnOneUpgrade?: boolean;
+      oneOnOneUpgradeAmount?: number;
+      allowExtraLessons?: boolean;
+      maxExtraLessonsPerWeek?: number;
+      stripeProductId?: string | null;
+    },
   ) {
     this.id = id;
     this.orgId = orgId;
     this.subjectId = subjectId;
+    this.appliesToAllSubjects = extras?.appliesToAllSubjects ?? false;
+    this.subjectIds =
+      extras?.subjectIds ?? (subjectId ? [subjectId] : []);
     this.name = name;
     this.description = description;
     this.priceAmount = priceAmount;
     this.currency = currency;
     this.billingInterval = billingInterval;
+    this.lessonsPerWeek = extras?.lessonsPerWeek ?? 2;
     this.lessonsPerInterval = lessonsPerInterval;
+    this.pricePerLesson =
+      extras?.pricePerLesson ??
+      (lessonsPerInterval > 0 ? Math.round(priceAmount / lessonsPerInterval) : priceAmount);
+    this.defaultFormat = extras?.defaultFormat ?? 'group';
+    this.allowOneOnOneUpgrade = extras?.allowOneOnOneUpgrade ?? false;
+    this.oneOnOneUpgradeAmount = extras?.oneOnOneUpgradeAmount ?? 0;
+    this.allowExtraLessons = extras?.allowExtraLessons ?? true;
+    this.maxExtraLessonsPerWeek = extras?.maxExtraLessonsPerWeek ?? 3;
     this.isActive = isActive;
+    this.stripeProductId = extras?.stripeProductId ?? null;
     this.stripePriceId = stripePriceId;
     this.paypalPlanId = paypalPlanId;
     this.discounts = discounts;

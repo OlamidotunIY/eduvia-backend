@@ -9,6 +9,7 @@ export class ParentProfileMapper {
       id: ParentProfileId.from(record.id),
       userId: UserId.from(record.userId),
       phoneNumber: record.phoneNumber,
+      stripeCustomerId: record.stripeCustomerId,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
     });
@@ -18,6 +19,7 @@ export class ParentProfileMapper {
     return {
       userId: entity.userId.value,
       phoneNumber: entity.phoneNumber,
+      stripeCustomerId: entity.stripeCustomerId,
       createdAt: entity.createdAt,
       updatedAt: entity.updatedAt,
     };

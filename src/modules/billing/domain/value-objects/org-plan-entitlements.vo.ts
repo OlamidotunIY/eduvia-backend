@@ -1,53 +1,103 @@
 import { OrgPlanEntitlementsDto } from '@modules/shared';
-import { OrgPlanTier } from './billing-enums.vo';
+import { EnrollmentAcquisitionSource, OrgPlanTier } from './billing-enums.vo';
 
-export const ORG_PLAN_ENTITLEMENTS: Record<OrgPlanTier, OrgPlanEntitlementsDto> =
-  {
-    [OrgPlanTier.free]: {
-      planTier: OrgPlanTier.free,
-      aiFeaturesEnabled: true,
-      monthlyAiTokenLimit: 10_000,
-      maxAiModelTier: 'low',
-      maxTeachers: 2,
-      maxClassrooms: 3,
-      maxStudentsPerClassroom: 15,
-      analyticsEnabled: false,
-      customBrandingEnabled: false,
-    },
-    [OrgPlanTier.starter]: {
-      planTier: OrgPlanTier.starter,
-      aiFeaturesEnabled: true,
-      monthlyAiTokenLimit: 250_000,
-      maxAiModelTier: 'medium',
-      maxTeachers: 10,
-      maxClassrooms: 20,
-      maxStudentsPerClassroom: 40,
-      analyticsEnabled: true,
-      customBrandingEnabled: false,
-    },
-    [OrgPlanTier.professional]: {
-      planTier: OrgPlanTier.professional,
-      aiFeaturesEnabled: true,
-      monthlyAiTokenLimit: 1_500_000,
-      maxAiModelTier: 'high',
-      maxTeachers: 50,
-      maxClassrooms: 150,
-      maxStudentsPerClassroom: 100,
-      analyticsEnabled: true,
-      customBrandingEnabled: true,
-    },
-    [OrgPlanTier.enterprise]: {
-      planTier: OrgPlanTier.enterprise,
-      aiFeaturesEnabled: true,
-      monthlyAiTokenLimit: 6_000_000,
-      maxAiModelTier: 'high',
-      maxTeachers: null,
-      maxClassrooms: null,
-      maxStudentsPerClassroom: null,
-      analyticsEnabled: true,
-      customBrandingEnabled: true,
-    },
-  };
+export const ADVANCED_BOARD_FEATURES = [
+  'smart_ink',
+  'math_step_suggestions',
+  'interactive_graphing',
+  'ai_board_import',
+] as const;
+
+export const ORG_PLAN_ENTITLEMENTS: Record<OrgPlanTier, OrgPlanEntitlementsDto> = {
+  [OrgPlanTier.free]: {
+    planTier: OrgPlanTier.free,
+    aiFeaturesEnabled: true,
+    aiOrchestrationEnabled: false,
+    aiAssistedTeachingEnabled: false,
+    aiLessonPlansEnabled: false,
+    advancedBoardEnabled: false,
+    advancedBoardFeatures: [],
+    monthlyAiTokenLimit: 10_000,
+    maxAiModelTier: 'low',
+    maxTeachers: 2,
+    maxEnrolledStudents: 15,
+    maxClassrooms: 3,
+    maxStudentsPerClassroom: 15,
+    maxSubjects: 2,
+    maxSupportedCountries: 1,
+    analyticsEnabled: false,
+    customBrandingEnabled: false,
+    directParentInviteEnabled: true,
+    marketplaceFeePercent: 30,
+    directInviteFeePercent: 10,
+  },
+  [OrgPlanTier.starter]: {
+    planTier: OrgPlanTier.starter,
+    aiFeaturesEnabled: true,
+    aiOrchestrationEnabled: true,
+    aiAssistedTeachingEnabled: true,
+    aiLessonPlansEnabled: true,
+    advancedBoardEnabled: true,
+    advancedBoardFeatures: [...ADVANCED_BOARD_FEATURES],
+    monthlyAiTokenLimit: 300_000,
+    maxAiModelTier: 'medium',
+    maxTeachers: 10,
+    maxEnrolledStudents: 100,
+    maxClassrooms: 20,
+    maxStudentsPerClassroom: 40,
+    maxSubjects: 10,
+    maxSupportedCountries: 3,
+    analyticsEnabled: true,
+    customBrandingEnabled: false,
+    directParentInviteEnabled: true,
+    marketplaceFeePercent: 20,
+    directInviteFeePercent: 10,
+  },
+  [OrgPlanTier.professional]: {
+    planTier: OrgPlanTier.professional,
+    aiFeaturesEnabled: true,
+    aiOrchestrationEnabled: true,
+    aiAssistedTeachingEnabled: true,
+    aiLessonPlansEnabled: true,
+    advancedBoardEnabled: true,
+    advancedBoardFeatures: [...ADVANCED_BOARD_FEATURES],
+    monthlyAiTokenLimit: 1_500_000,
+    maxAiModelTier: 'high',
+    maxTeachers: 50,
+    maxEnrolledStudents: 500,
+    maxClassrooms: 150,
+    maxStudentsPerClassroom: 100,
+    maxSubjects: 30,
+    maxSupportedCountries: 15,
+    analyticsEnabled: true,
+    customBrandingEnabled: true,
+    directParentInviteEnabled: true,
+    marketplaceFeePercent: 20,
+    directInviteFeePercent: 10,
+  },
+  [OrgPlanTier.enterprise]: {
+    planTier: OrgPlanTier.enterprise,
+    aiFeaturesEnabled: true,
+    aiOrchestrationEnabled: true,
+    aiAssistedTeachingEnabled: true,
+    aiLessonPlansEnabled: true,
+    advancedBoardEnabled: true,
+    advancedBoardFeatures: [...ADVANCED_BOARD_FEATURES],
+    monthlyAiTokenLimit: 6_000_000,
+    maxAiModelTier: 'high',
+    maxTeachers: null,
+    maxEnrolledStudents: null,
+    maxClassrooms: null,
+    maxStudentsPerClassroom: null,
+    maxSubjects: null,
+    maxSupportedCountries: null,
+    analyticsEnabled: true,
+    customBrandingEnabled: true,
+    directParentInviteEnabled: true,
+    marketplaceFeePercent: 20,
+    directInviteFeePercent: 0,
+  },
+};
 
 export interface OrgPlanCatalogItem extends OrgPlanEntitlementsDto {
   name: string;
@@ -55,6 +105,8 @@ export interface OrgPlanCatalogItem extends OrgPlanEntitlementsDto {
   monthlyPriceUsd: number | null;
   yearlyPriceUsd: number | null;
   yearlyDiscountPercent: number;
+  marketplaceFeeBps: number;
+  directInviteFeeBps: number;
   popular: boolean;
   features: string[];
 }
@@ -67,56 +119,70 @@ export const ORG_PLAN_CATALOG: Record<OrgPlanTier, OrgPlanCatalogItem> = {
     monthlyPriceUsd: 0,
     yearlyPriceUsd: 0,
     yearlyDiscountPercent: 0,
+    marketplaceFeeBps: 3000,
+    directInviteFeeBps: 1000,
     popular: false,
     features: [
-      '10,000 AI tokens / month',
-      'Low-tier AI models (Command Center Q&A)',
-      'Up to 2 teachers & 3 classrooms',
-      'Up to 15 students per classroom',
+      '10,000 basic AI Q&A tokens / month (no AI orchestration)',
+      'Core whiteboard & live classroom tools',
+      'Up to 2 teachers, 15 enrolled students & 2 subjects',
+      '1 supported country',
+      '30% Marketplace split fee · 10% Direct Invite split fee',
     ],
   },
   [OrgPlanTier.starter]: {
     ...ORG_PLAN_ENTITLEMENTS[OrgPlanTier.starter],
     name: 'Starter',
-    tagline: 'AI orchestration and lesson automation for growing schools.',
-    monthlyPriceUsd: 19,
-    yearlyPriceUsd: 182,
+    tagline: 'AI orchestration, advanced math board, and AI lesson planning for growing academies.',
+    monthlyPriceUsd: 30,
+    yearlyPriceUsd: 288,
     yearlyDiscountPercent: 20,
+    marketplaceFeeBps: 2000,
+    directInviteFeeBps: 1000,
     popular: false,
     features: [
-      '250,000 AI tokens / month',
-      'Medium-tier AI models + Ask AI drawer',
-      'Up to 10 teachers & 20 classrooms',
+      '300,000 AI tokens / month + AI orchestration',
+      'AI-assisted teaching & AI lesson plans',
+      'Advanced board: Smart Ink, math step suggestions & interactive graphing',
+      'Up to 10 teachers, 100 enrolled students, 10 subjects & 3 countries',
       'Organization analytics & reporting',
+      'Reduced 20% Marketplace split fee · 10% Direct Invite split fee',
     ],
   },
   [OrgPlanTier.professional]: {
     ...ORG_PLAN_ENTITLEMENTS[OrgPlanTier.professional],
     name: 'Professional',
-    tagline: 'Full reasoning models, custom branding, and scale.',
-    monthlyPriceUsd: 49,
-    yearlyPriceUsd: 470,
+    tagline: 'High-tier reasoning models, custom branding, and scale for multi-region academies.',
+    monthlyPriceUsd: 80,
+    yearlyPriceUsd: 768,
     yearlyDiscountPercent: 20,
+    marketplaceFeeBps: 2000,
+    directInviteFeeBps: 1000,
     popular: true,
     features: [
-      '1,500,000 AI tokens / month',
-      'High-tier reasoning models + full orchestration',
-      'Up to 50 teachers & 150 classrooms',
+      '1,500,000 AI tokens / month + high-tier reasoning models',
+      'Full AI orchestration, AI-assisted teaching & AI lesson plans',
+      'Full advanced board suite (Smart Ink, step solver, graphing & sliders)',
+      'Up to 50 teachers, 500 enrolled students, 30 subjects & 15 countries',
       'Custom organization branding & analytics',
+      '20% Marketplace split fee · 10% Direct Invite split fee',
     ],
   },
   [OrgPlanTier.enterprise]: {
     ...ORG_PLAN_ENTITLEMENTS[OrgPlanTier.enterprise],
     name: 'Enterprise',
-    tagline: 'Dedicated capacity and unlimited scale for large institutions.',
+    tagline: 'Tailored limits, custom fee structure, and dedicated capacity for large institutions.',
     monthlyPriceUsd: null,
     yearlyPriceUsd: null,
     yearlyDiscountPercent: 0,
+    marketplaceFeeBps: 2000,
+    directInviteFeeBps: 0,
     popular: false,
     features: [
-      '6,000,000+ AI tokens / month',
-      'High-tier AI models & priority routing',
-      'Unlimited teachers, classrooms & students',
+      'Custom AI token pool (6,000,000+ / month) & priority routing',
+      'All AI orchestration, AI lesson plans & advanced board tools',
+      'Custom teacher, student, classroom, subject & global country limits',
+      'Negotiable Marketplace split fee · 0% Direct Invite split fee option',
       'Dedicated onboarding & custom SLA',
     ],
   },
@@ -153,4 +219,66 @@ export function getOrgPlanEntitlements(
     ORG_PLAN_ENTITLEMENTS[tier as OrgPlanTier] ??
     ORG_PLAN_ENTITLEMENTS[OrgPlanTier.free]
   );
+}
+
+export interface CustomFeeOverrides {
+  customMarketplaceFeeBps?: number | null;
+  customDirectInviteFeeBps?: number | null;
+}
+
+export function resolvePlatformFeeBps(
+  tier: OrgPlanTier | string,
+  source: EnrollmentAcquisitionSource,
+  overrides?: CustomFeeOverrides,
+): number {
+  if (source === EnrollmentAcquisitionSource.direct_invite) {
+    if (
+      overrides?.customDirectInviteFeeBps !== undefined &&
+      overrides?.customDirectInviteFeeBps !== null
+    ) {
+      return Math.max(0, Math.min(10_000, overrides.customDirectInviteFeeBps));
+    }
+    const catalog =
+      ORG_PLAN_CATALOG[tier as OrgPlanTier] ?? ORG_PLAN_CATALOG[OrgPlanTier.free];
+    return catalog.directInviteFeeBps;
+  }
+
+  if (
+    overrides?.customMarketplaceFeeBps !== undefined &&
+    overrides?.customMarketplaceFeeBps !== null
+  ) {
+    return Math.max(0, Math.min(10_000, overrides.customMarketplaceFeeBps));
+  }
+
+  const catalog =
+    ORG_PLAN_CATALOG[tier as OrgPlanTier] ?? ORG_PLAN_CATALOG[OrgPlanTier.free];
+  return catalog.marketplaceFeeBps;
+}
+
+export function resolveEffectiveEntitlements(
+  tier: OrgPlanTier | string,
+  customOverride?: Partial<OrgPlanEntitlementsDto> | null,
+  feeOverrides?: CustomFeeOverrides,
+): OrgPlanEntitlementsDto {
+  const base = getOrgPlanEntitlements(tier);
+  const merged: OrgPlanEntitlementsDto = customOverride
+    ? { ...base, ...customOverride, planTier: base.planTier }
+    : { ...base };
+
+  const marketplaceBps = resolvePlatformFeeBps(
+    tier,
+    EnrollmentAcquisitionSource.marketplace,
+    feeOverrides,
+  );
+  const directInviteBps = resolvePlatformFeeBps(
+    tier,
+    EnrollmentAcquisitionSource.direct_invite,
+    feeOverrides,
+  );
+
+  return {
+    ...merged,
+    marketplaceFeePercent: marketplaceBps / 100,
+    directInviteFeePercent: directInviteBps / 100,
+  };
 }

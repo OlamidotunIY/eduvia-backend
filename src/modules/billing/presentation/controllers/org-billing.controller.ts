@@ -3,23 +3,30 @@ import {
   Controller,
   Get,
   Param,
+  Patch,
   Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import { AuthGuard } from '@modules/shared';
-import { SubscriptionPlanDto } from '../../application/queries';
+import { OrgBillingAccountDto, SubscriptionPlanDto } from '../../application/queries';
 import { BillingService } from '../services/billing.service';
 import {
-  SetupOrgBillingDto,
-  ConnectStripeDto,
+  AddPlanDiscountDto,
+  ConnectAccountSessionResponseDto,
+  ConnectAccountStatusDto,
   ConnectPayPalDto,
-  UpgradeOrgTierDto,
+  ConnectStripeDto,
   CreateSubscriptionPlanDto,
   CreateSubscriptionPlanResponseDto,
-  AddPlanDiscountDto,
+  OrgPayoutRecordDto,
+  PaymentTransactionDto,
+  PlatformPlanCatalogResponseDto,
   PurchaseAiTokenPackDto,
+  SetupOrgBillingDto,
+  UpdateSubscriptionPlanDto,
+  UpgradeOrgTierDto,
 } from '../dto';
 
 @Controller('orgs/:orgId')
@@ -28,7 +35,8 @@ export class OrgBillingController {
   constructor(private readonly billingService: BillingService) {}
 
   @Get('billing/plans')
-  getPlanCatalog() {
+  @ApiOkResponse({ type: PlatformPlanCatalogResponseDto })
+  getPlanCatalog(): PlatformPlanCatalogResponseDto {
     return this.billingService.getPlanCatalog();
   }
 
@@ -54,8 +62,41 @@ export class OrgBillingController {
   }
 
   @Get('billing')
-  async getOrgBilling(@Param('orgId') orgId: string) {
+  @ApiOkResponse({ type: OrgBillingAccountDto })
+  async getOrgBilling(@Param('orgId') orgId: string): Promise<OrgBillingAccountDto> {
     return this.billingService.getOrgBillingAccount(orgId);
+  }
+
+  @Get('billing/connect/status')
+  @ApiOkResponse({ type: ConnectAccountStatusDto })
+  async getConnectStatus(
+    @Param('orgId') orgId: string,
+  ): Promise<ConnectAccountStatusDto> {
+    return this.billingService.getConnectStatus(orgId);
+  }
+
+  @Post('billing/connect/account-session')
+  @ApiCreatedResponse({ type: ConnectAccountSessionResponseDto })
+  async createConnectAccountSession(
+    @Param('orgId') orgId: string,
+  ): Promise<ConnectAccountSessionResponseDto> {
+    return this.billingService.createConnectAccountSession(orgId);
+  }
+
+  @Get('billing/payouts')
+  @ApiOkResponse({ type: OrgPayoutRecordDto, isArray: true })
+  async listOrgPayouts(
+    @Param('orgId') orgId: string,
+  ): Promise<OrgPayoutRecordDto[]> {
+    return this.billingService.listOrgPayouts(orgId);
+  }
+
+  @Get('billing/transactions')
+  @ApiOkResponse({ type: PaymentTransactionDto, isArray: true })
+  async listOrgTransactions(
+    @Param('orgId') orgId: string,
+  ): Promise<PaymentTransactionDto[]> {
+    return this.billingService.listOrgTransactions(orgId);
   }
 
   @Post('billing/stripe/connect')
@@ -98,6 +139,15 @@ export class OrgBillingController {
     @Body() dto: CreateSubscriptionPlanDto,
   ): Promise<CreateSubscriptionPlanResponseDto> {
     return this.billingService.createSubscriptionPlan(orgId, dto);
+  }
+
+  @Patch('subscription-plans/:planId')
+  async updateSubscriptionPlan(
+    @Param('orgId') orgId: string,
+    @Param('planId') planId: string,
+    @Body() dto: UpdateSubscriptionPlanDto,
+  ): Promise<{ success: boolean }> {
+    return this.billingService.updateSubscriptionPlan(orgId, planId, dto);
   }
 
   @Post('subscription-plans/:planId/deactivate')

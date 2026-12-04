@@ -29,8 +29,14 @@ export class MarketplacePlanSummaryDTO {
   @ApiProperty()
   id!: string;
 
+  @ApiPropertyOptional({ type: String, nullable: true })
+  subjectId!: string | null;
+
   @ApiProperty()
-  subjectId!: string;
+  appliesToAllSubjects!: boolean;
+
+  @ApiProperty({ type: [String] })
+  subjectIds!: string[];
 
   @ApiProperty()
   subjectName!: string;
@@ -51,7 +57,28 @@ export class MarketplacePlanSummaryDTO {
   billingInterval!: string;
 
   @ApiProperty()
+  lessonsPerWeek!: number;
+
+  @ApiProperty()
   lessonsPerInterval!: number;
+
+  @ApiProperty()
+  pricePerLesson!: number;
+
+  @ApiProperty({ enum: ['group', 'one_on_one'] })
+  defaultFormat!: string;
+
+  @ApiProperty()
+  allowOneOnOneUpgrade!: boolean;
+
+  @ApiProperty()
+  oneOnOneUpgradeAmount!: number;
+
+  @ApiProperty()
+  allowExtraLessons!: boolean;
+
+  @ApiProperty()
+  maxExtraLessonsPerWeek!: number;
 }
 
 export class MarketplaceOrganizationDTO {

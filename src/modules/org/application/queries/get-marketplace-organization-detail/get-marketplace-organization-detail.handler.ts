@@ -131,17 +131,47 @@ export class GetMarketplaceOrganizationDetailHandler
         name: subject.name,
         description: subject.description,
       })),
-      plans: plans.map((plan) => ({
-        id: plan.id,
-        subjectId: plan.subjectId,
-        subjectName: subjectNameById.get(plan.subjectId) ?? 'Subject Tuition',
-        name: plan.name,
-        description: plan.description,
-        priceAmount: plan.priceAmount,
-        currency: plan.currency,
-        billingInterval: plan.billingInterval,
-        lessonsPerInterval: plan.lessonsPerInterval,
-      })),
+      plans: plans.map((plan) => {
+        const parsedSubjectIds = Array.isArray(plan.subjectIds)
+          ? (plan.subjectIds as unknown[]).filter(
+              (x): x is string => typeof x === 'string',
+            )
+          : plan.subjectId
+            ? [plan.subjectId]
+            : [];
+        const subjectName = plan.appliesToAllSubjects
+          ? 'All Subjects'
+          : (plan.subjectId ? subjectNameById.get(plan.subjectId) : undefined) ??
+            (parsedSubjectIds
+              .map((sid) => subjectNameById.get(sid))
+              .filter(Boolean)
+              .join(', ') ||
+              'Subject Tuition');
+
+        return {
+          id: plan.id,
+          subjectId: plan.subjectId,
+          appliesToAllSubjects: plan.appliesToAllSubjects,
+          subjectIds: parsedSubjectIds,
+          subjectName,
+          name: plan.name,
+          description: plan.description,
+          priceAmount: plan.priceAmount,
+          currency: plan.currency,
+          billingInterval: plan.billingInterval,
+          lessonsPerWeek: plan.lessonsPerWeek,
+          lessonsPerInterval: plan.lessonsPerInterval,
+          pricePerLesson:
+            plan.lessonsPerInterval > 0
+              ? Math.round(plan.priceAmount / plan.lessonsPerInterval)
+              : plan.priceAmount,
+          defaultFormat: plan.defaultFormat,
+          allowOneOnOneUpgrade: plan.allowOneOnOneUpgrade,
+          oneOnOneUpgradeAmount: plan.oneOnOneUpgradeAmount,
+          allowExtraLessons: plan.allowExtraLessons,
+          maxExtraLessonsPerWeek: plan.maxExtraLessonsPerWeek,
+        };
+      }),
       teacherCount,
       studentCount: studentRows.length,
       activeClassroomCount,

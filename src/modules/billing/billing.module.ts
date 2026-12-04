@@ -53,7 +53,7 @@ import {
   SubscriptionsController,
   WebhooksController,
 } from './presentation/controllers';
-import { BillingService } from './presentation/services';
+import { BillingService, StripeWebhookService } from './presentation/services';
 
 @Module({
   imports: [
@@ -71,6 +71,7 @@ import { BillingService } from './presentation/services';
   providers: [
     // Presentation Service
     BillingService,
+    StripeWebhookService,
 
     // CQRS Handlers
     ...COMMAND_HANDLERS,

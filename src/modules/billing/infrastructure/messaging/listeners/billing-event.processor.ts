@@ -21,7 +21,8 @@ export class BillingEventProcessor extends WorkerHost {
     const { name } = job;
     this.logger.log(`Processing billing domain event: ${name}`);
 
-    const payload = job.data?.payload ?? job.data;
+    const payload = (job.data?.payload ?? job.data ?? {}) as Record<string, unknown>;
+    const correlationId = (job.data?.correlationId as string | undefined) ?? job.id;
 
     switch (name) {
       case SubscriptionPlanCreatedEvent.eventName:
@@ -29,7 +30,7 @@ export class BillingEventProcessor extends WorkerHost {
           new SyncBillingEventCommand({
             type: 'plan-created',
             data: payload,
-            correlationId: job.data?.correlationId ?? job.id,
+            correlationId,
           }),
         );
         return;
@@ -39,7 +40,27 @@ export class BillingEventProcessor extends WorkerHost {
           new SyncBillingEventCommand({
             type: 'account-created',
             data: payload,
-            correlationId: job.data?.correlationId ?? job.id,
+            correlationId,
+          }),
+        );
+        return;
+
+      case 'OrganizationCreatedEvent':
+        await this.commandBus.execute(
+          new SyncBillingEventCommand({
+            type: 'org-created',
+            data: payload,
+            correlationId,
+          }),
+        );
+        return;
+
+      case 'ParentProfileCreatedEvent':
+        await this.commandBus.execute(
+          new SyncBillingEventCommand({
+            type: 'parent-created',
+            data: payload,
+            correlationId,
           }),
         );
         return;

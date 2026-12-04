@@ -1,50 +1,176 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { IPaymentGatewayPort, BillingInterval } from '../../domain';
+import Stripe from 'stripe';
+import {
+  BillingInterval,
+  CreatePlanPriceResult,
+  IPaymentGatewayPort,
+  StripeConnectAccountStatus,
+} from '../../domain';
 
 @Injectable()
 export class StripePaymentAdapter implements IPaymentGatewayPort {
   private readonly logger = new Logger(StripePaymentAdapter.name);
-  private readonly secretKey: string | null;
+  private readonly stripe: Stripe | null;
 
   constructor(private readonly configService: ConfigService) {
-    this.secretKey = this.configService.get<string>('STRIPE_SECRET_KEY') ?? null;
+    const secretKey = this.configService.get<string>('STRIPE_SECRET_KEY')?.trim();
+    this.stripe = secretKey ? new Stripe(secretKey) : null;
+  }
+
+  public isConfigured(): boolean {
+    return this.stripe !== null;
+  }
+
+  private requireStripe(): Stripe {
+    if (!this.stripe) {
+      throw new ServiceUnavailableException(
+        'Stripe is not configured on this server (STRIPE_SECRET_KEY is missing).',
+      );
+    }
+    return this.stripe;
+  }
+
+  private mapInterval(interval: BillingInterval): {
+    interval: 'month' | 'year';
+    interval_count?: number;
+  } {
+    switch (interval) {
+      case BillingInterval.quarterly:
+        return { interval: 'month', interval_count: 3 };
+      case BillingInterval.annually:
+        return { interval: 'year' };
+      case BillingInterval.monthly:
+      default:
+        return { interval: 'month' };
+    }
+  }
+
+  private mapAccountStatus(account: Stripe.Account): StripeConnectAccountStatus {
+    return {
+      accountId: account.id,
+      chargesEnabled: Boolean(account.charges_enabled),
+      payoutsEnabled: Boolean(account.payouts_enabled),
+      detailsSubmitted: Boolean(account.details_submitted),
+      requirementsDue: {
+        currentlyDue: account.requirements?.currently_due ?? [],
+        eventuallyDue: account.requirements?.eventually_due ?? [],
+        pastDue: account.requirements?.past_due ?? [],
+        disabledReason: account.requirements?.disabled_reason ?? null,
+      },
+    };
   }
 
   public async createCustomer(params: {
     email: string;
     name: string;
-    orgId: string;
+    orgId?: string;
+    userId?: string;
+    entityType?: 'organization' | 'parent';
+    metadata?: Record<string, string>;
+    idempotencyKey?: string;
   }): Promise<string> {
-    this.logger.log(`Creating Stripe customer for org ${params.orgId} (${params.email})`);
+    const stripe = this.requireStripe();
+    const metadata: Record<string, string> = {
+      ...params.metadata,
+    };
+    if (params.orgId) metadata.orgId = params.orgId;
+    if (params.userId) metadata.userId = params.userId;
+    if (params.entityType) metadata.entityType = params.entityType;
 
-    if (!this.secretKey) {
-      return `cus_mock_${params.orgId.substring(0, 8)}_${Date.now()}`;
-    }
+    this.logger.log(
+      `Creating Stripe customer (${params.entityType ?? 'account'}) for ${params.email}`,
+    );
 
-    try {
-      const response = await fetch('https://api.stripe.com/v1/customers', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.secretKey}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
+    const customer = await stripe.customers.create(
+      {
+        email: params.email,
+        name: params.name,
+        metadata,
+      },
+      params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : undefined,
+    );
+
+    return customer.id;
+  }
+
+  public async createConnectedAccount(params: {
+    orgId: string;
+    email?: string;
+    businessName?: string;
+    country?: string;
+    idempotencyKey?: string;
+  }): Promise<StripeConnectAccountStatus> {
+    const stripe = this.requireStripe();
+    this.logger.log(`Creating Stripe Connect account for org ${params.orgId}`);
+
+    const account = await stripe.accounts.create(
+      {
+        email: params.email,
+        country: params.country ? params.country.toUpperCase() : undefined,
+        business_profile: params.businessName
+          ? { name: params.businessName }
+          : undefined,
+        controller: {
+          stripe_dashboard: { type: 'none' },
+          fees: { payer: 'application' },
+          losses: { payments: 'application' },
         },
-        body: new URLSearchParams({
-          email: params.email,
-          name: params.name,
-          'metadata[orgId]': params.orgId,
-        }),
-      });
+        capabilities: {
+          card_payments: { requested: true },
+          transfers: { requested: true },
+        },
+        metadata: {
+          orgId: params.orgId,
+        },
+      },
+      params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : undefined,
+    );
 
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data?.error?.message || 'Failed to create Stripe customer');
-      }
-      return data.id;
-    } catch (err: any) {
-      this.logger.warn(`Stripe API unavailable, using fallback mock: ${err.message}`);
-      return `cus_mock_${params.orgId.substring(0, 8)}_${Date.now()}`;
-    }
+    return this.mapAccountStatus(account);
+  }
+
+  public async createConnectAccountSession(params: {
+    accountId: string;
+    components?: {
+      accountOnboarding?: boolean;
+      payouts?: boolean;
+      payments?: boolean;
+      notificationBanner?: boolean;
+    };
+  }): Promise<{ clientSecret: string; accountId: string }> {
+    const stripe = this.requireStripe();
+    const components = params.components ?? {
+      accountOnboarding: true,
+      payouts: true,
+      payments: true,
+      notificationBanner: true,
+    };
+
+    const session = await stripe.accountSessions.create({
+      account: params.accountId,
+      components: {
+        ...(components.accountOnboarding ? { account_onboarding: { enabled: true } } : {}),
+        ...(components.payouts ? { payouts: { enabled: true } } : {}),
+        ...(components.payments ? { payments: { enabled: true } } : {}),
+        ...(components.notificationBanner
+          ? { notification_banner: { enabled: true } }
+          : {}),
+      },
+    });
+
+    return {
+      clientSecret: session.client_secret,
+      accountId: params.accountId,
+    };
+  }
+
+  public async retrieveConnectedAccount(
+    accountId: string,
+  ): Promise<StripeConnectAccountStatus> {
+    const stripe = this.requireStripe();
+    const account = await stripe.accounts.retrieve(accountId);
+    return this.mapAccountStatus(account);
   }
 
   public async createConnectAccountLink(params: {
@@ -52,58 +178,23 @@ export class StripePaymentAdapter implements IPaymentGatewayPort {
     returnUrl: string;
     refreshUrl: string;
   }): Promise<{ accountId: string; onboardingUrl: string }> {
-    this.logger.log(`Initiating Stripe Connect OAuth link for org ${params.orgId}`);
+    const stripe = this.requireStripe();
+    const status = await this.createConnectedAccount({
+      orgId: params.orgId,
+      idempotencyKey: `connect_acct_${params.orgId}`,
+    });
 
-    if (!this.secretKey) {
-      const mockAccountId = `acct_mock_${params.orgId.substring(0, 8)}`;
-      return {
-        accountId: mockAccountId,
-        onboardingUrl: `https://connect.stripe.com/setup/s/${mockAccountId}`,
-      };
-    }
+    const link = await stripe.accountLinks.create({
+      account: status.accountId,
+      refresh_url: params.refreshUrl,
+      return_url: params.returnUrl,
+      type: 'account_onboarding',
+    });
 
-    try {
-      const acctResponse = await fetch('https://api.stripe.com/v1/accounts', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.secretKey}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: new URLSearchParams({
-          type: 'express',
-          'metadata[orgId]': params.orgId,
-        }),
-      });
-      const acctData = await acctResponse.json();
-      const accountId = acctData.id;
-
-      const linkResponse = await fetch('https://api.stripe.com/v1/account_links', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.secretKey}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: new URLSearchParams({
-          account: accountId,
-          refresh_url: params.refreshUrl,
-          return_url: params.returnUrl,
-          type: 'account_onboarding',
-        }),
-      });
-      const linkData = await linkResponse.json();
-
-      return {
-        accountId,
-        onboardingUrl: linkData.url,
-      };
-    } catch (err: any) {
-      this.logger.warn(`Stripe API unavailable, using fallback mock: ${err.message}`);
-      const mockAccountId = `acct_mock_${params.orgId.substring(0, 8)}`;
-      return {
-        accountId: mockAccountId,
-        onboardingUrl: `https://connect.stripe.com/setup/s/${mockAccountId}`,
-      };
-    }
+    return {
+      accountId: status.accountId,
+      onboardingUrl: link.url,
+    };
   }
 
   public async createPlanPrice(params: {
@@ -111,54 +202,51 @@ export class StripePaymentAdapter implements IPaymentGatewayPort {
     amount: number;
     currency: string;
     interval: BillingInterval;
-    stripeAccountId?: string;
-  }): Promise<string> {
-    this.logger.log(`Creating Stripe price for plan ${params.name} (${params.amount} ${params.currency})`);
+    orgId?: string;
+    planId?: string;
+    productId?: string;
+    idempotencyKey?: string;
+  }): Promise<CreatePlanPriceResult> {
+    const stripe = this.requireStripe();
+    const recurring = this.mapInterval(params.interval);
 
-    const intervalMap: Record<BillingInterval, string> = {
-      [BillingInterval.monthly]: 'month',
-      [BillingInterval.quarterly]: 'month',
-      [BillingInterval.annually]: 'year',
-    };
+    const metadata: Record<string, string> = {};
+    if (params.orgId) metadata.orgId = params.orgId;
+    if (params.planId) metadata.planId = params.planId;
 
-    if (!this.secretKey) {
-      return `price_mock_${Date.now()}`;
+    // IMPORTANT: Always create Prices on the platform account so Destination Charges
+    // (transfer_data.destination + application_fee_percent) work without account mismatch.
+    let productId = params.productId;
+    if (!productId) {
+      const product = await stripe.products.create(
+        {
+          name: params.name,
+          metadata,
+        },
+        params.idempotencyKey
+          ? { idempotencyKey: `${params.idempotencyKey}_product` }
+          : undefined,
+      );
+      productId = product.id;
     }
 
-    try {
-      const headers: Record<string, string> = {
-        Authorization: `Bearer ${this.secretKey}`,
-        'Content-Type': 'application/x-www-form-urlencoded',
-      };
-      if (params.stripeAccountId) {
-        headers['Stripe-Account'] = params.stripeAccountId;
-      }
-
-      const bodyParams: Record<string, string> = {
-        'product_data[name]': params.name,
-        unit_amount: params.amount.toString(),
+    const price = await stripe.prices.create(
+      {
+        product: productId,
+        unit_amount: params.amount,
         currency: params.currency.toLowerCase(),
-        'recurring[interval]': intervalMap[params.interval] || 'month',
-      };
-      if (params.interval === BillingInterval.quarterly) {
-        bodyParams['recurring[interval_count]'] = '3';
-      }
+        recurring,
+        metadata,
+      },
+      params.idempotencyKey
+        ? { idempotencyKey: `${params.idempotencyKey}_price` }
+        : undefined,
+    );
 
-      const response = await fetch('https://api.stripe.com/v1/prices', {
-        method: 'POST',
-        headers,
-        body: new URLSearchParams(bodyParams),
-      });
-
-      const data = await response.json();
-      if (!response.ok) {
-        throw new Error(data?.error?.message || 'Failed to create Stripe price');
-      }
-      return data.id;
-    } catch (err: any) {
-      this.logger.warn(`Stripe API unavailable, using fallback mock: ${err.message}`);
-      return `price_mock_${Date.now()}`;
-    }
+    return {
+      productId,
+      priceId: price.id,
+    };
   }
 
   public async createCheckoutSession(params: {
@@ -169,119 +257,110 @@ export class StripePaymentAdapter implements IPaymentGatewayPort {
     cancelUrl: string;
     connectedAccountId?: string;
     platformFeePercent?: number;
+    extraLineItems?: Array<{
+      productId: string;
+      unitAmount: number;
+      currency: string;
+      interval: BillingInterval;
+      quantity?: number;
+    }>;
+    metadata?: Record<string, string>;
+    idempotencyKey?: string;
   }): Promise<{ sessionId: string; checkoutUrl: string }> {
-    this.logger.log(`Creating checkout session for price ${params.priceId}`);
+    const stripe = this.requireStripe();
+    const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = [
+      { price: params.priceId, quantity: 1 },
+    ];
 
-    if (!this.secretKey) {
-      const sessionId = `cs_mock_${Date.now()}`;
-      return {
-        sessionId,
-        checkoutUrl: `https://checkout.stripe.com/c/pay/${sessionId}`,
-      };
+    for (const extra of params.extraLineItems ?? []) {
+      if (extra.unitAmount <= 0) continue;
+      lineItems.push({
+        quantity: extra.quantity ?? 1,
+        price_data: {
+          product: extra.productId,
+          unit_amount: extra.unitAmount,
+          currency: extra.currency.toLowerCase(),
+          recurring: this.mapInterval(extra.interval),
+        },
+      });
     }
 
-    try {
-      const headers: Record<string, string> = {
-        Authorization: `Bearer ${this.secretKey}`,
-        'Content-Type': 'application/x-www-form-urlencoded',
-      };
+    const subscriptionData: Stripe.Checkout.SessionCreateParams.SubscriptionData = {
+      metadata: params.metadata,
+    };
 
-      const bodyParams: Record<string, string> = {
+    if (params.connectedAccountId) {
+      subscriptionData.transfer_data = { destination: params.connectedAccountId };
+      if (params.platformFeePercent !== undefined && params.platformFeePercent > 0) {
+        subscriptionData.application_fee_percent = params.platformFeePercent;
+      }
+    }
+
+    const session = await stripe.checkout.sessions.create(
+      {
         mode: 'subscription',
-        'line_items[0][price]': params.priceId,
-        'line_items[0][quantity]': '1',
+        customer: params.customerId,
         client_reference_id: params.clientReferenceId,
+        line_items: lineItems,
+        subscription_data: subscriptionData,
+        metadata: params.metadata,
         success_url: params.successUrl,
         cancel_url: params.cancelUrl,
-      };
+      },
+      params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : undefined,
+    );
 
-      if (params.customerId) {
-        bodyParams.customer = params.customerId;
-      }
-      if (params.connectedAccountId) {
-        bodyParams['subscription_data[transfer_data][destination]'] = params.connectedAccountId;
-        if (params.platformFeePercent) {
-          bodyParams['subscription_data[application_fee_percent]'] = params.platformFeePercent.toString();
-        }
-      }
+    return {
+      sessionId: session.id,
+      checkoutUrl: session.url ?? '',
+    };
+  }
 
-      const response = await fetch('https://api.stripe.com/v1/checkout/sessions', {
-        method: 'POST',
-        headers,
-        body: new URLSearchParams(bodyParams),
-      });
+  public constructWebhookEvent(
+    rawBody: Buffer | string,
+    signature: string,
+    webhookSecret: string,
+  ): Record<string, unknown> {
+    const stripe = this.requireStripe();
+    const event = stripe.webhooks.constructEvent(rawBody, signature, webhookSecret);
+    return event as unknown as Record<string, unknown>;
+  }
 
-      const data = await response.json();
+  public async retrieveBalanceTransaction(
+    balanceTransactionId: string,
+  ): Promise<{ fee: number; net: number; currency: string } | null> {
+    if (!this.stripe) return null;
+    try {
+      const tx = await this.stripe.balanceTransactions.retrieve(balanceTransactionId);
       return {
-        sessionId: data.id,
-        checkoutUrl: data.url,
+        fee: tx.fee,
+        net: tx.net,
+        currency: tx.currency.toUpperCase(),
       };
-    } catch (err: any) {
-      this.logger.warn(`Stripe API unavailable, using fallback mock: ${err.message}`);
-      const sessionId = `cs_mock_${Date.now()}`;
-      return {
-        sessionId,
-        checkoutUrl: `https://checkout.stripe.com/c/pay/${sessionId}`,
-      };
+    } catch (err) {
+      this.logger.warn(
+        `Unable to retrieve balance transaction ${balanceTransactionId}: ${(err as Error).message}`,
+      );
+      return null;
     }
   }
 
   public async cancelSubscription(providerSubscriptionId: string): Promise<void> {
-    this.logger.log(`Cancelling Stripe subscription ${providerSubscriptionId}`);
-    if (!this.secretKey) {
-      return;
-    }
-    try {
-      await fetch(`https://api.stripe.com/v1/subscriptions/${providerSubscriptionId}`, {
-        method: 'DELETE',
-        headers: {
-          Authorization: `Bearer ${this.secretKey}`,
-        },
-      });
-    } catch (err: any) {
-      this.logger.warn(`Failed to cancel Stripe subscription: ${err.message}`);
-    }
+    if (!this.stripe) return;
+    await this.stripe.subscriptions.cancel(providerSubscriptionId);
   }
 
   public async pauseSubscription(providerSubscriptionId: string): Promise<void> {
-    this.logger.log(`Pausing Stripe subscription ${providerSubscriptionId}`);
-    if (!this.secretKey) {
-      return;
-    }
-    try {
-      await fetch(`https://api.stripe.com/v1/subscriptions/${providerSubscriptionId}`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.secretKey}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: new URLSearchParams({
-          'pause_collection[behavior]': 'void',
-        }),
-      });
-    } catch (err: any) {
-      this.logger.warn(`Failed to pause Stripe subscription: ${err.message}`);
-    }
+    if (!this.stripe) return;
+    await this.stripe.subscriptions.update(providerSubscriptionId, {
+      pause_collection: { behavior: 'void' },
+    });
   }
 
   public async resumeSubscription(providerSubscriptionId: string): Promise<void> {
-    this.logger.log(`Resuming Stripe subscription ${providerSubscriptionId}`);
-    if (!this.secretKey) {
-      return;
-    }
-    try {
-      await fetch(`https://api.stripe.com/v1/subscriptions/${providerSubscriptionId}`, {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${this.secretKey}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body: new URLSearchParams({
-          pause_collection: '',
-        }),
-      });
-    } catch (err: any) {
-      this.logger.warn(`Failed to resume Stripe subscription: ${err.message}`);
-    }
+    if (!this.stripe) return;
+    await this.stripe.subscriptions.update(providerSubscriptionId, {
+      pause_collection: '',
+    });
   }
 }

@@ -1,50 +1,62 @@
-import { Injectable, Optional, Inject } from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
+import { PrismaService } from '@modules/shared';
 import {
-  SetupOrgBillingCommand,
-  ConnectStripeCommand,
+  AddPlanDiscountCommand,
+  CancelParentSubscriptionCommand,
   ConnectPayPalCommand,
-  UpgradeOrgTierCommand,
+  ConnectStripeCommand,
   CreateSubscriptionPlanCommand,
   DeactivateSubscriptionPlanCommand,
-  AddPlanDiscountCommand,
-  SubscribeParentCommand,
-  CancelParentSubscriptionCommand,
   PauseParentSubscriptionCommand,
-  ResumeParentSubscriptionCommand,
   ProcessBillingWebhookCommand,
   PurchaseAiTokenPackCommand,
+  ResumeParentSubscriptionCommand,
+  SetupOrgBillingCommand,
+  SubscribeParentCommand,
+  UpdateSubscriptionPlanCommand,
+  UpgradeOrgTierCommand,
 } from '../../application/commands';
 import {
-  GetOrgBillingAccountQuery,
-  GetSubscriptionPlanQuery,
-  ListOrgSubscriptionPlansQuery,
-  GetParentSubscriptionsQuery,
-  GetParentSubscriptionByIdQuery,
+  BillingEventDto,
   GetBillingHistoryQuery,
   GetOrgAiQuotaQuery,
-  OrgBillingAccountDto,
-  SubscriptionPlanDto,
-  ParentSubscriptionDto,
-  BillingEventDto,
+  GetOrgBillingAccountQuery,
+  GetParentSubscriptionByIdQuery,
+  GetParentSubscriptionsQuery,
+  GetSubscriptionPlanQuery,
+  ListOrgSubscriptionPlansQuery,
   OrgAiQuotaSummaryDto,
+  OrgBillingAccountDto,
+  ParentSubscriptionDto,
+  SubscriptionPlanDto,
 } from '../../application/queries';
 import {
-  SetupOrgBillingDto,
-  ConnectStripeDto,
-  ConnectPayPalDto,
-  UpgradeOrgTierDto,
-  CreateSubscriptionPlanDto,
   AddPlanDiscountDto,
-  SubscribeParentDto,
+  ConnectAccountSessionResponseDto,
+  ConnectAccountStatusDto,
+  ConnectPayPalDto,
+  ConnectStripeDto,
+  CreateSubscriptionPlanDto,
+  OrgPayoutRecordDto,
+  PaymentTransactionDto,
+  PlatformPlanCatalogResponseDto,
   PurchaseAiTokenPackDto,
+  SetupOrgBillingDto,
+  SubscribeParentDto,
+  UpdateSubscriptionPlanDto,
+  UpgradeOrgTierDto,
 } from '../dto';
 import {
+  AI_TOKEN_TOP_UP_PACKS,
+  BillingEventType,
+  EnrollmentAcquisitionSource,
+  ensureOrgBillingAccount,
+  IOrgBillingAccountRepository,
   IPaymentGatewayPort,
   ORG_PLAN_CATALOG,
-  AI_TOKEN_TOP_UP_PACKS,
   PaymentProvider,
-  BillingEventType,
+  resolvePlatformFeeBps,
 } from '../../domain';
 
 @Injectable()
@@ -52,6 +64,8 @@ export class BillingService {
   constructor(
     private readonly commandBus: CommandBus,
     private readonly queryBus: QueryBus,
+    private readonly accountRepository: IOrgBillingAccountRepository,
+    private readonly prisma: PrismaService,
     @Optional()
     @Inject(IPaymentGatewayPort)
     private readonly paymentGateway?: IPaymentGatewayPort,
@@ -68,6 +82,232 @@ export class BillingService {
     return this.queryBus.execute(new GetOrgBillingAccountQuery(orgId));
   }
 
+  async ensureOrgStripeCustomer(orgId: string): Promise<string | null> {
+    const account = await ensureOrgBillingAccount(orgId, this.accountRepository);
+    if (account.stripeCustomerId) {
+      return account.stripeCustomerId;
+    }
+    if (!this.paymentGateway?.isConfigured()) {
+      return null;
+    }
+
+    const org = await this.prisma.organization.findUnique({
+      where: { id: orgId },
+      select: { name: true, publicContactEmail: true, ownerId: true },
+    });
+    if (!org) return null;
+
+    let email = org.publicContactEmail ?? '';
+    if (!email && org.ownerId) {
+      const owner = await this.prisma.user.findUnique({
+        where: { id: org.ownerId },
+        select: { email: true },
+      });
+      email = owner?.email ?? '';
+    }
+    if (!email) {
+      email = `billing+${orgId.slice(0, 8)}@eduvia.local`;
+    }
+
+    const customerId = await this.paymentGateway.createCustomer({
+      email,
+      name: org.name,
+      orgId,
+      entityType: 'organization',
+      idempotencyKey: `cust_org_${orgId}`,
+    });
+    account.setStripeCustomerId(customerId);
+    await this.accountRepository.save(account);
+    return customerId;
+  }
+
+  async ensureParentStripeCustomer(userId: string): Promise<string | null> {
+    const profile = await this.prisma.parentProfile.findUnique({
+      where: { userId },
+    });
+    if (!profile) return null;
+    if (profile.stripeCustomerId) return profile.stripeCustomerId;
+    if (!this.paymentGateway?.isConfigured()) return null;
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { email: true, firstName: true, lastName: true },
+    });
+    if (!user) return null;
+
+    const fullName =
+      [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || user.email;
+
+    const customerId = await this.paymentGateway.createCustomer({
+      email: user.email,
+      name: fullName,
+      userId,
+      entityType: 'parent',
+      metadata: { parentProfileId: profile.id },
+      idempotencyKey: `cust_parent_${userId}`,
+    });
+
+    await this.prisma.parentProfile.update({
+      where: { id: profile.id },
+      data: { stripeCustomerId: customerId },
+    });
+
+    return customerId;
+  }
+
+  async getConnectStatus(orgId: string): Promise<ConnectAccountStatusDto> {
+    const account = await ensureOrgBillingAccount(orgId, this.accountRepository);
+    const stripeConfigured = Boolean(this.paymentGateway?.isConfigured());
+
+    if (account.stripeAccountId && stripeConfigured && this.paymentGateway) {
+      try {
+        const live = await this.paymentGateway.retrieveConnectedAccount(
+          account.stripeAccountId,
+        );
+        if (
+          live.chargesEnabled !== account.connectChargesEnabled ||
+          live.payoutsEnabled !== account.connectPayoutsEnabled ||
+          live.detailsSubmitted !== account.connectDetailsSubmitted
+        ) {
+          account.updateConnectReadiness({
+            chargesEnabled: live.chargesEnabled,
+            payoutsEnabled: live.payoutsEnabled,
+            detailsSubmitted: live.detailsSubmitted,
+            requirementsDue: live.requirementsDue,
+          });
+          await this.accountRepository.save(account);
+        }
+      } catch {
+        // Keep last-known database readiness if Stripe is transiently unavailable
+      }
+    }
+
+    const feeOverrides = {
+      customMarketplaceFeeBps: account.customMarketplaceFeeBps,
+      customDirectInviteFeeBps: account.customDirectInviteFeeBps,
+    };
+
+    return {
+      stripeAccountId: account.stripeAccountId,
+      stripeConfigured,
+      chargesEnabled: account.connectChargesEnabled,
+      payoutsEnabled: account.connectPayoutsEnabled,
+      detailsSubmitted: account.connectDetailsSubmitted,
+      requirementsDue:
+        (account.connectRequirementsDue as ConnectAccountStatusDto['requirementsDue']) ??
+        null,
+      marketplaceFeePercent:
+        resolvePlatformFeeBps(
+          account.planTier,
+          EnrollmentAcquisitionSource.marketplace,
+          feeOverrides,
+        ) / 100,
+      directInviteFeePercent:
+        resolvePlatformFeeBps(
+          account.planTier,
+          EnrollmentAcquisitionSource.direct_invite,
+          feeOverrides,
+        ) / 100,
+    };
+  }
+
+  async createConnectAccountSession(
+    orgId: string,
+  ): Promise<ConnectAccountSessionResponseDto> {
+    const account = await ensureOrgBillingAccount(orgId, this.accountRepository);
+    if (!this.paymentGateway) {
+      throw new Error('Payment gateway is not available.');
+    }
+
+    let stripeAccountId = account.stripeAccountId;
+    if (!stripeAccountId) {
+      const org = await this.prisma.organization.findUnique({
+        where: { id: orgId },
+        select: { name: true, publicContactEmail: true, country: true, ownerId: true },
+      });
+
+      let email = org?.publicContactEmail ?? undefined;
+      if (!email && org?.ownerId) {
+        const owner = await this.prisma.user.findUnique({
+          where: { id: org.ownerId },
+          select: { email: true },
+        });
+        email = owner?.email ?? undefined;
+      }
+
+      const created = await this.paymentGateway.createConnectedAccount({
+        orgId,
+        email,
+        businessName: org?.name,
+        country: org?.country && org.country.length === 2 ? org.country : undefined,
+        idempotencyKey: `connect_acct_${orgId}`,
+      });
+
+      account.connectStripe(created.accountId);
+      account.updateConnectReadiness({
+        chargesEnabled: created.chargesEnabled,
+        payoutsEnabled: created.payoutsEnabled,
+        detailsSubmitted: created.detailsSubmitted,
+        requirementsDue: created.requirementsDue,
+      });
+      await this.accountRepository.save(account);
+      stripeAccountId = created.accountId;
+    }
+
+    return this.paymentGateway.createConnectAccountSession({
+      accountId: stripeAccountId,
+      components: {
+        accountOnboarding: true,
+        payouts: true,
+        payments: true,
+        notificationBanner: true,
+      },
+    });
+  }
+
+  async listOrgPayouts(orgId: string): Promise<OrgPayoutRecordDto[]> {
+    const records = await this.prisma.orgPayoutRecord.findMany({
+      where: { orgId },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+    return records.map((r) => ({
+      id: r.id,
+      orgId: r.orgId,
+      stripeAccountId: r.stripeAccountId,
+      stripePayoutId: r.stripePayoutId,
+      amount: r.amount,
+      currency: r.currency,
+      status: r.status,
+      arrivalDate: r.arrivalDate,
+      failureCode: r.failureCode,
+      failureMessage: r.failureMessage,
+      createdAt: r.createdAt,
+    }));
+  }
+
+  async listOrgTransactions(orgId: string): Promise<PaymentTransactionDto[]> {
+    const records = await this.prisma.paymentTransaction.findMany({
+      where: { orgId },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+    return records.map((r) => ({
+      id: r.id,
+      kind: r.kind,
+      acquisitionSource: r.acquisitionSource,
+      orgId: r.orgId,
+      grossAmount: r.grossAmount,
+      platformFeeAmount: r.platformFeeAmount,
+      stripeProcessingFee: r.stripeProcessingFee,
+      netAmount: r.netAmount,
+      currency: r.currency,
+      status: r.status,
+      paidAt: r.paidAt,
+      createdAt: r.createdAt,
+    }));
+  }
+
   async connectStripe(
     orgId: string,
     dto: ConnectStripeDto,
@@ -80,8 +320,10 @@ export class BillingService {
     if (this.paymentGateway) {
       const link = await this.paymentGateway.createConnectAccountLink({
         orgId,
-        returnUrl: dto.returnUrl || `https://app.eduvia.local/orgs/${orgId}/billing?status=success`,
-        refreshUrl: dto.refreshUrl || `https://app.eduvia.local/orgs/${orgId}/billing?status=refresh`,
+        returnUrl:
+          dto.returnUrl || `https://app.eduvia.local/orgs/${orgId}/billing?status=success`,
+        refreshUrl:
+          dto.refreshUrl || `https://app.eduvia.local/orgs/${orgId}/billing?status=refresh`,
       });
       await this.commandBus.execute(new ConnectStripeCommand(orgId, link.accountId));
       return { accountId: link.accountId, onboardingUrl: link.onboardingUrl, success: true };
@@ -114,9 +356,45 @@ export class BillingService {
         dto.billingInterval,
         dto.lessonsPerInterval,
         dto.description,
+        {
+          appliesToAllSubjects: dto.appliesToAllSubjects,
+          subjectIds: dto.subjectIds,
+          lessonsPerWeek: dto.lessonsPerWeek,
+          defaultFormat: dto.defaultFormat,
+          allowOneOnOneUpgrade: dto.allowOneOnOneUpgrade,
+          oneOnOneUpgradeAmount: dto.oneOnOneUpgradeAmount,
+          allowExtraLessons: dto.allowExtraLessons,
+          maxExtraLessonsPerWeek: dto.maxExtraLessonsPerWeek,
+        },
       ),
     );
     return { id };
+  }
+
+  async updateSubscriptionPlan(
+    orgId: string,
+    planId: string,
+    dto: UpdateSubscriptionPlanDto,
+  ): Promise<{ success: boolean }> {
+    await this.commandBus.execute(
+      new UpdateSubscriptionPlanCommand(orgId, planId, {
+        name: dto.name,
+        description: dto.description,
+        priceAmount: dto.priceAmount,
+        currency: dto.currency,
+        billingInterval: dto.billingInterval,
+        lessonsPerWeek: dto.lessonsPerWeek,
+        appliesToAllSubjects: dto.appliesToAllSubjects,
+        subjectIds: dto.subjectIds,
+        defaultFormat: dto.defaultFormat,
+        allowOneOnOneUpgrade: dto.allowOneOnOneUpgrade,
+        oneOnOneUpgradeAmount: dto.oneOnOneUpgradeAmount,
+        allowExtraLessons: dto.allowExtraLessons,
+        maxExtraLessonsPerWeek: dto.maxExtraLessonsPerWeek,
+        isActive: dto.isActive,
+      }),
+    );
+    return { success: true };
   }
 
   async listOrgSubscriptionPlans(
@@ -170,6 +448,12 @@ export class BillingService {
         dto.providerSubscriptionId,
         dto.discountCode,
         dto.durationDays ?? 30,
+        {
+          subjectId: dto.subjectId,
+          extraLessonsPerWeek: dto.extraLessonsPerWeek,
+          selectedFormat: dto.selectedFormat,
+          acquisitionSource: dto.acquisitionSource,
+        },
       ),
     );
     return { id };
@@ -252,7 +536,7 @@ export class BillingService {
     );
   }
 
-  getPlanCatalog() {
+  getPlanCatalog(): PlatformPlanCatalogResponseDto {
     return {
       tiers: Object.values(ORG_PLAN_CATALOG),
       topUpPacks: Object.values(AI_TOKEN_TOP_UP_PACKS),

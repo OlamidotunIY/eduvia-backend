@@ -23,6 +23,8 @@ export class PlanDiscountMapper implements IMapper<PlanDiscount, PrismaPlanDisco
       expiresAt: record.expiresAt,
       isActive: record.isActive,
       code: record.code,
+      stripeCouponId: record.stripeCouponId,
+      stripePromotionCodeId: record.stripePromotionCodeId,
       createdAt: record.createdAt,
     });
   }
@@ -39,6 +41,8 @@ export class PlanDiscountMapper implements IMapper<PlanDiscount, PrismaPlanDisco
       expiresAt: entity.expiresAt,
       isActive: entity.isActive,
       code: entity.code,
+      stripeCouponId: entity.stripeCouponId,
+      stripePromotionCodeId: entity.stripePromotionCodeId,
       createdAt: entity.createdAt,
     };
   }
