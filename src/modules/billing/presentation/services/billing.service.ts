@@ -245,7 +245,13 @@ export class BillingService {
     if (!stripeAccountId) {
       const org = await this.prisma.organization.findUnique({
         where: { id: orgId },
-        select: { name: true, publicContactEmail: true, country: true, ownerId: true },
+        select: {
+          name: true,
+          publicContactEmail: true,
+          country: true,
+          supportedCountries: true,
+          ownerId: true,
+        },
       });
 
       let email = org?.publicContactEmail ?? undefined;
@@ -257,12 +263,32 @@ export class BillingService {
         email = owner?.email ?? undefined;
       }
 
+      const stripeConnectCountries = new Set([
+        'AU', 'AT', 'BE', 'BG', 'CA', 'HR', 'CY', 'CZ', 'DK', 'EE',
+        'FI', 'FR', 'DE', 'GI', 'GR', 'HK', 'HU', 'IE', 'IT', 'JP',
+        'LV', 'LI', 'LT', 'LU', 'MT', 'MX', 'NL', 'NZ', 'NO', 'PL',
+        'PT', 'RO', 'SG', 'SK', 'SI', 'ES', 'SE', 'CH', 'TH', 'AE',
+        'GB', 'US',
+      ]);
+      const supportedList = Array.isArray(org?.supportedCountries)
+        ? (org.supportedCountries as string[])
+        : [];
+      const candidateCountries = [
+        ...(org?.country ? [org.country] : []),
+        ...supportedList,
+      ]
+        .map((c) => String(c).trim().toUpperCase())
+        .filter((c) => c.length === 2);
+      const stripeCountry = candidateCountries.find((c) =>
+        stripeConnectCountries.has(c),
+      );
+
       const created = await this.paymentGateway.createConnectedAccount({
         orgId,
         email,
         businessName: org?.name,
-        country: org?.country && org.country.length === 2 ? org.country : undefined,
-        idempotencyKey: `connect_acct_${orgId}`,
+        country: stripeCountry,
+        idempotencyKey: `connect_acct_v2_${orgId}`,
       });
 
       account.connectStripe(created.accountId);

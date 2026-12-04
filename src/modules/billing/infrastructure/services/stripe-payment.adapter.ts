@@ -116,8 +116,9 @@ export class StripePaymentAdapter implements IPaymentGatewayPort {
           : undefined,
         controller: {
           stripe_dashboard: { type: 'none' },
+          requirement_collection: 'stripe',
           fees: { payer: 'application' },
-          losses: { payments: 'application' },
+          losses: { payments: 'stripe' },
         },
         capabilities: {
           card_payments: { requested: true },
