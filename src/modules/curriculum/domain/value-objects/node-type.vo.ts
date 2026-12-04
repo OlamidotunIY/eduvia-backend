@@ -1,5 +1,6 @@
 export enum NodeType {
   keystage = 'keystage',
+  grade = 'grade',
   discipline = 'discipline',
   course = 'course',
   subject = 'subject',

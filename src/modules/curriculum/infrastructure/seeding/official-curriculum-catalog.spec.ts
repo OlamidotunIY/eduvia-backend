@@ -51,15 +51,28 @@ describe('Official curriculum catalog integrity', () => {
     }
   });
 
-  it('includes Grade 10 learning objectives with descriptions for MPM2D, MFM2P, and SNC2D', () => {
+  it('includes Grade 10 learning objectives with descriptions and structured grade/courseCode fields for MPM2D, MFM2P, and SNC2D', () => {
     const onMath = officialCurriculumCatalog.find((p) => p.shortCode === 'CA-ON-MATH')!;
     const onSci = officialCurriculumCatalog.find((p) => p.shortCode === 'CA-ON-SCI')!;
 
-    const mathCourses = onMath.nodes.filter((n) => n.nodeType === 'course').map((n) => n.code);
-    expect(mathCourses).toEqual(['CA-ON-MPM2D', 'CA-ON-MFM2P']);
+    expect(onMath.nodes.some((n) => n.nodeType === 'discipline')).toBe(false);
+    expect(onSci.nodes.some((n) => n.nodeType === 'discipline')).toBe(false);
 
-    const sciCourses = onSci.nodes.filter((n) => n.nodeType === 'course').map((n) => n.code);
-    expect(sciCourses).toEqual(['CA-ON-SNC2D']);
+    const mathGrade10 = onMath.nodes.find((n) => n.nodeType === 'grade');
+    expect(mathGrade10).toMatchObject({ code: 'CA-ON-MATH-GR10', gradeNumber: 10, educationStage: 'secondary' });
+
+    const sciGrade10 = onSci.nodes.find((n) => n.nodeType === 'grade');
+    expect(sciGrade10).toMatchObject({ code: 'CA-ON-SCI-GR10', gradeNumber: 10, educationStage: 'secondary' });
+
+    const mathCourses = onMath.nodes.filter((n) => n.nodeType === 'course');
+    expect(mathCourses.map((n) => n.code)).toEqual(['CA-ON-MPM2D', 'CA-ON-MFM2P']);
+    expect(mathCourses.map((n) => n.courseCode)).toEqual(['MPM2D', 'MFM2P']);
+    expect(mathCourses.every((n) => n.parentCode === 'CA-ON-MATH-GR10' && n.gradeNumber === 10)).toBe(true);
+
+    const sciCourses = onSci.nodes.filter((n) => n.nodeType === 'course');
+    expect(sciCourses.map((n) => n.code)).toEqual(['CA-ON-SNC2D']);
+    expect(sciCourses.map((n) => n.courseCode)).toEqual(['SNC2D']);
+    expect(sciCourses.every((n) => n.parentCode === 'CA-ON-SCI-GR10' && n.gradeNumber === 10)).toBe(true);
 
     for (const profile of [onMath, onSci]) {
       const leaves = profile.nodes.filter((n) => isLeafNodeType(n.nodeType));

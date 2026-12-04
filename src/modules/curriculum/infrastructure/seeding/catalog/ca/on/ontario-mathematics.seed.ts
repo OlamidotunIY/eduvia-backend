@@ -12,25 +12,28 @@ export const ontarioMathematicsCurriculum: OfficialCurriculumProfileSeed = {
   sourceUrl: 'https://www.edu.gov.on.ca/eng/curriculum/secondary/math910curr.pdf',
   nodes: [
     // =========================================================================
-    // Key Stage & Discipline Root
+    // Key Stage & Grade Root (Secondary Education -> Grade 10 -> Courses)
     // =========================================================================
     {
       code: 'CA-ON-MATH-SEC',
       name: 'Secondary Education (Grades 9–12)',
       nodeType: 'keystage',
       gradeLevel: 'Grades 9–12',
+      educationStage: 'secondary',
       description:
         'Ontario Secondary School Diploma (OSSD) curriculum framework covering Grades 9 through 12.',
+      platformSubjectCode: 'MAT',
     },
     {
-      code: 'CA-ON-MATH-SEC-MAT',
-      name: 'Mathematics',
-      nodeType: 'discipline',
-      gradeLevel: 'Grades 9–12',
+      code: 'CA-ON-MATH-GR10',
+      name: 'Grade 10',
+      nodeType: 'grade',
+      gradeLevel: 'Grade 10',
+      gradeNumber: 10,
+      educationStage: 'secondary',
       description:
-        'Ontario secondary mathematics discipline developing mathematical problem solving, algebraic fluency, analytic geometry, trigonometry, and quantitative reasoning.',
+        'Ontario Secondary Grade 10 Mathematics courses (Academic and Applied).',
       parentCode: 'CA-ON-MATH-SEC',
-      platformSubjectCode: 'MAT',
     },
 
     // =========================================================================
@@ -41,9 +44,12 @@ export const ontarioMathematicsCurriculum: OfficialCurriculumProfileSeed = {
       name: 'Principles of Mathematics, Grade 10, Academic (MPM2D)',
       nodeType: 'course',
       gradeLevel: 'Grade 10',
+      gradeNumber: 10,
+      courseCode: 'MPM2D',
+      educationStage: 'secondary',
       description:
         'This course enables students to broaden their understanding of relationships and extend their problem-solving and algebraic skills through investigation, the effective use of technology, and abstract reasoning. Students will explore quadratic relations and their applications; solve and apply linear systems; verify properties of geometric figures using analytic geometry; and investigate the trigonometry of right and acute triangles. Students will reason mathematically and communicate their thinking as they solve multi-step problems. Prerequisite: Principles of Mathematics, Grade 9, Academic (MPM1D / MTH1W).',
-      parentCode: 'CA-ON-MATH-SEC-MAT',
+      parentCode: 'CA-ON-MATH-GR10',
     },
 
     // -------------------------------------------------------------------------
@@ -617,9 +623,12 @@ export const ontarioMathematicsCurriculum: OfficialCurriculumProfileSeed = {
       name: 'Foundations of Mathematics, Grade 10, Applied (MFM2P)',
       nodeType: 'course',
       gradeLevel: 'Grade 10',
+      gradeNumber: 10,
+      courseCode: 'MFM2P',
+      educationStage: 'secondary',
       description:
         'This course enables students to consolidate their understanding of linear relations and extend their problem-solving and algebraic skills through investigation, the effective use of technology, and hands-on activities. Students will develop and graph equations in analytic geometry; solve and apply linear systems, using real-life examples; and explore and interpret graphs of quadratic relations. Students will investigate similar triangles, the trigonometry of right triangles, and the measurement of three-dimensional figures. Students will consolidate their mathematical skills as they solve problems and communicate their thinking. Prerequisite: Foundations of Mathematics, Grade 9, Applied (MFM1P / MTH1W).',
-      parentCode: 'CA-ON-MATH-SEC-MAT',
+      parentCode: 'CA-ON-MATH-GR10',
     },
 
     // -------------------------------------------------------------------------

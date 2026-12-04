@@ -85,13 +85,23 @@ export class CurriculumController {
 
   @Get(':id/nodes')
   @ApiQuery({ name: 'depth', required: false, type: String })
+  @ApiQuery({ name: 'gradeNumber', required: false, type: Number })
+  @ApiQuery({ name: 'courseCode', required: false, type: String })
   @ApiOkResponse({ type: CurriculumNodeDto, isArray: true })
   async listNodes(
     @Param('id') id: string,
     @Query('depth') depth?: string,
+    @Query('gradeNumber') gradeNumber?: string,
+    @Query('courseCode') courseCode?: string,
   ) {
     const depthNum = depth !== undefined ? parseInt(depth, 10) : undefined;
-    return this.curriculumService.listNodes(id, depthNum);
+    const gradeNum = gradeNumber !== undefined ? parseInt(gradeNumber, 10) : undefined;
+    return this.curriculumService.listNodes(
+      id,
+      depthNum,
+      Number.isNaN(gradeNum) ? undefined : gradeNum,
+      courseCode,
+    );
   }
 
   @Post(':id/nodes')

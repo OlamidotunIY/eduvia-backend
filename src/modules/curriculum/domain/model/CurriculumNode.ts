@@ -16,6 +16,9 @@ export interface CurriculumNodeProps {
   code?: string | null;
   description?: string | null;
   gradeLevel?: string | null;
+  educationStage?: string | null;
+  gradeNumber?: number | null;
+  courseCode?: string | null;
   depth: number;
   path: NodePath;
   isLeaf: boolean;
@@ -32,6 +35,9 @@ export class CurriculumNode extends AggregateRoot<CurriculumNodeId> {
   private _code: string | null;
   private _description: string | null;
   private _gradeLevel: string | null;
+  private _educationStage: string | null;
+  private _gradeNumber: number | null;
+  private _courseCode: string | null;
   private _depth: number;
   private _path: NodePath;
   private _isLeaf: boolean;
@@ -48,6 +54,9 @@ export class CurriculumNode extends AggregateRoot<CurriculumNodeId> {
     this._code = props.code ?? null;
     this._description = props.description ?? null;
     this._gradeLevel = props.gradeLevel ?? null;
+    this._educationStage = props.educationStage ?? null;
+    this._gradeNumber = props.gradeNumber ?? null;
+    this._courseCode = props.courseCode ?? null;
     this._depth = props.depth;
     this._path = props.path;
     this._isLeaf = props.isLeaf;
@@ -70,6 +79,9 @@ export class CurriculumNode extends AggregateRoot<CurriculumNodeId> {
       code?: string | null;
       description?: string | null;
       gradeLevel?: string | null;
+      educationStage?: string | null;
+      gradeNumber?: number | null;
+      courseCode?: string | null;
       isActive?: boolean;
     },
     correlationId = 'system',
@@ -125,7 +137,16 @@ export class CurriculumNode extends AggregateRoot<CurriculumNodeId> {
       name: props.name.trim(),
       code: props.code?.trim() ?? null,
       description: props.description?.trim() ?? null,
-      gradeLevel: props.gradeLevel?.trim() ?? null,
+      gradeLevel: props.gradeLevel?.trim() ?? props.parent?.gradeLevel ?? null,
+      // Grade, course and stage are inherited down the tree so every strand,
+      // topic and objective carries the course it belongs to.
+      educationStage:
+        props.educationStage?.trim() ?? props.parent?.educationStage ?? null,
+      gradeNumber: props.gradeNumber ?? props.parent?.gradeNumber ?? null,
+      courseCode:
+        props.courseCode?.trim().toUpperCase() ??
+        props.parent?.courseCode ??
+        null,
       depth,
       path,
       isLeaf,
@@ -186,6 +207,18 @@ export class CurriculumNode extends AggregateRoot<CurriculumNodeId> {
     return this._gradeLevel;
   }
 
+  public get educationStage(): string | null {
+    return this._educationStage;
+  }
+
+  public get gradeNumber(): number | null {
+    return this._gradeNumber;
+  }
+
+  public get courseCode(): string | null {
+    return this._courseCode;
+  }
+
   public get depth(): number {
     return this._depth;
   }
@@ -216,6 +249,9 @@ export class CurriculumNode extends AggregateRoot<CurriculumNodeId> {
       code?: string | null;
       description?: string | null;
       gradeLevel?: string | null;
+      educationStage?: string | null;
+      gradeNumber?: number | null;
+      courseCode?: string | null;
     },
     correlationId = 'system',
   ): void {
@@ -233,6 +269,15 @@ export class CurriculumNode extends AggregateRoot<CurriculumNodeId> {
     }
     if (params.gradeLevel !== undefined) {
       this._gradeLevel = params.gradeLevel?.trim() ?? null;
+    }
+    if (params.educationStage !== undefined) {
+      this._educationStage = params.educationStage?.trim() ?? null;
+    }
+    if (params.gradeNumber !== undefined) {
+      this._gradeNumber = params.gradeNumber;
+    }
+    if (params.courseCode !== undefined) {
+      this._courseCode = params.courseCode?.trim().toUpperCase() ?? null;
     }
     this.touch();
 

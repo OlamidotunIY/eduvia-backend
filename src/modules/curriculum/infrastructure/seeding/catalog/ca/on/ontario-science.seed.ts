@@ -13,25 +13,28 @@ export const ontarioScienceCurriculum: OfficialCurriculumProfileSeed = {
     'https://www.dcp.edu.gov.on.ca/en/curriculum/secondary-science/courses/snc2d',
   nodes: [
     // =========================================================================
-    // Key Stage & Discipline Root
+    // Key Stage & Grade Root (Secondary Education -> Grade 10 -> Courses)
     // =========================================================================
     {
       code: 'CA-ON-SEC',
       name: 'Secondary Education (Grades 9–12)',
       nodeType: 'keystage',
       gradeLevel: 'Grades 9–12',
+      educationStage: 'secondary',
       description:
         'Ontario Secondary School Diploma (OSSD) curriculum framework covering Grades 9 through 12.',
+      platformSubjectCode: 'GSCI',
     },
     {
-      code: 'CA-ON-SEC-SCI',
-      name: 'Science',
-      nodeType: 'discipline',
-      gradeLevel: 'Grades 9–12',
+      code: 'CA-ON-SCI-GR10',
+      name: 'Grade 10',
+      nodeType: 'grade',
+      gradeLevel: 'Grade 10',
+      gradeNumber: 10,
+      educationStage: 'secondary',
       description:
-        'Ontario secondary science discipline developing scientific inquiry skills and understanding across biology, chemistry, Earth and space science, and physics.',
+        'Ontario Secondary Grade 10 Science courses.',
       parentCode: 'CA-ON-SEC',
-      platformSubjectCode: 'GSCI',
     },
 
     // =========================================================================
@@ -42,9 +45,12 @@ export const ontarioScienceCurriculum: OfficialCurriculumProfileSeed = {
       name: 'Science, Grade 10, Academic (SNC2D)',
       nodeType: 'course',
       gradeLevel: 'Grade 10',
+      gradeNumber: 10,
+      courseCode: 'SNC2D',
+      educationStage: 'secondary',
       description:
         'This course enables students to enhance their understanding of concepts in biology, chemistry, Earth and space science, and physics, and of the interrelationships between science, technology, society, and the environment. Students are also given opportunities to further develop their scientific investigation skills. Students will plan and conduct investigations and develop their understanding of scientific theories related to the connections between cells and systems in animals and plants; chemical reactions, with a particular focus on acid-base reactions; forces that affect climate and climate change; and the interaction of light and matter. Prerequisite: Science, Grade 9 (SNC1W / SNC1D / SNC1P).',
-      parentCode: 'CA-ON-SEC-SCI',
+      parentCode: 'CA-ON-SCI-GR10',
     },
 
     // -------------------------------------------------------------------------

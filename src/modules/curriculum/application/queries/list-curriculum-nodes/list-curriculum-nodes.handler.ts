@@ -16,6 +16,10 @@ export class ListCurriculumNodesHandler
     const nodes = await this.nodeRepository.findByCurriculumId(
       CurriculumProfileId.from(query.curriculumId),
       query.depth,
+      {
+        gradeNumber: query.gradeNumber,
+        courseCode: query.courseCode,
+      },
     );
 
     return nodes.map((node) => ({
@@ -27,6 +31,9 @@ export class ListCurriculumNodesHandler
       code: node.code,
       description: node.description,
       gradeLevel: node.gradeLevel,
+      gradeNumber: node.gradeNumber,
+      courseCode: node.courseCode,
+      educationStage: node.educationStage,
       depth: node.depth,
       path: node.path.value,
       isLeaf: node.isLeaf,

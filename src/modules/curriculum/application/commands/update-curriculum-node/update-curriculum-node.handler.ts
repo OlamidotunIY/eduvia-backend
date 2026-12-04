@@ -28,6 +28,9 @@ export class UpdateCurriculumNodeHandler
         code: payload.code,
         description: payload.description,
         gradeLevel: payload.gradeLevel,
+        gradeNumber: payload.gradeNumber,
+        courseCode: payload.courseCode,
+        educationStage: payload.educationStage,
       },
       correlationId,
     );

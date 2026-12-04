@@ -26,12 +26,18 @@ model CurriculumNode {
   curriculumId        String
   parentNodeId        String?
   nodeType            NodeType
-  name                String
+  name                String    @db.VarChar(300)
   code                String?
   description         String?   @db.Text
   gradeLevel          String?
+  /// Education stage the node belongs to, e.g. "primary" or "secondary". Denormalised onto every node of the subtree.
+  educationStage      String?
+  /// Numeric grade (e.g. 10) so a learner's grade can be matched without parsing text. Denormalised onto every node of the subtree.
+  gradeNumber         Int?
+  /// Official course code (e.g. MPM2D). Set on the course node and denormalised onto every descendant so all content of one course is a single indexed lookup.
+  courseCode          String?
   depth               Int
-  path                String
+  path                String    @db.VarChar(512)
   isLeaf              Boolean   @default(false)
   isActive            Boolean   @default(true)
   platformTopicId     String?
@@ -48,6 +54,8 @@ model CurriculumNode {
   platformObjective   PlatformSubjectObjective? @relation(fields: [platformObjectiveId], references: [id], onDelete: SetNull)
 
   @@index([curriculumId, depth])
+  @@index([curriculumId, courseCode])
+  @@index([curriculumId, gradeNumber])
   @@index([path])
   @@index([platformTopicId])
   @@index([platformSubtopicId])
@@ -57,6 +65,7 @@ model CurriculumNode {
 
 enum NodeType {
   keystage
+  grade
   discipline
   course
   subject

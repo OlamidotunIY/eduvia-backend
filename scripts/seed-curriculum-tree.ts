@@ -28,7 +28,7 @@ if (
   );
 }
 
-const OFFICIAL_CURRICULUM_SEED_KEY = 'official-curriculum-catalog-v3-ca-on-gr10';
+const OFFICIAL_CURRICULUM_SEED_KEY = 'official-curriculum-catalog-v4-ca-on-gr10';
 
 async function main(): Promise<void> {
   const connection = await mariadb.createConnection({
@@ -136,11 +136,23 @@ async function main(): Promise<void> {
         ],
       );
 
-      const nodesByCode = new Map<string, { id: string; path: string }>();
+      const nodesByCode = new Map<
+        string,
+        {
+          id: string;
+          path: string;
+          gradeLevel: string | null;
+          gradeNumber: number | null;
+          courseCode: string | null;
+          educationStage: string | null;
+        }
+      >();
+      const profileNodeIds: string[] = [];
       const mappedSubjectCodes = new Set<string>();
 
       for (const node of profile.nodes) {
         const id = deterministicNodeId(profile.shortCode, node.code);
+        profileNodeIds.push(id);
         const parent = node.parentCode ? nodesByCode.get(node.parentCode) : undefined;
         if (node.parentCode && !parent) {
           throw new Error(`Missing parent ${node.parentCode} for ${node.code}`);
@@ -148,11 +160,15 @@ async function main(): Promise<void> {
         const path = parent ? `${parent.path}${id}/` : `/${id}/`;
         const depth = parent ? parent.path.split('/').filter(Boolean).length : 0;
         const isLeaf = isLeafNodeType(node.nodeType);
+        const gradeLevel = node.gradeLevel ?? parent?.gradeLevel ?? null;
+        const gradeNumber = node.gradeNumber ?? parent?.gradeNumber ?? null;
+        const courseCode = node.courseCode ?? parent?.courseCode ?? null;
+        const educationStage = node.educationStage ?? parent?.educationStage ?? null;
 
         await connection.query(
           `INSERT INTO curriculum_nodes
-           (id, curriculumId, parentNodeId, nodeType, name, code, description, gradeLevel, depth, path, isLeaf, isActive, createdAt, updatedAt)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, true, NOW(), NOW())
+           (id, curriculumId, parentNodeId, nodeType, name, code, description, gradeLevel, gradeNumber, courseCode, educationStage, depth, path, isLeaf, isActive, createdAt, updatedAt)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, true, NOW(), NOW())
            ON DUPLICATE KEY UPDATE
              parentNodeId = VALUES(parentNodeId),
              nodeType = VALUES(nodeType),
@@ -160,6 +176,9 @@ async function main(): Promise<void> {
              code = VALUES(code),
              description = VALUES(description),
              gradeLevel = VALUES(gradeLevel),
+             gradeNumber = VALUES(gradeNumber),
+             courseCode = VALUES(courseCode),
+             educationStage = VALUES(educationStage),
              depth = VALUES(depth),
              path = VALUES(path),
              isLeaf = VALUES(isLeaf),
@@ -173,14 +192,24 @@ async function main(): Promise<void> {
             node.name,
             node.code,
             node.description ?? null,
-            node.gradeLevel ?? null,
+            gradeLevel,
+            gradeNumber,
+            courseCode,
+            educationStage,
             depth,
             path,
             isLeaf,
           ],
         );
 
-        nodesByCode.set(node.code, { id, path });
+        nodesByCode.set(node.code, {
+          id,
+          path,
+          gradeLevel,
+          gradeNumber,
+          courseCode,
+          educationStage,
+        });
         totalNodes++;
 
         if (
@@ -199,6 +228,14 @@ async function main(): Promise<void> {
             mappedSubjectCodes.add(node.platformSubjectCode);
           }
         }
+      }
+
+      if (profileNodeIds.length > 0) {
+        const placeholders = profileNodeIds.map(() => '?').join(', ');
+        await connection.query(
+          `DELETE FROM curriculum_nodes WHERE curriculumId = ? AND id NOT IN (${placeholders})`,
+          [curriculumId, ...profileNodeIds],
+        );
       }
     }
 

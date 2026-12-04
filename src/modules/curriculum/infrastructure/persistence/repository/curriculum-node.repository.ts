@@ -2,6 +2,7 @@ import { PrismaBaseRepository, PrismaService } from '@modules/shared';
 import { Injectable } from '@nestjs/common';
 import {
   CurriculumNode,
+  CurriculumNodeFilterOptions,
   CurriculumNodeId,
   CurriculumProfileId,
   ICurriculumNodeRepository,
@@ -28,10 +29,17 @@ export class PrismaCurriculumNodeRepository
   public async findByCurriculumId(
     curriculumId: CurriculumProfileId,
     depth?: number,
+    filters?: CurriculumNodeFilterOptions,
   ): Promise<CurriculumNode[]> {
     const where: any = { curriculumId: curriculumId.unpack() };
     if (depth !== undefined) {
       where.depth = depth;
+    }
+    if (filters?.gradeNumber !== undefined) {
+      where.gradeNumber = filters.gradeNumber;
+    }
+    if (filters?.courseCode) {
+      where.courseCode = filters.courseCode;
     }
     const records = await this.delegate.findMany({
       where,
@@ -75,6 +83,7 @@ export class PrismaCurriculumNodeRepository
   public async search(
     query: string,
     curriculumId?: CurriculumProfileId,
+    filters?: CurriculumNodeFilterOptions,
   ): Promise<CurriculumNode[]> {
     const trimmed = query.trim();
     const where: any = {
@@ -82,10 +91,17 @@ export class PrismaCurriculumNodeRepository
       OR: [
         { name: { contains: trimmed } },
         { code: { contains: trimmed } },
+        { courseCode: { contains: trimmed } },
       ],
     };
     if (curriculumId) {
       where.curriculumId = curriculumId.unpack();
+    }
+    if (filters?.gradeNumber !== undefined) {
+      where.gradeNumber = filters.gradeNumber;
+    }
+    if (filters?.courseCode) {
+      where.courseCode = filters.courseCode;
     }
     const records = await this.delegate.findMany({
       where,

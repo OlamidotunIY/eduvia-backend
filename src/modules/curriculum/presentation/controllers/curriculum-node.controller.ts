@@ -27,12 +27,22 @@ export class CurriculumNodeController {
   @Get('search')
   @ApiQuery({ name: 'q', required: true, type: String })
   @ApiQuery({ name: 'curriculumId', required: false, type: String })
+  @ApiQuery({ name: 'gradeNumber', required: false, type: Number })
+  @ApiQuery({ name: 'courseCode', required: false, type: String })
   @ApiOkResponse({ type: CurriculumSearchResultDto, isArray: true })
   async searchNodes(
     @Query('q') query: string,
     @Query('curriculumId') curriculumId?: string,
+    @Query('gradeNumber') gradeNumber?: string,
+    @Query('courseCode') courseCode?: string,
   ) {
-    return this.curriculumService.searchNodes(query ?? '', curriculumId);
+    const gradeNum = gradeNumber !== undefined ? parseInt(gradeNumber, 10) : undefined;
+    return this.curriculumService.searchNodes(
+      query ?? '',
+      curriculumId,
+      Number.isNaN(gradeNum) ? undefined : gradeNum,
+      courseCode,
+    );
   }
 
   @Get(':nodeId')

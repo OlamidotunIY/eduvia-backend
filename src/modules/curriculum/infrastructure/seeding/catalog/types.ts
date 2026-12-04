@@ -1,5 +1,6 @@
 export type CurriculumSeedNodeType =
   | 'keystage'
+  | 'grade'
   | 'discipline'
   | 'course'
   | 'subject'
@@ -12,6 +13,9 @@ export interface OfficialCurriculumNodeSeed {
   name: string;
   nodeType: CurriculumSeedNodeType;
   gradeLevel?: string;
+  gradeNumber?: number;
+  courseCode?: string;
+  educationStage?: string;
   description?: string;
   parentCode?: string;
   platformSubjectCode?: string;

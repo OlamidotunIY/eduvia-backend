@@ -10,7 +10,7 @@ import {
 } from './catalog/seed-helpers';
 import { officialCurriculumCatalog } from './official-mathematics-catalog.seed.data';
 
-const OFFICIAL_CURRICULUM_SEED_KEY = 'official-curriculum-catalog-v3-ca-on-gr10';
+const OFFICIAL_CURRICULUM_SEED_KEY = 'official-curriculum-catalog-v4-ca-on-gr10';
 
 /** Runs in the application pod after the migration init-container completes. */
 @Injectable()
@@ -117,11 +117,23 @@ export class CurriculumTreeSeederService implements OnApplicationBootstrap {
             },
           });
 
-          const nodesByCode = new Map<string, { id: string; path: string }>();
+          const nodesByCode = new Map<
+            string,
+            {
+              id: string;
+              path: string;
+              gradeLevel: string | null;
+              gradeNumber: number | null;
+              courseCode: string | null;
+              educationStage: string | null;
+            }
+          >();
+          const profileNodeIds: string[] = [];
           const mappedSubjectCodes = new Set<string>();
 
           for (const node of profile.nodes) {
             const id = deterministicNodeId(profile.shortCode, node.code);
+            profileNodeIds.push(id);
             const parent = node.parentCode
               ? nodesByCode.get(node.parentCode)
               : undefined;
@@ -131,6 +143,10 @@ export class CurriculumTreeSeederService implements OnApplicationBootstrap {
             const path = parent ? `${parent.path}${id}/` : `/${id}/`;
             const depth = parent ? parent.path.split('/').filter(Boolean).length : 0;
             const isLeaf = isLeafNodeType(node.nodeType);
+            const gradeLevel = node.gradeLevel ?? parent?.gradeLevel ?? null;
+            const gradeNumber = node.gradeNumber ?? parent?.gradeNumber ?? null;
+            const courseCode = node.courseCode ?? parent?.courseCode ?? null;
+            const educationStage = node.educationStage ?? parent?.educationStage ?? null;
 
             await tx.curriculumNode.upsert({
               where: { id },
@@ -142,7 +158,10 @@ export class CurriculumTreeSeederService implements OnApplicationBootstrap {
                 name: node.name,
                 code: node.code,
                 description: node.description ?? null,
-                gradeLevel: node.gradeLevel ?? null,
+                gradeLevel,
+                gradeNumber,
+                courseCode,
+                educationStage,
                 depth,
                 path,
                 isLeaf,
@@ -154,7 +173,10 @@ export class CurriculumTreeSeederService implements OnApplicationBootstrap {
                 name: node.name,
                 code: node.code,
                 description: node.description ?? null,
-                gradeLevel: node.gradeLevel ?? null,
+                gradeLevel,
+                gradeNumber,
+                courseCode,
+                educationStage,
                 depth,
                 path,
                 isLeaf,
@@ -162,7 +184,14 @@ export class CurriculumTreeSeederService implements OnApplicationBootstrap {
               },
             });
 
-            nodesByCode.set(node.code, { id, path });
+            nodesByCode.set(node.code, {
+              id,
+              path,
+              gradeLevel,
+              gradeNumber,
+              courseCode,
+              educationStage,
+            });
 
             if (
               node.platformSubjectCode &&
@@ -190,6 +219,15 @@ export class CurriculumTreeSeederService implements OnApplicationBootstrap {
                 mappedSubjectCodes.add(node.platformSubjectCode);
               }
             }
+          }
+
+          if (profileNodeIds.length > 0) {
+            await tx.curriculumNode.deleteMany({
+              where: {
+                curriculumId,
+                id: { notIn: profileNodeIds },
+              },
+            });
           }
         }
 

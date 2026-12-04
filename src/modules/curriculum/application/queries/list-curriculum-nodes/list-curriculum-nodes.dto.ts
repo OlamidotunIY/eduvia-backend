@@ -25,6 +25,15 @@ export class CurriculumNodeDto {
   @ApiPropertyOptional({ type: String, nullable: true })
   gradeLevel!: string | null;
 
+  @ApiPropertyOptional({ type: Number, nullable: true, description: 'Numeric grade, e.g. 10.' })
+  gradeNumber!: number | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Official course code, e.g. MPM2D.' })
+  courseCode!: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Education stage, e.g. secondary.' })
+  educationStage!: string | null;
+
   @ApiProperty()
   depth!: number;
 
