@@ -42,4 +42,10 @@ export class ShowcaseUploadUrlResponseDTO {
 
   @ApiProperty()
   expiresAt!: Date;
+
+  @ApiProperty({
+    description:
+      'True when live Firebase Storage signed PUT credentials are configured; false in local fallback mode.',
+  })
+  isConfigured!: boolean;
 }

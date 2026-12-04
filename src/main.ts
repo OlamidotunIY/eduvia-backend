@@ -2,6 +2,7 @@ import 'dotenv/config';
 import './tracing';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { SocketIoAdapter, StructuredExceptionFilter } from '@modules/shared';
 import { Redis } from 'ioredis';
@@ -15,7 +16,12 @@ function allowedOrigins(): string[] {
 }
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { rawBody: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    rawBody: true,
+  });
+
+  app.useBodyParser('json', { limit: '15mb' });
+  app.useBodyParser('urlencoded', { limit: '15mb', extended: true });
 
   app.useGlobalPipes(
     new ValidationPipe({
