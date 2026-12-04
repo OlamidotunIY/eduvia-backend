@@ -5,7 +5,10 @@ import {
   BillingInterval,
   CreatePlanPriceResult,
   IPaymentGatewayPort,
+  OneTimePaymentIntentResult,
+  RefundResult,
   StripeConnectAccountStatus,
+  SubscriptionPaymentIntentResult,
 } from '../../domain';
 
 @Injectable()
@@ -362,5 +365,300 @@ export class StripePaymentAdapter implements IPaymentGatewayPort {
     await this.stripe.subscriptions.update(providerSubscriptionId, {
       pause_collection: '',
     });
+  }
+
+  private extractSubscriptionPaymentIntent(
+    sub: Stripe.Subscription,
+  ): SubscriptionPaymentIntentResult {
+    const latestInvoice = sub.latest_invoice as unknown as Record<string, unknown> | null;
+    const confirmationSecret = latestInvoice?.confirmation_secret as
+      | { client_secret?: string }
+      | undefined;
+    const paymentIntent = latestInvoice?.payment_intent as
+      | { client_secret?: string }
+      | undefined;
+
+    const clientSecret =
+      confirmationSecret?.client_secret ?? paymentIntent?.client_secret ?? '';
+
+    const firstItem = sub.items?.data?.[0] as unknown as Record<string, unknown> | undefined;
+    const periodStartTs =
+      Number(firstItem?.current_period_start ?? (sub as unknown as Record<string, unknown>).current_period_start ?? Math.floor(Date.now() / 1000));
+    const periodEndTs =
+      Number(firstItem?.current_period_end ?? (sub as unknown as Record<string, unknown>).current_period_end ?? periodStartTs + 30 * 86400);
+
+    return {
+      stripeSubscriptionId: sub.id,
+      clientSecret,
+      amountDue: Number(latestInvoice?.amount_due ?? 0),
+      currency: String(latestInvoice?.currency ?? sub.currency ?? 'usd').toUpperCase(),
+      currentPeriodStart: new Date(periodStartTs * 1000),
+      currentPeriodEnd: new Date(periodEndTs * 1000),
+    };
+  }
+
+  public async createPlatformSubscriptionIntent(params: {
+    customerId: string;
+    priceId: string;
+    metadata?: Record<string, string>;
+    idempotencyKey?: string;
+  }): Promise<SubscriptionPaymentIntentResult> {
+    const stripe = this.requireStripe();
+    const sub = await stripe.subscriptions.create(
+      {
+        customer: params.customerId,
+        items: [{ price: params.priceId }],
+        payment_behavior: 'default_incomplete',
+        payment_settings: {
+          save_default_payment_method: 'on_subscription',
+        },
+        metadata: params.metadata,
+        expand: ['latest_invoice.confirmation_secret', 'latest_invoice.payment_intent'],
+      },
+      params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : undefined,
+    );
+
+    return this.extractSubscriptionPaymentIntent(sub);
+  }
+
+  public async updateSubscriptionPlan(params: {
+    stripeSubscriptionId: string;
+    newPriceId: string;
+    prorationBehavior?: 'always_invoice' | 'create_prorations' | 'none';
+  }): Promise<{
+    stripeSubscriptionId: string;
+    status: string;
+    currentPeriodEnd: Date | null;
+  }> {
+    const stripe = this.requireStripe();
+    const existing = await stripe.subscriptions.retrieve(params.stripeSubscriptionId);
+    const primaryItem = existing.items.data[0];
+    if (!primaryItem) {
+      throw new Error(`Stripe subscription ${params.stripeSubscriptionId} has no items.`);
+    }
+
+    const updated = await stripe.subscriptions.update(params.stripeSubscriptionId, {
+      items: [{ id: primaryItem.id, price: params.newPriceId }],
+      proration_behavior: params.prorationBehavior ?? 'always_invoice',
+      cancel_at_period_end: false,
+    });
+
+    const firstItem = updated.items?.data?.[0] as unknown as Record<string, unknown> | undefined;
+    const periodEndTs = Number(
+      firstItem?.current_period_end ?? (updated as unknown as Record<string, unknown>).current_period_end ?? 0,
+    );
+
+    return {
+      stripeSubscriptionId: updated.id,
+      status: updated.status,
+      currentPeriodEnd: periodEndTs > 0 ? new Date(periodEndTs * 1000) : null,
+    };
+  }
+
+  public async setSubscriptionCancelAtPeriodEnd(params: {
+    stripeSubscriptionId: string;
+    cancelAtPeriodEnd: boolean;
+  }): Promise<{
+    stripeSubscriptionId: string;
+    cancelAtPeriodEnd: boolean;
+    currentPeriodEnd: Date | null;
+  }> {
+    const stripe = this.requireStripe();
+    const updated = await stripe.subscriptions.update(params.stripeSubscriptionId, {
+      cancel_at_period_end: params.cancelAtPeriodEnd,
+    });
+
+    const firstItem = updated.items?.data?.[0] as unknown as Record<string, unknown> | undefined;
+    const periodEndTs = Number(
+      firstItem?.current_period_end ?? (updated as unknown as Record<string, unknown>).current_period_end ?? 0,
+    );
+
+    return {
+      stripeSubscriptionId: updated.id,
+      cancelAtPeriodEnd: Boolean(updated.cancel_at_period_end),
+      currentPeriodEnd: periodEndTs > 0 ? new Date(periodEndTs * 1000) : null,
+    };
+  }
+
+  public async createBillingPortalSession(params: {
+    customerId: string;
+    returnUrl: string;
+  }): Promise<{ url: string }> {
+    const stripe = this.requireStripe();
+    const session = await stripe.billingPortal.sessions.create({
+      customer: params.customerId,
+      return_url: params.returnUrl,
+    });
+    return { url: session.url };
+  }
+
+  public async createOneTimePaymentIntent(params: {
+    customerId: string;
+    amountMinor: number;
+    currency: string;
+    description?: string;
+    metadata?: Record<string, string>;
+    idempotencyKey?: string;
+  }): Promise<OneTimePaymentIntentResult> {
+    const stripe = this.requireStripe();
+    const pi = await stripe.paymentIntents.create(
+      {
+        customer: params.customerId,
+        amount: params.amountMinor,
+        currency: params.currency.toLowerCase(),
+        description: params.description,
+        automatic_payment_methods: { enabled: true },
+        metadata: params.metadata,
+      },
+      params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : undefined,
+    );
+
+    return {
+      paymentIntentId: pi.id,
+      clientSecret: pi.client_secret ?? '',
+      amount: pi.amount,
+      currency: pi.currency.toUpperCase(),
+    };
+  }
+
+  public async createTuitionSubscriptionIntent(params: {
+    customerId: string;
+    connectedAccountId: string;
+    applicationFeePercent: number;
+    currency: string;
+    interval: BillingInterval;
+    basePriceId?: string | null;
+    baseProductId?: string | null;
+    baseName: string;
+    baseAmountMinor: number;
+    extraLessonsAmountMinor?: number;
+    extraLessonsLabel?: string;
+    oneOnOneAmountMinor?: number;
+    oneOnOneLabel?: string;
+    stripeCouponId?: string | null;
+    metadata?: Record<string, string>;
+    idempotencyKey?: string;
+  }): Promise<SubscriptionPaymentIntentResult> {
+    const stripe = this.requireStripe();
+    const recurring = this.mapInterval(params.interval);
+    const currencyLower = params.currency.toLowerCase();
+
+    // Ensure we have a valid platform product ID for any inline price_data add-ons
+    let productId = params.baseProductId ?? null;
+    if (!productId) {
+      const product = await stripe.products.create(
+        { name: params.baseName, metadata: params.metadata },
+        params.idempotencyKey
+          ? { idempotencyKey: `${params.idempotencyKey}_prod` }
+          : undefined,
+      );
+      productId = product.id;
+    }
+
+    const items: Stripe.SubscriptionCreateParams.Item[] = [];
+    if (params.basePriceId) {
+      items.push({ price: params.basePriceId, quantity: 1 });
+    } else {
+      items.push({
+        price_data: {
+          currency: currencyLower,
+          product: productId,
+          unit_amount: params.baseAmountMinor,
+          recurring,
+        },
+        quantity: 1,
+      });
+    }
+
+    if (params.extraLessonsAmountMinor && params.extraLessonsAmountMinor > 0) {
+      items.push({
+        price_data: {
+          currency: currencyLower,
+          product: productId,
+          unit_amount: params.extraLessonsAmountMinor,
+          recurring,
+        },
+        quantity: 1,
+        metadata: {
+          lineKind: 'extra_weekly_lessons',
+          label: params.extraLessonsLabel ?? 'Extra weekly lessons',
+        },
+      });
+    }
+
+    if (params.oneOnOneAmountMinor && params.oneOnOneAmountMinor > 0) {
+      items.push({
+        price_data: {
+          currency: currencyLower,
+          product: productId,
+          unit_amount: params.oneOnOneAmountMinor,
+          recurring,
+        },
+        quantity: 1,
+        metadata: {
+          lineKind: 'one_on_one_upgrade',
+          label: params.oneOnOneLabel ?? '1-on-1 private instruction upgrade',
+        },
+      });
+    }
+
+    const createParams: Stripe.SubscriptionCreateParams = {
+      customer: params.customerId,
+      items,
+      payment_behavior: 'default_incomplete',
+      payment_settings: {
+        save_default_payment_method: 'on_subscription',
+      },
+      transfer_data: {
+        destination: params.connectedAccountId,
+      },
+      metadata: params.metadata,
+      expand: ['latest_invoice.confirmation_secret', 'latest_invoice.payment_intent'],
+    };
+
+    if (params.applicationFeePercent > 0) {
+      createParams.application_fee_percent = Number(
+        params.applicationFeePercent.toFixed(2),
+      );
+    }
+
+    if (params.stripeCouponId) {
+      createParams.discounts = [{ coupon: params.stripeCouponId }];
+    }
+
+    const sub = await stripe.subscriptions.create(
+      createParams,
+      params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : undefined,
+    );
+
+    return this.extractSubscriptionPaymentIntent(sub);
+  }
+
+  public async issueRefund(params: {
+    paymentIntentId: string;
+    amountMinor?: number;
+    reason?: 'duplicate' | 'fraudulent' | 'requested_by_customer';
+    reverseTransfer?: boolean;
+    refundApplicationFee?: boolean;
+    idempotencyKey?: string;
+  }): Promise<RefundResult> {
+    const stripe = this.requireStripe();
+    const refund = await stripe.refunds.create(
+      {
+        payment_intent: params.paymentIntentId,
+        amount: params.amountMinor,
+        reason: params.reason,
+        reverse_transfer: params.reverseTransfer,
+        refund_application_fee: params.refundApplicationFee,
+      },
+      params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : undefined,
+    );
+
+    return {
+      stripeRefundId: refund.id,
+      amount: refund.amount,
+      currency: refund.currency.toUpperCase(),
+      status: refund.status ?? 'succeeded',
+    };
   }
 }

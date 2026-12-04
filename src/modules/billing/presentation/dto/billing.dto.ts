@@ -452,3 +452,244 @@ export class PaymentTransactionDto {
   @ApiProperty({ type: String, format: 'date-time' })
   createdAt!: Date;
 }
+
+export class CreatePlatformSubscriptionIntentDto {
+  @ApiProperty({ enum: ['starter', 'professional'] })
+  tier!: 'starter' | 'professional';
+
+  @ApiProperty({ enum: ['monthly', 'yearly'], default: 'monthly' })
+  billingCycle!: 'monthly' | 'yearly';
+}
+
+export class PlatformSubscriptionIntentResponseDto {
+  @ApiProperty()
+  subscriptionId!: string;
+
+  @ApiProperty()
+  stripeSubscriptionId!: string;
+
+  @ApiProperty()
+  clientSecret!: string;
+
+  @ApiProperty()
+  amountDue!: number;
+
+  @ApiProperty()
+  currency!: string;
+
+  @ApiProperty({ enum: ['starter', 'professional'] })
+  tier!: string;
+
+  @ApiProperty({ enum: ['monthly', 'yearly'] })
+  billingCycle!: string;
+}
+
+export class ChangePlatformSubscriptionPlanDto {
+  @ApiProperty({ enum: ['starter', 'professional'] })
+  tier!: 'starter' | 'professional';
+
+  @ApiProperty({ enum: ['monthly', 'yearly'] })
+  billingCycle!: 'monthly' | 'yearly';
+}
+
+export class PlatformSubscriptionActionResponseDto {
+  @ApiProperty()
+  stripeSubscriptionId!: string;
+
+  @ApiProperty()
+  status!: string;
+
+  @ApiProperty()
+  cancelAtPeriodEnd!: boolean;
+
+  @ApiPropertyOptional({ type: String, format: 'date-time', nullable: true })
+  currentPeriodEnd!: Date | null;
+}
+
+export class CreateBillingPortalSessionDto {
+  @ApiPropertyOptional()
+  returnUrl?: string;
+}
+
+export class BillingPortalSessionResponseDto {
+  @ApiProperty()
+  url!: string;
+}
+
+export class CreateAiTokenCheckoutIntentDto {
+  @ApiProperty()
+  packId!: string;
+}
+
+export class AiTokenCheckoutIntentResponseDto {
+  @ApiProperty()
+  paymentIntentId!: string;
+
+  @ApiProperty()
+  clientSecret!: string;
+
+  @ApiProperty()
+  amount!: number;
+
+  @ApiProperty()
+  currency!: string;
+
+  @ApiProperty()
+  tokens!: number;
+
+  @ApiProperty()
+  packId!: string;
+}
+
+export class BillingInvoiceDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  stripeInvoiceId!: string;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  invoiceNumber!: string | null;
+
+  @ApiProperty()
+  kind!: string;
+
+  @ApiProperty()
+  status!: string;
+
+  @ApiProperty()
+  total!: number;
+
+  @ApiProperty()
+  amountPaid!: number;
+
+  @ApiProperty()
+  currency!: string;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  hostedInvoiceUrl!: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  invoicePdfUrl!: string | null;
+
+  @ApiPropertyOptional({ type: String, format: 'date-time', nullable: true })
+  paidAt!: Date | null;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt!: Date;
+}
+
+export class IssueRefundDto {
+  @ApiPropertyOptional({ description: 'Optional partial refund amount in minor units; omit for full refund.' })
+  amountMinor?: number;
+
+  @ApiPropertyOptional({ enum: ['duplicate', 'fraudulent', 'requested_by_customer'] })
+  reason?: 'duplicate' | 'fraudulent' | 'requested_by_customer';
+}
+
+export class RefundRecordDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  paymentTransactionId!: string;
+
+  @ApiProperty()
+  stripeRefundId!: string;
+
+  @ApiProperty()
+  amount!: number;
+
+  @ApiProperty()
+  currency!: string;
+
+  @ApiProperty()
+  status!: string;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  reason!: string | null;
+
+  @ApiProperty({ type: String, format: 'date-time' })
+  createdAt!: Date;
+}
+
+export class DirectInviteLinkResponseDto {
+  @ApiProperty()
+  inviteToken!: string;
+
+  @ApiProperty()
+  orgId!: string;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  slug!: string | null;
+
+  @ApiProperty()
+  directInviteFeePercent!: number;
+}
+
+export class CreateTuitionCheckoutIntentDto {
+  @ApiProperty()
+  orgId!: string;
+
+  @ApiProperty()
+  planId!: string;
+
+  @ApiProperty()
+  studentId!: string;
+
+  @ApiProperty()
+  subjectId!: string;
+
+  @ApiPropertyOptional({ default: 0 })
+  extraLessonsPerWeek?: number;
+
+  @ApiPropertyOptional({ enum: ['group', 'one_on_one'], default: 'group' })
+  selectedFormat?: TuitionClassFormat;
+
+  @ApiPropertyOptional()
+  discountCode?: string;
+
+  @ApiPropertyOptional()
+  inviteToken?: string;
+}
+
+export class TuitionCheckoutIntentResponseDto {
+  @ApiProperty()
+  subscriptionId!: string;
+
+  @ApiProperty()
+  stripeSubscriptionId!: string;
+
+  @ApiProperty()
+  clientSecret!: string;
+
+  @ApiProperty()
+  amountDue!: number;
+
+  @ApiProperty()
+  currency!: string;
+
+  @ApiProperty({ enum: ['marketplace', 'direct_invite'] })
+  acquisitionSource!: string;
+
+  @ApiProperty()
+  appliedPlatformFeeBps!: number;
+
+  @ApiProperty()
+  basePriceMinor!: number;
+
+  @ApiProperty()
+  extraLessonsCostMinor!: number;
+
+  @ApiProperty()
+  oneOnOneCostMinor!: number;
+
+  @ApiProperty()
+  totalPriceMinor!: number;
+
+  @ApiProperty()
+  totalLessonsPerWeek!: number;
+
+  @ApiProperty()
+  totalLessonsPerInterval!: number;
+}

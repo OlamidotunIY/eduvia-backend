@@ -7,18 +7,33 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { ApiCreatedResponse } from '@nestjs/swagger';
 import {
   AuthGuard,
   CurrentUser,
   type CurrentUserPayload,
 } from '@modules/shared';
 import { BillingService } from '../services/billing.service';
-import { SubscribeParentDto, CancelSubscriptionDto } from '../dto';
+import {
+  CancelSubscriptionDto,
+  CreateTuitionCheckoutIntentDto,
+  SubscribeParentDto,
+  TuitionCheckoutIntentResponseDto,
+} from '../dto';
 
 @Controller()
 @UseGuards(AuthGuard)
 export class SubscriptionsController {
   constructor(private readonly billingService: BillingService) {}
+
+  @Post('subscriptions/checkout-intent')
+  @ApiCreatedResponse({ type: TuitionCheckoutIntentResponseDto })
+  async createTuitionCheckoutIntent(
+    @CurrentUser() user: CurrentUserPayload,
+    @Body() dto: CreateTuitionCheckoutIntentDto,
+  ): Promise<TuitionCheckoutIntentResponseDto> {
+    return this.billingService.createTuitionCheckoutIntent(user.userId, dto);
+  }
 
   @Post('subscriptions')
   async subscribe(
@@ -43,6 +58,11 @@ export class SubscriptionsController {
     if (orgId) {
       const parsedLimit = limit ? parseInt(limit, 10) : 50;
       return this.billingService.getBillingHistory(orgId, subscriptionId, parsedLimit);
+    }
+
+    const invoices = await this.billingService.listParentInvoices(user.userId);
+    if (invoices.length > 0) {
+      return invoices;
     }
 
     const subs = await this.billingService.getParentSubscriptions(user.userId);

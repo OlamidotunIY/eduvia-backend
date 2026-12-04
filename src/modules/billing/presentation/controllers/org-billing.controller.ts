@@ -14,16 +14,28 @@ import { OrgBillingAccountDto, SubscriptionPlanDto } from '../../application/que
 import { BillingService } from '../services/billing.service';
 import {
   AddPlanDiscountDto,
+  AiTokenCheckoutIntentResponseDto,
+  BillingInvoiceDto,
+  BillingPortalSessionResponseDto,
+  ChangePlatformSubscriptionPlanDto,
   ConnectAccountSessionResponseDto,
   ConnectAccountStatusDto,
   ConnectPayPalDto,
   ConnectStripeDto,
+  CreateAiTokenCheckoutIntentDto,
+  CreateBillingPortalSessionDto,
+  CreatePlatformSubscriptionIntentDto,
   CreateSubscriptionPlanDto,
   CreateSubscriptionPlanResponseDto,
+  DirectInviteLinkResponseDto,
+  IssueRefundDto,
   OrgPayoutRecordDto,
   PaymentTransactionDto,
   PlatformPlanCatalogResponseDto,
+  PlatformSubscriptionActionResponseDto,
+  PlatformSubscriptionIntentResponseDto,
   PurchaseAiTokenPackDto,
+  RefundRecordDto,
   SetupOrgBillingDto,
   UpdateSubscriptionPlanDto,
   UpgradeOrgTierDto,
@@ -121,6 +133,84 @@ export class OrgBillingController {
     @Body() dto: UpgradeOrgTierDto,
   ) {
     return this.billingService.upgradeOrgTier(orgId, dto);
+  }
+
+  @Post('billing/platform-subscription/checkout-intent')
+  @ApiCreatedResponse({ type: PlatformSubscriptionIntentResponseDto })
+  async createPlatformSubscriptionCheckoutIntent(
+    @Param('orgId') orgId: string,
+    @Body() dto: CreatePlatformSubscriptionIntentDto,
+  ): Promise<PlatformSubscriptionIntentResponseDto> {
+    return this.billingService.createPlatformSubscriptionCheckoutIntent(orgId, dto);
+  }
+
+  @Post('billing/platform-subscription/change-plan')
+  @ApiOkResponse({ type: PlatformSubscriptionActionResponseDto })
+  async changePlatformSubscriptionPlan(
+    @Param('orgId') orgId: string,
+    @Body() dto: ChangePlatformSubscriptionPlanDto,
+  ): Promise<PlatformSubscriptionActionResponseDto> {
+    return this.billingService.changePlatformSubscriptionPlan(orgId, dto);
+  }
+
+  @Post('billing/platform-subscription/cancel')
+  @ApiOkResponse({ type: PlatformSubscriptionActionResponseDto })
+  async cancelPlatformSubscription(
+    @Param('orgId') orgId: string,
+  ): Promise<PlatformSubscriptionActionResponseDto> {
+    return this.billingService.setPlatformSubscriptionCancelAtPeriodEnd(orgId, true);
+  }
+
+  @Post('billing/platform-subscription/resume')
+  @ApiOkResponse({ type: PlatformSubscriptionActionResponseDto })
+  async resumePlatformSubscription(
+    @Param('orgId') orgId: string,
+  ): Promise<PlatformSubscriptionActionResponseDto> {
+    return this.billingService.setPlatformSubscriptionCancelAtPeriodEnd(orgId, false);
+  }
+
+  @Post('billing/portal-session')
+  @ApiCreatedResponse({ type: BillingPortalSessionResponseDto })
+  async createBillingPortalSession(
+    @Param('orgId') orgId: string,
+    @Body() dto: CreateBillingPortalSessionDto,
+  ): Promise<BillingPortalSessionResponseDto> {
+    return this.billingService.createBillingPortalSession(orgId, dto.returnUrl);
+  }
+
+  @Post('billing/ai-tokens/checkout-intent')
+  @ApiCreatedResponse({ type: AiTokenCheckoutIntentResponseDto })
+  async createAiTokenCheckoutIntent(
+    @Param('orgId') orgId: string,
+    @Body() dto: CreateAiTokenCheckoutIntentDto,
+  ): Promise<AiTokenCheckoutIntentResponseDto> {
+    return this.billingService.createAiTokenCheckoutIntent(orgId, dto.packId);
+  }
+
+  @Get('billing/invoices')
+  @ApiOkResponse({ type: BillingInvoiceDto, isArray: true })
+  async listOrgInvoices(
+    @Param('orgId') orgId: string,
+  ): Promise<BillingInvoiceDto[]> {
+    return this.billingService.listOrgInvoices(orgId);
+  }
+
+  @Post('billing/transactions/:txId/refund')
+  @ApiCreatedResponse({ type: RefundRecordDto })
+  async issueTransactionRefund(
+    @Param('orgId') orgId: string,
+    @Param('txId') txId: string,
+    @Body() dto: IssueRefundDto,
+  ): Promise<RefundRecordDto> {
+    return this.billingService.issueOrgTransactionRefund(orgId, txId, dto);
+  }
+
+  @Post('billing/direct-invite-link')
+  @ApiCreatedResponse({ type: DirectInviteLinkResponseDto })
+  async createDirectInviteLink(
+    @Param('orgId') orgId: string,
+  ): Promise<DirectInviteLinkResponseDto> {
+    return this.billingService.createDirectInviteLink(orgId);
   }
 
   @Get('subscription-plans')

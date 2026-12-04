@@ -18,6 +18,29 @@ export interface CreatePlanPriceResult {
   priceId: string;
 }
 
+export interface SubscriptionPaymentIntentResult {
+  stripeSubscriptionId: string;
+  clientSecret: string;
+  amountDue: number;
+  currency: string;
+  currentPeriodStart: Date;
+  currentPeriodEnd: Date;
+}
+
+export interface OneTimePaymentIntentResult {
+  paymentIntentId: string;
+  clientSecret: string;
+  amount: number;
+  currency: string;
+}
+
+export interface RefundResult {
+  stripeRefundId: string;
+  amount: number;
+  currency: string;
+  status: string;
+}
+
 export abstract class IPaymentGatewayPort {
   public abstract isConfigured(): boolean;
 
@@ -102,4 +125,72 @@ export abstract class IPaymentGatewayPort {
   public abstract cancelSubscription(providerSubscriptionId: string): Promise<void>;
   public abstract pauseSubscription(providerSubscriptionId: string): Promise<void>;
   public abstract resumeSubscription(providerSubscriptionId: string): Promise<void>;
+
+  public abstract createPlatformSubscriptionIntent(params: {
+    customerId: string;
+    priceId: string;
+    metadata?: Record<string, string>;
+    idempotencyKey?: string;
+  }): Promise<SubscriptionPaymentIntentResult>;
+
+  public abstract updateSubscriptionPlan(params: {
+    stripeSubscriptionId: string;
+    newPriceId: string;
+    prorationBehavior?: 'always_invoice' | 'create_prorations' | 'none';
+  }): Promise<{
+    stripeSubscriptionId: string;
+    status: string;
+    currentPeriodEnd: Date | null;
+  }>;
+
+  public abstract setSubscriptionCancelAtPeriodEnd(params: {
+    stripeSubscriptionId: string;
+    cancelAtPeriodEnd: boolean;
+  }): Promise<{
+    stripeSubscriptionId: string;
+    cancelAtPeriodEnd: boolean;
+    currentPeriodEnd: Date | null;
+  }>;
+
+  public abstract createBillingPortalSession(params: {
+    customerId: string;
+    returnUrl: string;
+  }): Promise<{ url: string }>;
+
+  public abstract createOneTimePaymentIntent(params: {
+    customerId: string;
+    amountMinor: number;
+    currency: string;
+    description?: string;
+    metadata?: Record<string, string>;
+    idempotencyKey?: string;
+  }): Promise<OneTimePaymentIntentResult>;
+
+  public abstract createTuitionSubscriptionIntent(params: {
+    customerId: string;
+    connectedAccountId: string;
+    applicationFeePercent: number;
+    currency: string;
+    interval: BillingInterval;
+    basePriceId?: string | null;
+    baseProductId?: string | null;
+    baseName: string;
+    baseAmountMinor: number;
+    extraLessonsAmountMinor?: number;
+    extraLessonsLabel?: string;
+    oneOnOneAmountMinor?: number;
+    oneOnOneLabel?: string;
+    stripeCouponId?: string | null;
+    metadata?: Record<string, string>;
+    idempotencyKey?: string;
+  }): Promise<SubscriptionPaymentIntentResult>;
+
+  public abstract issueRefund(params: {
+    paymentIntentId: string;
+    amountMinor?: number;
+    reason?: 'duplicate' | 'fraudulent' | 'requested_by_customer';
+    reverseTransfer?: boolean;
+    refundApplicationFee?: boolean;
+    idempotencyKey?: string;
+  }): Promise<RefundResult>;
 }

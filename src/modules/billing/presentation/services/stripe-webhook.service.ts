@@ -87,9 +87,17 @@ export class StripeWebhookService {
         case 'invoice.payment_failed':
           await this.handleInvoiceFailed(stripeEventId, dataObject, event);
           break;
+        case 'payment_intent.succeeded':
+          await this.handlePaymentIntentSucceeded(dataObject);
+          break;
         case 'customer.subscription.updated':
         case 'customer.subscription.deleted':
           await this.handleSubscriptionLifecycle(stripeEventId, eventType, dataObject, event);
+          break;
+        case 'entitlements.active_entitlement_summary.updated':
+          this.logger.log(
+            `Stripe entitlement summary updated for customer ${String(dataObject.customer ?? 'unknown')}`,
+          );
           break;
         case 'charge.refunded':
           await this.handleChargeRefunded(stripeEventId, dataObject, event);
@@ -207,16 +215,54 @@ export class StripeWebhookService {
     rawEvent: Record<string, unknown>,
   ): Promise<void> {
     const stripeInvoiceId = String(invoiceObj.id ?? '');
-    const metadata = (invoiceObj.metadata ?? {}) as Record<string, unknown>;
+    const parentSubDetails = (
+      (invoiceObj.parent as Record<string, unknown> | undefined)
+        ?.subscription_details as Record<string, unknown> | undefined
+    );
+    const metadata = {
+      ...((parentSubDetails?.metadata as Record<string, unknown> | undefined) ?? {}),
+      ...((invoiceObj.metadata as Record<string, unknown> | undefined) ?? {}),
+    };
     const subscriptionId =
-      typeof invoiceObj.subscription === 'string' ? invoiceObj.subscription : null;
+      typeof invoiceObj.subscription === 'string'
+        ? invoiceObj.subscription
+        : typeof parentSubDetails?.subscription === 'string'
+          ? parentSubDetails.subscription
+          : null;
     const customerId =
       typeof invoiceObj.customer === 'string' ? invoiceObj.customer : null;
 
     let orgId = typeof metadata.orgId === 'string' ? metadata.orgId : '';
-    let kind: 'platform_saas' | 'tuition_enrollment' = 'tuition_enrollment';
+    let payerUserId =
+      typeof metadata.parentId === 'string'
+        ? metadata.parentId
+        : typeof metadata.payerUserId === 'string'
+          ? metadata.payerUserId
+          : null;
+    let kind: 'platform_saas' | 'parent_tuition' = 'parent_tuition';
 
-    if (!orgId && customerId) {
+    const orgPlatformSub = subscriptionId
+      ? await this.prisma.orgPlatformSubscription.findUnique({
+          where: { stripeSubscriptionId: subscriptionId },
+          include: { platformPlan: true },
+        })
+      : null;
+
+    const parentSub =
+      !orgPlatformSub && subscriptionId
+        ? await this.prisma.parentSubscription.findFirst({
+            where: { providerSubscriptionId: subscriptionId },
+          })
+        : null;
+
+    if (orgPlatformSub) {
+      orgId = orgPlatformSub.orgId;
+      kind = 'platform_saas';
+    } else if (parentSub) {
+      orgId = parentSub.orgId;
+      payerUserId = parentSub.parentId;
+      kind = 'parent_tuition';
+    } else if (!orgId && customerId) {
       const orgAccount = await this.accountRepository.findByStripeCustomerId(customerId);
       if (orgAccount) {
         orgId = orgAccount.orgId;
@@ -228,13 +274,15 @@ export class StripeWebhookService {
     const amountPaid = Number(invoiceObj.amount_paid ?? total);
     const currency = String(invoiceObj.currency ?? 'USD').toUpperCase();
 
+    let savedInvoiceId: string | null = null;
+
     if (stripeInvoiceId && orgId) {
       const invoiceRecord = await this.prisma.billingInvoice.upsert({
         where: { stripeInvoiceId },
         create: {
           id: randomUUID(),
           orgId,
-          payerUserId: typeof metadata.payerUserId === 'string' ? metadata.payerUserId : null,
+          payerUserId,
           kind,
           stripeInvoiceId,
           invoiceNumber: typeof invoiceObj.number === 'string' ? invoiceObj.number : null,
@@ -264,9 +312,18 @@ export class StripeWebhookService {
         update: {
           status: String(invoiceObj.status ?? 'paid'),
           amountPaid,
+          hostedInvoiceUrl:
+            typeof invoiceObj.hosted_invoice_url === 'string'
+              ? invoiceObj.hosted_invoice_url
+              : undefined,
+          invoicePdfUrl:
+            typeof invoiceObj.invoice_pdf === 'string'
+              ? invoiceObj.invoice_pdf
+              : undefined,
           paidAt: new Date(),
         },
       });
+      savedInvoiceId = invoiceRecord.id;
 
       const paymentIntentId =
         typeof invoiceObj.payment_intent === 'string'
@@ -282,8 +339,9 @@ export class StripeWebhookService {
           id: randomUUID(),
           kind,
           orgId,
-          payerUserId:
-            typeof metadata.payerUserId === 'string' ? metadata.payerUserId : null,
+          payerUserId,
+          parentSubscriptionId: parentSub?.id ?? null,
+          orgPlatformSubId: orgPlatformSub?.id ?? null,
           invoiceId: invoiceRecord.id,
           idempotencyKey: `inv_${stripeInvoiceId}`,
           stripePaymentIntentId: paymentIntentId,
@@ -303,6 +361,36 @@ export class StripeWebhookService {
       });
     }
 
+    if (orgPlatformSub) {
+      await this.prisma.orgPlatformSubscription.update({
+        where: { id: orgPlatformSub.id },
+        data: { status: 'active' },
+      });
+      await this.prisma.orgBillingAccount.update({
+        where: { orgId: orgPlatformSub.orgId },
+        data: {
+          stripePlatformSubscriptionId: orgPlatformSub.stripeSubscriptionId,
+          planTier: orgPlatformSub.platformPlan.tier,
+          freeTierActive: orgPlatformSub.platformPlan.tier === 'free',
+          currentPeriodEnd: orgPlatformSub.currentPeriodEnd,
+          cancelAtPeriodEnd: false,
+        },
+      });
+      await this.billingService.upgradeOrgTier(orgPlatformSub.orgId, {
+        tier: orgPlatformSub.platformPlan.tier as never,
+      });
+    }
+
+    if (parentSub) {
+      await this.prisma.parentSubscription.update({
+        where: { id: parentSub.id },
+        data: {
+          status: 'active',
+          ...(savedInvoiceId ? { latestInvoiceId: savedInvoiceId } : {}),
+        },
+      });
+    }
+
     if (subscriptionId) {
       await this.billingService.processWebhook(
         PaymentProvider.stripe,
@@ -316,6 +404,51 @@ export class StripeWebhookService {
         rawEvent,
       );
     }
+  }
+
+  private async handlePaymentIntentSucceeded(
+    piObj: Record<string, unknown>,
+  ): Promise<void> {
+    const paymentIntentId = String(piObj.id ?? '');
+    const metadata = (piObj.metadata ?? {}) as Record<string, unknown>;
+    if (!paymentIntentId || metadata.kind !== 'ai_token_top_up') {
+      return;
+    }
+
+    const orgId = typeof metadata.orgId === 'string' ? metadata.orgId : '';
+    const packId = typeof metadata.packId === 'string' ? metadata.packId : '';
+    if (!orgId || !packId) return;
+
+    const amount = Number(piObj.amount_received ?? piObj.amount ?? 0);
+    const currency = String(piObj.currency ?? 'USD').toUpperCase();
+
+    const existingTx = await this.prisma.paymentTransaction.findUnique({
+      where: { idempotencyKey: `pi_${paymentIntentId}` },
+    });
+    if (existingTx) {
+      return;
+    }
+
+    await this.prisma.paymentTransaction.create({
+      data: {
+        id: randomUUID(),
+        kind: 'ai_token_top_up',
+        orgId,
+        idempotencyKey: `pi_${paymentIntentId}`,
+        stripePaymentIntentId: paymentIntentId,
+        grossAmount: amount,
+        platformFeeAmount: 0,
+        netAmount: amount,
+        currency,
+        status: 'succeeded',
+        paidAt: new Date(),
+      },
+    });
+
+    await this.billingService.purchaseAiTokenPack(orgId, {
+      packId,
+      paymentReference: paymentIntentId,
+    });
   }
 
   private async handleInvoiceFailed(

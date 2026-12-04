@@ -1,4 +1,12 @@
-import { Inject, Injectable, Optional } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+  Optional,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { PrismaService } from '@modules/shared';
 import {
@@ -33,22 +41,36 @@ import {
 } from '../../application/queries';
 import {
   AddPlanDiscountDto,
+  AiTokenCheckoutIntentResponseDto,
+  BillingInvoiceDto,
+  BillingPortalSessionResponseDto,
+  ChangePlatformSubscriptionPlanDto,
   ConnectAccountSessionResponseDto,
   ConnectAccountStatusDto,
   ConnectPayPalDto,
   ConnectStripeDto,
+  CreatePlatformSubscriptionIntentDto,
   CreateSubscriptionPlanDto,
+  CreateTuitionCheckoutIntentDto,
+  DirectInviteLinkResponseDto,
+  IssueRefundDto,
   OrgPayoutRecordDto,
   PaymentTransactionDto,
   PlatformPlanCatalogResponseDto,
+  PlatformSubscriptionActionResponseDto,
+  PlatformSubscriptionIntentResponseDto,
   PurchaseAiTokenPackDto,
+  RefundRecordDto,
   SetupOrgBillingDto,
   SubscribeParentDto,
+  TuitionCheckoutIntentResponseDto,
   UpdateSubscriptionPlanDto,
   UpgradeOrgTierDto,
 } from '../dto';
 import {
   BillingEventType,
+  BillingInterval,
+  calculateEnrollmentPrice,
   deriveFeatureKeysFromEntitlements,
   EnrollmentAcquisitionSource,
   ensureOrgBillingAccount,
@@ -56,6 +78,7 @@ import {
   IPaymentGatewayPort,
   PaymentProvider,
   resolvePlatformFeeBps,
+  TuitionClassFormat,
 } from '../../domain';
 
 @Injectable()
@@ -636,5 +659,580 @@ export class BillingService {
         stripePriceId: pack.stripePriceId,
       })),
     };
+  }
+
+  private getInviteSecret(): string {
+    return (
+      process.env.JWT_SECRET?.trim() ||
+      process.env.STRIPE_SECRET_KEY?.trim() ||
+      'eduvia-direct-invite-secret'
+    );
+  }
+
+  private signDirectInviteToken(orgId: string): string {
+    const payload = Buffer.from(orgId, 'utf8').toString('base64url');
+    const sig = createHmac('sha256', this.getInviteSecret())
+      .update(payload)
+      .digest('base64url')
+      .slice(0, 24);
+    return `${payload}.${sig}`;
+  }
+
+  private verifyDirectInviteToken(orgId: string, token?: string | null): boolean {
+    if (!token) return false;
+    const parts = token.trim().split('.');
+    if (parts.length !== 2) return false;
+    const [payload, sig] = parts;
+    const expectedSig = createHmac('sha256', this.getInviteSecret())
+      .update(payload)
+      .digest('base64url')
+      .slice(0, 24);
+
+    try {
+      const a = Buffer.from(sig, 'utf8');
+      const b = Buffer.from(expectedSig, 'utf8');
+      if (a.length !== b.length || !timingSafeEqual(a, b)) return false;
+      const decodedOrgId = Buffer.from(payload, 'base64url').toString('utf8');
+      return decodedOrgId === orgId;
+    } catch {
+      return false;
+    }
+  }
+
+  async createDirectInviteLink(
+    orgId: string,
+  ): Promise<DirectInviteLinkResponseDto> {
+    const [org, account] = await Promise.all([
+      this.prisma.organization.findUnique({
+        where: { id: orgId },
+        select: { slug: true },
+      }),
+      ensureOrgBillingAccount(orgId, this.accountRepository),
+    ]);
+    if (!org) {
+      throw new NotFoundException(`Organization ${orgId} not found.`);
+    }
+
+    const directInviteFeeBps = resolvePlatformFeeBps(
+      account.planTier,
+      EnrollmentAcquisitionSource.direct_invite,
+      {
+        customMarketplaceFeeBps: account.customMarketplaceFeeBps,
+        customDirectInviteFeeBps: account.customDirectInviteFeeBps,
+      },
+    );
+
+    return {
+      inviteToken: this.signDirectInviteToken(orgId),
+      orgId,
+      slug: org.slug ?? null,
+      directInviteFeePercent: directInviteFeeBps / 100,
+    };
+  }
+
+  async createPlatformSubscriptionCheckoutIntent(
+    orgId: string,
+    dto: CreatePlatformSubscriptionIntentDto,
+  ): Promise<PlatformSubscriptionIntentResponseDto> {
+    if (!this.paymentGateway?.isConfigured()) {
+      throw new ServiceUnavailableException('Stripe is not configured on this server.');
+    }
+
+    const plan = await this.prisma.platformPlan.findUnique({
+      where: { tier: dto.tier },
+    });
+    if (!plan || !plan.isActive) {
+      throw new NotFoundException(`Platform plan '${dto.tier}' is not available.`);
+    }
+
+    const priceId =
+      dto.billingCycle === 'yearly'
+        ? plan.stripeYearlyPriceId
+        : plan.stripeMonthlyPriceId;
+    if (!priceId) {
+      throw new BadRequestException(
+        `Stripe price is not configured for ${dto.tier} (${dto.billingCycle}). Run sync-platform-plans first.`,
+      );
+    }
+
+    const customerId = await this.ensureOrgStripeCustomer(orgId);
+    if (!customerId) {
+      throw new BadRequestException('Could not provision Stripe customer for organization.');
+    }
+
+    const result = await this.paymentGateway.createPlatformSubscriptionIntent({
+      customerId,
+      priceId,
+      metadata: {
+        kind: 'org_platform_subscription',
+        orgId,
+        platformPlanId: plan.id,
+        planTier: dto.tier,
+        billingCycle: dto.billingCycle,
+      },
+      idempotencyKey: `org_sub_intent_${orgId}_${dto.tier}_${dto.billingCycle}_${Math.floor(Date.now() / 15000)}`,
+    });
+
+    const subRecord = await this.prisma.orgPlatformSubscription.upsert({
+      where: { orgId },
+      create: {
+        id: randomUUID(),
+        orgId,
+        platformPlanId: plan.id,
+        billingCycle: dto.billingCycle,
+        stripeSubscriptionId: result.stripeSubscriptionId,
+        stripeCustomerId: customerId,
+        status: 'past_due',
+        cancelAtPeriodEnd: false,
+        currentPeriodStart: result.currentPeriodStart,
+        currentPeriodEnd: result.currentPeriodEnd,
+      },
+      update: {
+        platformPlanId: plan.id,
+        billingCycle: dto.billingCycle,
+        stripeSubscriptionId: result.stripeSubscriptionId,
+        stripeCustomerId: customerId,
+        status: 'past_due',
+        cancelAtPeriodEnd: false,
+        currentPeriodStart: result.currentPeriodStart,
+        currentPeriodEnd: result.currentPeriodEnd,
+      },
+    });
+
+    return {
+      subscriptionId: subRecord.id,
+      stripeSubscriptionId: result.stripeSubscriptionId,
+      clientSecret: result.clientSecret,
+      amountDue: result.amountDue,
+      currency: result.currency,
+      tier: dto.tier,
+      billingCycle: dto.billingCycle,
+    };
+  }
+
+  async changePlatformSubscriptionPlan(
+    orgId: string,
+    dto: ChangePlatformSubscriptionPlanDto,
+  ): Promise<PlatformSubscriptionActionResponseDto> {
+    if (!this.paymentGateway?.isConfigured()) {
+      throw new ServiceUnavailableException('Stripe is not configured on this server.');
+    }
+
+    const existingSub = await this.prisma.orgPlatformSubscription.findUnique({
+      where: { orgId },
+    });
+    if (!existingSub?.stripeSubscriptionId) {
+      throw new BadRequestException(
+        'No active platform subscription found. Start a new subscription checkout instead.',
+      );
+    }
+
+    const plan = await this.prisma.platformPlan.findUnique({
+      where: { tier: dto.tier },
+    });
+    const newPriceId =
+      dto.billingCycle === 'yearly'
+        ? plan?.stripeYearlyPriceId
+        : plan?.stripeMonthlyPriceId;
+    if (!plan || !newPriceId) {
+      throw new BadRequestException(
+        `Stripe price not configured for ${dto.tier} (${dto.billingCycle}).`,
+      );
+    }
+
+    const updated = await this.paymentGateway.updateSubscriptionPlan({
+      stripeSubscriptionId: existingSub.stripeSubscriptionId,
+      newPriceId,
+      prorationBehavior: 'always_invoice',
+    });
+
+    await this.prisma.orgPlatformSubscription.update({
+      where: { id: existingSub.id },
+      data: {
+        platformPlanId: plan.id,
+        billingCycle: dto.billingCycle,
+        cancelAtPeriodEnd: false,
+        ...(updated.currentPeriodEnd
+          ? { currentPeriodEnd: updated.currentPeriodEnd }
+          : {}),
+      },
+    });
+
+    await this.upgradeOrgTier(orgId, { tier: dto.tier as UpgradeOrgTierDto['tier'] });
+
+    return {
+      stripeSubscriptionId: updated.stripeSubscriptionId,
+      status: updated.status,
+      cancelAtPeriodEnd: false,
+      currentPeriodEnd: updated.currentPeriodEnd,
+    };
+  }
+
+  async setPlatformSubscriptionCancelAtPeriodEnd(
+    orgId: string,
+    cancelAtPeriodEnd: boolean,
+  ): Promise<PlatformSubscriptionActionResponseDto> {
+    if (!this.paymentGateway?.isConfigured()) {
+      throw new ServiceUnavailableException('Stripe is not configured on this server.');
+    }
+
+    const existingSub = await this.prisma.orgPlatformSubscription.findUnique({
+      where: { orgId },
+    });
+    if (!existingSub?.stripeSubscriptionId) {
+      throw new NotFoundException('No active platform subscription found for this organization.');
+    }
+
+    const updated = await this.paymentGateway.setSubscriptionCancelAtPeriodEnd({
+      stripeSubscriptionId: existingSub.stripeSubscriptionId,
+      cancelAtPeriodEnd,
+    });
+
+    await Promise.all([
+      this.prisma.orgPlatformSubscription.update({
+        where: { id: existingSub.id },
+        data: { cancelAtPeriodEnd: updated.cancelAtPeriodEnd },
+      }),
+      this.prisma.orgBillingAccount.update({
+        where: { orgId },
+        data: { cancelAtPeriodEnd: updated.cancelAtPeriodEnd },
+      }),
+    ]);
+
+    return {
+      stripeSubscriptionId: updated.stripeSubscriptionId,
+      status: existingSub.status,
+      cancelAtPeriodEnd: updated.cancelAtPeriodEnd,
+      currentPeriodEnd: updated.currentPeriodEnd,
+    };
+  }
+
+  async createBillingPortalSession(
+    orgId: string,
+    returnUrl?: string,
+  ): Promise<BillingPortalSessionResponseDto> {
+    if (!this.paymentGateway?.isConfigured()) {
+      throw new ServiceUnavailableException('Stripe is not configured on this server.');
+    }
+
+    const customerId = await this.ensureOrgStripeCustomer(orgId);
+    if (!customerId) {
+      throw new BadRequestException('Could not provision Stripe customer for organization.');
+    }
+
+    const resolvedReturnUrl =
+      returnUrl?.trim() ||
+      `${process.env.FRONTEND_URL || 'http://localhost:5173'}/`;
+
+    return this.paymentGateway.createBillingPortalSession({
+      customerId,
+      returnUrl: resolvedReturnUrl,
+    });
+  }
+
+  async createAiTokenCheckoutIntent(
+    orgId: string,
+    packId: string,
+  ): Promise<AiTokenCheckoutIntentResponseDto> {
+    if (!this.paymentGateway?.isConfigured()) {
+      throw new ServiceUnavailableException('Stripe is not configured on this server.');
+    }
+
+    const pack = await this.prisma.aiTokenPack.findUnique({
+      where: { id: packId },
+    });
+    if (!pack || !pack.isActive) {
+      throw new NotFoundException(`AI token pack '${packId}' not found.`);
+    }
+
+    const customerId = await this.ensureOrgStripeCustomer(orgId);
+    if (!customerId) {
+      throw new BadRequestException('Could not provision Stripe customer for organization.');
+    }
+
+    const result = await this.paymentGateway.createOneTimePaymentIntent({
+      customerId,
+      amountMinor: pack.priceUsdCents,
+      currency: 'USD',
+      description: `Eduvia ${pack.label} (${pack.tokens.toLocaleString()} tokens)`,
+      metadata: {
+        kind: 'ai_token_top_up',
+        orgId,
+        packId: pack.id,
+        tokens: String(pack.tokens),
+      },
+      idempotencyKey: `ai_pack_${orgId}_${pack.id}_${Math.floor(Date.now() / 15000)}`,
+    });
+
+    return {
+      paymentIntentId: result.paymentIntentId,
+      clientSecret: result.clientSecret,
+      amount: result.amount,
+      currency: result.currency,
+      tokens: pack.tokens,
+      packId: pack.id,
+    };
+  }
+
+  async listOrgInvoices(orgId: string): Promise<BillingInvoiceDto[]> {
+    const rows = await this.prisma.billingInvoice.findMany({
+      where: { orgId },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+    return rows.map((row) => ({
+      id: row.id,
+      stripeInvoiceId: row.stripeInvoiceId,
+      invoiceNumber: row.invoiceNumber,
+      kind: row.kind,
+      status: row.status,
+      total: row.total,
+      amountPaid: row.amountPaid,
+      currency: row.currency,
+      hostedInvoiceUrl: row.hostedInvoiceUrl,
+      invoicePdfUrl: row.invoicePdfUrl,
+      paidAt: row.paidAt,
+      createdAt: row.createdAt,
+    }));
+  }
+
+  async issueOrgTransactionRefund(
+    orgId: string,
+    txId: string,
+    dto: IssueRefundDto,
+  ): Promise<RefundRecordDto> {
+    if (!this.paymentGateway?.isConfigured()) {
+      throw new ServiceUnavailableException('Stripe is not configured on this server.');
+    }
+
+    const tx = await this.prisma.paymentTransaction.findFirst({
+      where: { id: txId, orgId },
+    });
+    if (!tx || !tx.stripePaymentIntentId) {
+      throw new NotFoundException(
+        `Refundable Stripe payment transaction '${txId}' not found for this organization.`,
+      );
+    }
+
+    const isTuitionConnectCharge = tx.kind === 'parent_tuition';
+    const refund = await this.paymentGateway.issueRefund({
+      paymentIntentId: tx.stripePaymentIntentId,
+      amountMinor: dto.amountMinor,
+      reason: dto.reason,
+      reverseTransfer: isTuitionConnectCharge,
+      refundApplicationFee: isTuitionConnectCharge,
+      idempotencyKey: `refund_${tx.id}_${dto.amountMinor ?? 'full'}`,
+    });
+
+    const record = await this.prisma.refundRecord.upsert({
+      where: { stripeRefundId: refund.stripeRefundId },
+      create: {
+        id: randomUUID(),
+        paymentTransactionId: tx.id,
+        orgId,
+        stripeRefundId: refund.stripeRefundId,
+        amount: refund.amount,
+        currency: refund.currency,
+        reason: dto.reason ?? null,
+        status: refund.status,
+      },
+      update: {
+        status: refund.status,
+      },
+    });
+
+    return {
+      id: record.id,
+      paymentTransactionId: record.paymentTransactionId,
+      stripeRefundId: record.stripeRefundId,
+      amount: record.amount,
+      currency: record.currency,
+      status: record.status,
+      reason: record.reason,
+      createdAt: record.createdAt,
+    };
+  }
+
+  async createTuitionCheckoutIntent(
+    parentUserId: string,
+    dto: CreateTuitionCheckoutIntentDto,
+  ): Promise<TuitionCheckoutIntentResponseDto> {
+    if (!this.paymentGateway?.isConfigured()) {
+      throw new ServiceUnavailableException('Stripe is not configured on this server.');
+    }
+
+    const plan = await this.prisma.subscriptionPlan.findUnique({
+      where: { id: dto.planId },
+      include: { discounts: { where: { isActive: true } } },
+    });
+    if (!plan || plan.orgId !== dto.orgId || !plan.isActive) {
+      throw new NotFoundException(`Active tuition plan '${dto.planId}' not found.`);
+    }
+
+    const orgAccount = await ensureOrgBillingAccount(dto.orgId, this.accountRepository);
+    if (!orgAccount.stripeAccountId || !orgAccount.connectChargesEnabled) {
+      throw new BadRequestException(
+        'This academy has not completed Stripe payout verification yet and cannot accept card payments.',
+      );
+    }
+
+    const parentCustomerId = await this.ensureParentStripeCustomer(parentUserId);
+    if (!parentCustomerId) {
+      throw new BadRequestException(
+        'Parent billing profile not found. Please complete parent onboarding first.',
+      );
+    }
+
+    const extraLessonsPerWeek = dto.extraLessonsPerWeek ?? 0;
+    const selectedFormat = (dto.selectedFormat ?? plan.defaultFormat) as TuitionClassFormat;
+
+    const breakdown = calculateEnrollmentPrice({
+      basePriceMinor: plan.priceAmount,
+      baseLessonsPerWeek: plan.lessonsPerWeek,
+      billingInterval: plan.billingInterval as BillingInterval,
+      extraLessonsPerWeek,
+      maxExtraLessonsPerWeek: plan.maxExtraLessonsPerWeek,
+      allowExtraLessons: plan.allowExtraLessons,
+      selectedFormat,
+      defaultFormat: plan.defaultFormat as TuitionClassFormat,
+      allowOneOnOneUpgrade: plan.allowOneOnOneUpgrade,
+      oneOnOneUpgradeAmountMinor: plan.oneOnOneUpgradeAmount,
+    });
+
+    const isDirectInvite = this.verifyDirectInviteToken(dto.orgId, dto.inviteToken);
+    const acquisitionSource = isDirectInvite
+      ? EnrollmentAcquisitionSource.direct_invite
+      : EnrollmentAcquisitionSource.marketplace;
+
+    const appliedPlatformFeeBps = resolvePlatformFeeBps(
+      orgAccount.planTier,
+      acquisitionSource,
+      {
+        customMarketplaceFeeBps: orgAccount.customMarketplaceFeeBps,
+        customDirectInviteFeeBps: orgAccount.customDirectInviteFeeBps,
+      },
+    );
+
+    const matchedDiscount = dto.discountCode?.trim()
+      ? plan.discounts.find(
+          (d) =>
+            d.code?.toLowerCase() === dto.discountCode?.trim().toLowerCase() &&
+            (!d.expiresAt || d.expiresAt > new Date()),
+        )
+      : undefined;
+
+    const result = await this.paymentGateway.createTuitionSubscriptionIntent({
+      customerId: parentCustomerId,
+      connectedAccountId: orgAccount.stripeAccountId,
+      applicationFeePercent: appliedPlatformFeeBps / 100,
+      currency: plan.currency,
+      interval: plan.billingInterval as BillingInterval,
+      basePriceId: plan.stripePriceId,
+      baseProductId: plan.stripeProductId,
+      baseName: plan.name,
+      baseAmountMinor: breakdown.basePriceMinor,
+      extraLessonsAmountMinor: breakdown.extraLessonsCostMinor,
+      extraLessonsLabel: `+${extraLessonsPerWeek} extra lesson(s)/week`,
+      oneOnOneAmountMinor: breakdown.oneOnOneCostMinor,
+      oneOnOneLabel: '1-on-1 private instruction upgrade',
+      stripeCouponId: matchedDiscount?.stripeCouponId ?? null,
+      metadata: {
+        kind: 'parent_tuition',
+        orgId: dto.orgId,
+        planId: plan.id,
+        parentId: parentUserId,
+        studentId: dto.studentId,
+        subjectId: dto.subjectId,
+        acquisitionSource,
+        appliedPlatformFeeBps: String(appliedPlatformFeeBps),
+      },
+      idempotencyKey: `tuition_sub_${parentUserId}_${dto.studentId}_${dto.subjectId}_${Math.floor(Date.now() / 15000)}`,
+    });
+
+    const subRecord = await this.prisma.parentSubscription.upsert({
+      where: {
+        parentId_studentId_subjectId_orgId: {
+          parentId: parentUserId,
+          studentId: dto.studentId,
+          subjectId: dto.subjectId,
+          orgId: dto.orgId,
+        },
+      },
+      create: {
+        id: randomUUID(),
+        orgId: dto.orgId,
+        planId: plan.id,
+        parentId: parentUserId,
+        studentId: dto.studentId,
+        subjectId: dto.subjectId,
+        provider: 'stripe',
+        providerSubscriptionId: result.stripeSubscriptionId,
+        acquisitionSource,
+        appliedPlatformFeeBps,
+        extraLessonsPerWeek,
+        selectedFormat,
+        totalLessonsPerWeek: breakdown.totalLessonsPerWeek,
+        totalLessonsPerInterval: breakdown.totalLessonsPerInterval,
+        status: 'past_due',
+        discountId: matchedDiscount?.id ?? null,
+        effectivePriceAmount: breakdown.totalPriceMinor,
+        currentPeriodStart: result.currentPeriodStart,
+        currentPeriodEnd: result.currentPeriodEnd,
+        cancelAtPeriodEnd: false,
+      },
+      update: {
+        planId: plan.id,
+        providerSubscriptionId: result.stripeSubscriptionId,
+        acquisitionSource,
+        appliedPlatformFeeBps,
+        extraLessonsPerWeek,
+        selectedFormat,
+        totalLessonsPerWeek: breakdown.totalLessonsPerWeek,
+        totalLessonsPerInterval: breakdown.totalLessonsPerInterval,
+        status: 'past_due',
+        discountId: matchedDiscount?.id ?? null,
+        effectivePriceAmount: breakdown.totalPriceMinor,
+        currentPeriodStart: result.currentPeriodStart,
+        currentPeriodEnd: result.currentPeriodEnd,
+        cancelAtPeriodEnd: false,
+      },
+    });
+
+    return {
+      subscriptionId: subRecord.id,
+      stripeSubscriptionId: result.stripeSubscriptionId,
+      clientSecret: result.clientSecret,
+      amountDue: result.amountDue || breakdown.totalPriceMinor,
+      currency: result.currency || plan.currency,
+      acquisitionSource,
+      appliedPlatformFeeBps,
+      basePriceMinor: breakdown.basePriceMinor,
+      extraLessonsCostMinor: breakdown.extraLessonsCostMinor,
+      oneOnOneCostMinor: breakdown.oneOnOneCostMinor,
+      totalPriceMinor: breakdown.totalPriceMinor,
+      totalLessonsPerWeek: breakdown.totalLessonsPerWeek,
+      totalLessonsPerInterval: breakdown.totalLessonsPerInterval,
+    };
+  }
+
+  async listParentInvoices(parentUserId: string) {
+    const invoices = await this.prisma.billingInvoice.findMany({
+      where: { payerUserId: parentUserId },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+    return invoices.map((inv) => ({
+      id: inv.id,
+      invoiceNumber: inv.invoiceNumber ?? `INV-${inv.id.slice(0, 8).toUpperCase()}`,
+      childName: '',
+      orgName: '',
+      subjectName: '',
+      amount: (inv.amountPaid || inv.total) / 100,
+      currency: inv.currency,
+      date: (inv.paidAt ?? inv.createdAt).toISOString(),
+      status: inv.status,
+      hostedInvoiceUrl: inv.hostedInvoiceUrl,
+      invoicePdfUrl: inv.invoicePdfUrl,
+    }));
   }
 }
