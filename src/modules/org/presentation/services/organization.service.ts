@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
+import { FirebaseStorageService } from '@modules/shared';
 import { TeacherPortfolioService } from '../../../user/presentation/services';
 import {
   ApproveApplicationDTO,
@@ -9,7 +10,10 @@ import {
   CreateSubjectDTO,
   ReceiveTeacherApplicationDTO,
   RejectApplicationDTO,
+  RequestShowcaseUploadUrlDTO,
   SendInvitationDTO,
+  ShowcaseUploadUrlResponseDTO,
+  SupportedCountryDTO,
   UpdateOrganizationDTO,
   UpdatePolicyDTO,
   UpdateSubjectDTO,
@@ -59,6 +63,8 @@ export class OrganizationService {
     private readonly queryBus: QueryBus,
     @Optional()
     private readonly teacherPortfolioService?: TeacherPortfolioService,
+    @Optional()
+    private readonly firebaseStorage?: FirebaseStorageService,
   ) {}
 
   async createOrganization(
@@ -458,5 +464,40 @@ export class OrganizationService {
         targetUserId,
       }),
     );
+  }
+
+  getSupportedCountries(): SupportedCountryDTO[] {
+    return [
+      { code: 'CA', name: 'Canada', region: 'North America', currency: 'CAD' },
+      { code: 'NG', name: 'Nigeria', region: 'Africa', currency: 'NGN' },
+      { code: 'GB', name: 'United Kingdom', region: 'Europe', currency: 'GBP' },
+      { code: 'US', name: 'United States', region: 'North America', currency: 'USD' },
+      { code: 'GH', name: 'Ghana', region: 'Africa', currency: 'GHS' },
+      { code: 'KE', name: 'Kenya', region: 'Africa', currency: 'KES' },
+      { code: 'ZA', name: 'South Africa', region: 'Africa', currency: 'ZAR' },
+      { code: 'AU', name: 'Australia', region: 'Oceania', currency: 'AUD' },
+      { code: 'IE', name: 'Ireland', region: 'Europe', currency: 'EUR' },
+      { code: 'NZ', name: 'New Zealand', region: 'Oceania', currency: 'NZD' },
+      { code: 'SG', name: 'Singapore', region: 'Asia', currency: 'SGD' },
+      { code: 'IN', name: 'India', region: 'Asia', currency: 'INR' },
+    ];
+  }
+
+  async requestShowcaseImageUploadUrl(
+    organizationId: string,
+    userId: string,
+    dto: RequestShowcaseUploadUrlDTO,
+  ): Promise<ShowcaseUploadUrlResponseDTO> {
+    if (!this.firebaseStorage) {
+      throw new NotFoundException('Storage service is not available');
+    }
+    return this.firebaseStorage.generateUploadUrl({
+      folder: 'org-logos',
+      orgId: organizationId,
+      userId,
+      fileExtension: dto.fileExtension,
+      contentType: dto.contentType,
+      maxSizeBytes: 10 * 1024 * 1024,
+    });
   }
 }

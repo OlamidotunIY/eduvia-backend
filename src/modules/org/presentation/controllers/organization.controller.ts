@@ -26,7 +26,9 @@ import {
   CreateSubjectDTO,
   ReceiveTeacherApplicationDTO,
   RejectApplicationDTO,
+  RequestShowcaseUploadUrlDTO,
   SendInvitationDTO,
+  ShowcaseUploadUrlResponseDTO,
   TeacherApplicationSettingsDTO,
   UpdateOrganizationDTO,
   UpdatePolicyDTO,
@@ -110,6 +112,22 @@ export class OrganizationController {
       currentUser.userId,
       dto,
       correlationId,
+    );
+  }
+
+  @UseGuards(AuthGuard, OrganizationPermissionGuard)
+  @RequireOrganizationPermissions(OrganizationPermission.ORGANIZATION_UPDATE)
+  @Post(':organizationId/showcase-image/upload-url')
+  @ApiOkResponse({ type: ShowcaseUploadUrlResponseDTO })
+  async requestShowcaseImageUploadUrl(
+    @CurrentUser() currentUser: CurrentUserPayload,
+    @Param('organizationId') organizationId: string,
+    @Body() dto: RequestShowcaseUploadUrlDTO,
+  ): Promise<ShowcaseUploadUrlResponseDTO> {
+    return this.organizationService.requestShowcaseImageUploadUrl(
+      organizationId,
+      currentUser.userId,
+      dto,
     );
   }
 

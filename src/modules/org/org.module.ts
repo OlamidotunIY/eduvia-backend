@@ -3,6 +3,7 @@ import { CqrsModule } from '@nestjs/cqrs';
 import { BullModule } from '@nestjs/bullmq';
 import {
   AuthGuard,
+  FirebaseStorageService,
   ICurriculumQueryPort,
   IOrganizationAuthorizationQueryPort,
   IOrganizationQueryPort,
@@ -168,6 +169,7 @@ const portBinding = [
   providers: [
     AuthGuard,
     OrganizationPermissionGuard,
+    FirebaseStorageService,
     OrganizationService,
     ...Mappers,
     ...portBinding,

@@ -17,12 +17,22 @@ import {
   MarketplaceTeacherProfileDTO,
   MyTeacherApplicationDTO,
 } from '../../application/queries';
+import { SupportedCountryDTO } from '../dto';
 import { OrganizationService } from '../services';
 
 @ApiTags('Marketplace')
 @Controller('marketplace')
 export class MarketplaceController {
   constructor(private readonly organizationService: OrganizationService) {}
+
+  @Get('countries')
+  @ApiOperation({
+    summary: 'List supported countries for Eduvia organizations and marketplace listings',
+  })
+  @ApiOkResponse({ type: SupportedCountryDTO, isArray: true })
+  listSupportedCountries(): SupportedCountryDTO[] {
+    return this.organizationService.getSupportedCountries();
+  }
 
   @Get('organizations')
   @ApiOperation({
