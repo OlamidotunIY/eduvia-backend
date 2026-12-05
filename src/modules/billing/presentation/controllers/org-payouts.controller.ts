@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  ForbiddenException,
   Get,
   Param,
   Post,
@@ -12,7 +13,6 @@ import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import {
   AuthGuard,
   CurrentUser,
-  PlatformAdminGuard,
   UserContext,
 } from '@modules/shared';
 import {
@@ -109,58 +109,70 @@ export class OrgPayoutsController {
     return this.orgPayoutsService.listParentRefundRequests(user.userId);
   }
 
+  private assertPlatformAdmin(user: UserContext): void {
+    const isAdmin =
+      Boolean((user as { isPlatformAdmin?: boolean }).isPlatformAdmin) ||
+      user.role === 'platform_admin' ||
+      user.role === 'super_admin';
+    if (!isAdmin) {
+      throw new ForbiddenException('Platform admin access is required.');
+    }
+  }
+
   // -------------------------------------------------------------------------
   // Platform Admin Payout Disbursement & Refund Dispute Resolution
   // -------------------------------------------------------------------------
 
   @Get('platform-admin/billing/payout-requests')
-  @UseGuards(PlatformAdminGuard)
   @ApiOkResponse({ type: OrgPayoutRequestDto, isArray: true })
   async listPlatformPayoutRequests(
+    @CurrentUser() user: UserContext,
     @Query('status') status?: OrgPayoutRequestStatus,
   ): Promise<OrgPayoutRequestDto[]> {
+    this.assertPlatformAdmin(user);
     return this.orgPayoutsService.listPlatformPayoutRequests(status);
   }
 
   @Post('platform-admin/billing/payout-requests/:id/mark-paid')
-  @UseGuards(PlatformAdminGuard)
   @ApiOkResponse({ type: OrgPayoutRequestDto })
   async markPayoutRequestPaid(
     @Param('id') id: string,
     @CurrentUser() user: UserContext,
     @Body() dto: MarkPayoutRequestPaidDto,
   ): Promise<OrgPayoutRequestDto> {
+    this.assertPlatformAdmin(user);
     return this.orgPayoutsService.markPayoutRequestPaid(id, user.userId, dto);
   }
 
   @Post('platform-admin/billing/payout-requests/:id/reject')
-  @UseGuards(PlatformAdminGuard)
   @ApiOkResponse({ type: OrgPayoutRequestDto })
   async rejectPayoutRequest(
     @Param('id') id: string,
     @CurrentUser() user: UserContext,
     @Body() dto: RejectPayoutRequestDto,
   ): Promise<OrgPayoutRequestDto> {
+    this.assertPlatformAdmin(user);
     return this.orgPayoutsService.rejectPayoutRequest(id, user.userId, dto);
   }
 
   @Get('platform-admin/billing/refund-requests')
-  @UseGuards(PlatformAdminGuard)
   @ApiOkResponse({ type: EnrollmentRefundRequestDto, isArray: true })
   async listPlatformRefundRequests(
+    @CurrentUser() user: UserContext,
     @Query('status') status?: EnrollmentRefundRequestStatus,
   ): Promise<EnrollmentRefundRequestDto[]> {
+    this.assertPlatformAdmin(user);
     return this.orgPayoutsService.listPlatformRefundRequests(status);
   }
 
   @Post('platform-admin/billing/refund-requests/:id/resolve')
-  @UseGuards(PlatformAdminGuard)
   @ApiOkResponse({ type: EnrollmentRefundRequestDto })
   async resolveEnrollmentRefundRequest(
     @Param('id') id: string,
     @CurrentUser() user: UserContext,
     @Body() dto: ResolveEnrollmentRefundRequestDto,
   ): Promise<EnrollmentRefundRequestDto> {
+    this.assertPlatformAdmin(user);
     return this.orgPayoutsService.resolveEnrollmentRefundRequest(
       id,
       user.userId,
