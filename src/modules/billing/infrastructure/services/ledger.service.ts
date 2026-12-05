@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { PrismaService } from '@modules/shared';
-import {
+import type {
   LedgerAccountType,
   LedgerDirection,
   LedgerJournalType,
@@ -60,11 +60,11 @@ export class LedgerService {
     direction: LedgerDirection,
     amountMinor: number,
   ): number {
-    const isDebitNormal = accountType === LedgerAccountType.stripe_clearing;
+    const isDebitNormal = accountType === 'stripe_clearing';
     if (isDebitNormal) {
-      return direction === LedgerDirection.debit ? amountMinor : -amountMinor;
+      return direction === 'debit' ? amountMinor : -amountMinor;
     }
-    return direction === LedgerDirection.credit ? amountMinor : -amountMinor;
+    return direction === 'credit' ? amountMinor : -amountMinor;
   }
 
   public async ensureAccount(
@@ -118,7 +118,7 @@ export class LedgerService {
           `Ledger line amountMinor must be a positive integer (received ${line.amountMinor}).`,
         );
       }
-      if (line.direction === LedgerDirection.debit) {
+      if (line.direction === 'debit') {
         debitTotal += line.amountMinor;
       } else {
         creditTotal += line.amountMinor;
@@ -233,7 +233,7 @@ export class LedgerService {
       await this.postJournal(
         {
           idempotencyKey: `tuition_escrow_${params.paymentTransactionId}`,
-          journalType: LedgerJournalType.tuition_escrowed,
+          journalType: 'tuition_escrowed',
           currency,
           orgId: params.orgId,
           referenceType: 'payment_transaction',
@@ -248,17 +248,17 @@ export class LedgerService {
           },
           lines: [
             {
-              ownerType: LedgerOwnerType.platform,
+              ownerType: 'platform',
               ownerId: 'platform',
-              accountType: LedgerAccountType.stripe_clearing,
-              direction: LedgerDirection.debit,
+              accountType: 'stripe_clearing',
+              direction: 'debit',
               amountMinor: params.grossAmountMinor,
             },
             {
-              ownerType: LedgerOwnerType.organization,
+              ownerType: 'organization',
               ownerId: params.orgId,
-              accountType: LedgerAccountType.org_escrow,
-              direction: LedgerDirection.credit,
+              accountType: 'org_escrow',
+              direction: 'credit',
               amountMinor: params.grossAmountMinor,
             },
           ],
@@ -280,7 +280,7 @@ export class LedgerService {
           totalPeriodLessons: Math.max(1, params.totalPeriodLessons || 8),
           periodStart: params.periodStart,
           periodEnd: params.periodEnd,
-          status: TuitionEscrowStatus.holding,
+          status: 'holding',
         },
       });
     });
@@ -319,14 +319,11 @@ export class LedgerService {
         );
       }
 
-      if (
-        hold.status === TuitionEscrowStatus.holding ||
-        hold.status === TuitionEscrowStatus.disputed
-      ) {
+      if (hold.status === 'holding' || hold.status === 'disputed') {
         await this.postJournal(
           {
             idempotencyKey: `escrow_refund_${params.refundReferenceId}`,
-            journalType: LedgerJournalType.escrow_refunded,
+            journalType: 'escrow_refunded',
             currency: hold.currency,
             orgId: hold.orgId,
             referenceType: 'refund',
@@ -337,17 +334,17 @@ export class LedgerService {
             metadata: { escrowHoldId: hold.id },
             lines: [
               {
-                ownerType: LedgerOwnerType.organization,
+                ownerType: 'organization',
                 ownerId: hold.orgId,
-                accountType: LedgerAccountType.org_escrow,
-                direction: LedgerDirection.debit,
+                accountType: 'org_escrow',
+                direction: 'debit',
                 amountMinor: params.refundAmountMinor,
               },
               {
-                ownerType: LedgerOwnerType.platform,
+                ownerType: 'platform',
                 ownerId: 'platform',
-                accountType: LedgerAccountType.stripe_clearing,
-                direction: LedgerDirection.credit,
+                accountType: 'stripe_clearing',
+                direction: 'credit',
                 amountMinor: params.refundAmountMinor,
               },
             ],
@@ -364,9 +361,9 @@ export class LedgerService {
             refundedAmountMinor: newRefunded,
             status:
               newRemaining === 0
-                ? TuitionEscrowStatus.fully_refunded
-                : hold.status === TuitionEscrowStatus.disputed
-                  ? TuitionEscrowStatus.holding
+                ? 'fully_refunded'
+                : hold.status === 'disputed'
+                  ? 'holding'
                   : hold.status,
             ...(newRemaining === 0 ? { settledAt: new Date() } : {}),
           },
@@ -386,34 +383,34 @@ export class LedgerService {
       const lines: LedgerPostingLine[] = [];
       if (platformFeeReversal > 0) {
         lines.push({
-          ownerType: LedgerOwnerType.platform,
+          ownerType: 'platform',
           ownerId: 'platform',
-          accountType: LedgerAccountType.fee_revenue,
-          direction: LedgerDirection.debit,
+          accountType: 'fee_revenue',
+          direction: 'debit',
           amountMinor: platformFeeReversal,
         });
       }
       if (orgReversal > 0) {
         lines.push({
-          ownerType: LedgerOwnerType.organization,
+          ownerType: 'organization',
           ownerId: hold.orgId,
-          accountType: LedgerAccountType.org_available,
-          direction: LedgerDirection.debit,
+          accountType: 'org_available',
+          direction: 'debit',
           amountMinor: orgReversal,
         });
       }
       lines.push({
-        ownerType: LedgerOwnerType.platform,
+        ownerType: 'platform',
         ownerId: 'platform',
-        accountType: LedgerAccountType.stripe_clearing,
-        direction: LedgerDirection.credit,
+        accountType: 'stripe_clearing',
+        direction: 'credit',
         amountMinor: params.refundAmountMinor,
       });
 
       await this.postJournal(
         {
           idempotencyKey: `post_settlement_refund_${params.refundReferenceId}`,
-          journalType: LedgerJournalType.post_settlement_refund,
+          journalType: 'post_settlement_refund',
           currency: hold.currency,
           orgId: hold.orgId,
           referenceType: 'refund',
@@ -438,7 +435,7 @@ export class LedgerService {
           refundedAmountMinor: newRefunded,
           status:
             newRefunded >= hold.grossAmountMinor
-              ? TuitionEscrowStatus.fully_refunded
+              ? 'fully_refunded'
               : hold.status,
         },
       });
@@ -461,10 +458,7 @@ export class LedgerService {
       where: { id: escrowHoldId },
     });
     if (!hold) return null;
-    if (
-      hold.status === TuitionEscrowStatus.settled ||
-      hold.status === TuitionEscrowStatus.fully_refunded
-    ) {
+    if (hold.status === 'settled' || hold.status === 'fully_refunded') {
       return hold;
     }
 
@@ -476,7 +470,7 @@ export class LedgerService {
       return tx.tuitionEscrowHold.update({
         where: { id: hold.id },
         data: {
-          status: TuitionEscrowStatus.fully_refunded,
+          status: 'fully_refunded',
           platformFeeSettledMinor: 0,
           orgNetSettledMinor: 0,
           settledAt: new Date(),
@@ -491,28 +485,28 @@ export class LedgerService {
 
     const lines: LedgerPostingLine[] = [
       {
-        ownerType: LedgerOwnerType.organization,
+        ownerType: 'organization',
         ownerId: hold.orgId,
-        accountType: LedgerAccountType.org_escrow,
-        direction: LedgerDirection.debit,
+        accountType: 'org_escrow',
+        direction: 'debit',
         amountMinor: retainedMinor,
       },
     ];
     if (platformFeeMinor > 0) {
       lines.push({
-        ownerType: LedgerOwnerType.platform,
+        ownerType: 'platform',
         ownerId: 'platform',
-        accountType: LedgerAccountType.fee_revenue,
-        direction: LedgerDirection.credit,
+        accountType: 'fee_revenue',
+        direction: 'credit',
         amountMinor: platformFeeMinor,
       });
     }
     if (orgNetMinor > 0) {
       lines.push({
-        ownerType: LedgerOwnerType.organization,
+        ownerType: 'organization',
         ownerId: hold.orgId,
-        accountType: LedgerAccountType.org_available,
-        direction: LedgerDirection.credit,
+        accountType: 'org_available',
+        direction: 'credit',
         amountMinor: orgNetMinor,
       });
     }
@@ -520,7 +514,7 @@ export class LedgerService {
     await this.postJournal(
       {
         idempotencyKey: `period_settle_${hold.id}`,
-        journalType: LedgerJournalType.period_settled,
+        journalType: 'period_settled',
         currency: hold.currency,
         orgId: hold.orgId,
         referenceType: 'tuition_escrow_hold',
@@ -542,7 +536,7 @@ export class LedgerService {
     return tx.tuitionEscrowHold.update({
       where: { id: hold.id },
       data: {
-        status: TuitionEscrowStatus.settled,
+        status: 'settled',
         platformFeeSettledMinor: platformFeeMinor,
         orgNetSettledMinor: orgNetMinor,
         settledAt: new Date(),
@@ -558,7 +552,7 @@ export class LedgerService {
     const matured = await this.prisma.tuitionEscrowHold.findMany({
       where: {
         ...(orgId ? { orgId } : {}),
-        status: TuitionEscrowStatus.holding,
+        status: 'holding',
         periodEnd: { lte: new Date() },
       },
       select: { id: true },
@@ -586,7 +580,7 @@ export class LedgerService {
     const [accounts, activeHolds, paidPayouts] = await Promise.all([
       this.prisma.ledgerAccount.findMany({
         where: {
-          ownerType: LedgerOwnerType.organization,
+          ownerType: 'organization',
           ownerId: orgId,
         },
       }),
@@ -594,7 +588,7 @@ export class LedgerService {
         where: {
           orgId,
           status: {
-            in: [TuitionEscrowStatus.holding, TuitionEscrowStatus.disputed],
+            in: ['holding', 'disputed'],
           },
         },
       }),
@@ -628,11 +622,11 @@ export class LedgerService {
 
     for (const acc of accounts) {
       const row = getOrCreate(acc.currency);
-      if (acc.accountType === LedgerAccountType.org_escrow) {
+      if (acc.accountType === 'org_escrow') {
         row.escrowMinor = acc.balanceMinor;
-      } else if (acc.accountType === LedgerAccountType.org_available) {
+      } else if (acc.accountType === 'org_available') {
         row.availableMinor = acc.balanceMinor;
-      } else if (acc.accountType === LedgerAccountType.org_payout_reserved) {
+      } else if (acc.accountType === 'org_payout_reserved') {
         row.reservedMinor = acc.balanceMinor;
       }
     }

@@ -1,11 +1,4 @@
 import { BadRequestException } from '@nestjs/common';
-import {
-  LedgerAccountType,
-  LedgerDirection,
-  LedgerJournalType,
-  LedgerOwnerType,
-  TuitionEscrowStatus,
-} from '@generated/prisma/client';
 import { LedgerService } from './ledger.service';
 
 /**
@@ -130,24 +123,24 @@ describe('LedgerService (Double-Entry + Full-Period Escrow)', () => {
     await expect(
       service.postJournal({
         idempotencyKey: 'unbalanced_1',
-        journalType: LedgerJournalType.manual_adjustment,
+        journalType: 'manual_adjustment',
         currency: 'USD',
         referenceType: 'test',
         referenceId: '1',
         description: 'Unbalanced test',
         lines: [
           {
-            ownerType: LedgerOwnerType.platform,
+            ownerType: 'platform',
             ownerId: 'platform',
-            accountType: LedgerAccountType.stripe_clearing,
-            direction: LedgerDirection.debit,
+            accountType: 'stripe_clearing',
+            direction: 'debit',
             amountMinor: 10000,
           },
           {
-            ownerType: LedgerOwnerType.organization,
+            ownerType: 'organization',
             ownerId: 'org-1',
-            accountType: LedgerAccountType.org_escrow,
-            direction: LedgerDirection.credit,
+            accountType: 'org_escrow',
+            direction: 'credit',
             amountMinor: 9999,
           },
         ],
@@ -198,7 +191,7 @@ describe('LedgerService (Double-Entry + Full-Period Escrow)', () => {
 
     // 3. Month-end settlement of remaining $50.00 -> $15.00 platform fee + $35.00 org available
     const settled = await service.settleEscrowHold(hold!.id);
-    expect(settled?.status).toBe(TuitionEscrowStatus.settled);
+    expect(settled?.status).toBe('settled');
     expect(settled?.platformFeeSettledMinor).toBe(1500);
     expect(settled?.orgNetSettledMinor).toBe(3500);
 
@@ -222,7 +215,7 @@ describe('LedgerService (Double-Entry + Full-Period Escrow)', () => {
 
     const payload = {
       idempotencyKey: 'dup_key_1',
-      journalType: LedgerJournalType.tuition_escrowed,
+      journalType: 'tuition_escrowed' as const,
       currency: 'USD',
       orgId: 'org-1',
       referenceType: 'tx',
@@ -230,17 +223,17 @@ describe('LedgerService (Double-Entry + Full-Period Escrow)', () => {
       description: 'Duplicate webhook guard',
       lines: [
         {
-          ownerType: LedgerOwnerType.platform,
+          ownerType: 'platform' as const,
           ownerId: 'platform',
-          accountType: LedgerAccountType.stripe_clearing,
-          direction: LedgerDirection.debit,
+          accountType: 'stripe_clearing' as const,
+          direction: 'debit' as const,
           amountMinor: 4000,
         },
         {
-          ownerType: LedgerOwnerType.organization,
+          ownerType: 'organization' as const,
           ownerId: 'org-1',
-          accountType: LedgerAccountType.org_escrow,
-          direction: LedgerDirection.credit,
+          accountType: 'org_escrow' as const,
+          direction: 'credit' as const,
           amountMinor: 4000,
         },
       ],
