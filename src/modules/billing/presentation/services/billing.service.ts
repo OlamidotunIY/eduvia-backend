@@ -101,7 +101,82 @@ export class BillingService {
   }
 
   async getOrgBillingAccount(orgId: string): Promise<OrgBillingAccountDto> {
+    // Reconcile any pending/past_due platform subscription that Stripe already activated
+    // (critical in local dev without forwarded webhooks or if a webhook was delayed)
+    await this.reconcilePendingPlatformSubscription(orgId);
     return this.queryBus.execute(new GetOrgBillingAccountQuery(orgId));
+  }
+
+  async reconcilePendingPlatformSubscription(
+    orgId: string,
+  ): Promise<{ activated: boolean; planTier?: string }> {
+    if (!this.paymentGateway?.isConfigured()) {
+      return { activated: false };
+    }
+
+    const sub = await this.prisma.orgPlatformSubscription.findUnique({
+      where: { orgId },
+      include: { platformPlan: true },
+    });
+    if (!sub?.stripeSubscriptionId) {
+      return { activated: false };
+    }
+
+    const billingAccount = await this.prisma.orgBillingAccount.findUnique({
+      where: { orgId },
+      select: { planTier: true },
+    });
+    const alreadySynced =
+      sub.status === 'active' &&
+      billingAccount?.planTier === sub.platformPlan.tier;
+    if (alreadySynced) {
+      return { activated: true, planTier: sub.platformPlan.tier };
+    }
+
+    try {
+      const live = await this.paymentGateway.retrieveSubscription(
+        sub.stripeSubscriptionId,
+      );
+      const isPaidAndActive =
+        live.status === 'active' ||
+        live.status === 'trialing' ||
+        live.latestInvoiceStatus === 'paid';
+      if (!isPaidAndActive) {
+        return { activated: false };
+      }
+
+      const periodEnd = live.currentPeriodEnd ?? sub.currentPeriodEnd;
+      const periodStart = live.currentPeriodStart ?? sub.currentPeriodStart;
+
+      await this.prisma.orgPlatformSubscription.update({
+        where: { id: sub.id },
+        data: {
+          status: 'active',
+          currentPeriodStart: periodStart,
+          currentPeriodEnd: periodEnd,
+          cancelAtPeriodEnd: live.cancelAtPeriodEnd,
+        },
+      });
+
+      await this.prisma.orgBillingAccount.update({
+        where: { orgId },
+        data: {
+          stripePlatformSubscriptionId: sub.stripeSubscriptionId,
+          planTier: sub.platformPlan.tier,
+          freeTierActive: sub.platformPlan.tier === 'free',
+          currentPeriodEnd: periodEnd,
+          cancelAtPeriodEnd: live.cancelAtPeriodEnd,
+        },
+      });
+
+      await this.upgradeOrgTier(orgId, {
+        tier: sub.platformPlan.tier as UpgradeOrgTierDto['tier'],
+      });
+
+      return { activated: true, planTier: sub.platformPlan.tier };
+    } catch {
+      return { activated: false };
+    }
   }
 
   async ensureOrgStripeCustomer(orgId: string): Promise<string | null> {

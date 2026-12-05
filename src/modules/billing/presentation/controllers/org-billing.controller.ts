@@ -153,6 +153,13 @@ export class OrgBillingController {
     return this.billingService.changePlatformSubscriptionPlan(orgId, dto);
   }
 
+  @Post('billing/platform-subscription/confirm')
+  async confirmPlatformSubscription(
+    @Param('orgId') orgId: string,
+  ): Promise<{ activated: boolean; planTier?: string }> {
+    return this.billingService.reconcilePendingPlatformSubscription(orgId);
+  }
+
   @Post('billing/platform-subscription/cancel')
   @ApiOkResponse({ type: PlatformSubscriptionActionResponseDto })
   async cancelPlatformSubscription(

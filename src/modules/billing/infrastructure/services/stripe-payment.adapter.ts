@@ -368,6 +368,47 @@ export class StripePaymentAdapter implements IPaymentGatewayPort {
     });
   }
 
+  public async retrieveSubscription(stripeSubscriptionId: string): Promise<{
+    stripeSubscriptionId: string;
+    status: string;
+    currentPeriodStart: Date | null;
+    currentPeriodEnd: Date | null;
+    cancelAtPeriodEnd: boolean;
+    latestInvoiceStatus: string | null;
+  }> {
+    const stripe = this.requireStripe();
+    const sub = await stripe.subscriptions.retrieve(stripeSubscriptionId, {
+      expand: ['latest_invoice'],
+    });
+    const firstItem = sub.items?.data?.[0] as unknown as Record<string, unknown> | undefined;
+    const rawSub = sub as unknown as Record<string, unknown>;
+    const periodStartTs = Number(
+      firstItem?.current_period_start ?? rawSub.current_period_start ?? 0,
+    );
+    const periodEndTs = Number(
+      firstItem?.current_period_end ?? rawSub.current_period_end ?? 0,
+    );
+    const latestInvoice = sub.latest_invoice as
+      | { status?: string | null }
+      | string
+      | null
+      | undefined;
+    const latestInvoiceStatus =
+      latestInvoice && typeof latestInvoice === 'object'
+        ? (latestInvoice.status ?? null)
+        : null;
+
+    return {
+      stripeSubscriptionId: sub.id,
+      status: sub.status,
+      currentPeriodStart:
+        periodStartTs > 0 ? new Date(periodStartTs * 1000) : null,
+      currentPeriodEnd: periodEndTs > 0 ? new Date(periodEndTs * 1000) : null,
+      cancelAtPeriodEnd: Boolean(sub.cancel_at_period_end),
+      latestInvoiceStatus,
+    };
+  }
+
   private extractSubscriptionPaymentIntent(
     sub: Stripe.Subscription,
   ): SubscriptionPaymentIntentResult {

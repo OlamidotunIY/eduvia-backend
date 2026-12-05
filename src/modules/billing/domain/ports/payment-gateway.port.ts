@@ -126,6 +126,15 @@ export abstract class IPaymentGatewayPort {
   public abstract pauseSubscription(providerSubscriptionId: string): Promise<void>;
   public abstract resumeSubscription(providerSubscriptionId: string): Promise<void>;
 
+  public abstract retrieveSubscription(stripeSubscriptionId: string): Promise<{
+    stripeSubscriptionId: string;
+    status: string;
+    currentPeriodStart: Date | null;
+    currentPeriodEnd: Date | null;
+    cancelAtPeriodEnd: boolean;
+    latestInvoiceStatus: string | null;
+  }>;
+
   public abstract createPlatformSubscriptionIntent(params: {
     customerId: string;
     priceId: string;
