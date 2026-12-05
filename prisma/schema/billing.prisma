@@ -426,3 +426,234 @@ model OrgPayoutRecord {
   @@index([stripeAccountId])
   @@map("org_payout_records")
 }
+
+// ---------------------------------------------------------------------------
+// Merchant of Record: Double-Entry Ledger, Full-Period Escrow & Native Payouts
+// ---------------------------------------------------------------------------
+
+enum LedgerOwnerType {
+  platform
+  organization
+}
+
+enum LedgerAccountType {
+  stripe_clearing
+  fee_revenue
+  payout_clearing
+  org_escrow
+  org_available
+  org_payout_reserved
+}
+
+enum LedgerDirection {
+  debit
+  credit
+}
+
+enum LedgerJournalType {
+  tuition_escrowed
+  escrow_refunded
+  period_settled
+  post_settlement_refund
+  payout_requested
+  payout_paid
+  payout_reversed
+  manual_adjustment
+}
+
+enum TuitionEscrowStatus {
+  holding
+  disputed
+  settled
+  fully_refunded
+}
+
+enum EnrollmentRefundRequestType {
+  missed_lessons
+  mid_period_cancellation
+  quality_dispute
+}
+
+enum EnrollmentRefundRequestStatus {
+  pending_review
+  approved
+  rejected
+  refunded
+}
+
+enum OrgPayoutMethod {
+  bank_transfer
+  wise
+  paypal
+  interac
+  mobile_money
+}
+
+enum OrgPayoutSchedule {
+  on_demand
+  monthly
+}
+
+enum OrgPayoutRequestStatus {
+  pending
+  processing
+  paid
+  failed
+  cancelled
+}
+
+model LedgerAccount {
+  id           String            @id
+  ownerType    LedgerOwnerType   @map("owner_type")
+  ownerId      String            @map("owner_id")
+  accountType  LedgerAccountType @map("account_type")
+  currency     String
+  balanceMinor Int               @default(0) @map("balance_minor")
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+
+  entries      LedgerEntry[]
+
+  @@unique([ownerType, ownerId, accountType, currency])
+  @@index([ownerId, currency])
+  @@map("ledger_accounts")
+}
+
+model LedgerJournal {
+  id             String            @id
+  idempotencyKey String            @unique @map("idempotency_key")
+  journalType    LedgerJournalType @map("journal_type")
+  currency       String
+  orgId          String?           @map("org_id")
+  referenceType  String            @map("reference_type")
+  referenceId    String            @map("reference_id")
+  description    String            @db.Text
+  metadata       Json?
+  createdAt      DateTime          @default(now()) @map("created_at")
+
+  entries        LedgerEntry[]
+
+  @@index([orgId, createdAt])
+  @@index([referenceType, referenceId])
+  @@map("ledger_journals")
+}
+
+model LedgerEntry {
+  id                String          @id
+  journalId         String          @map("journal_id")
+  accountId         String          @map("account_id")
+  direction         LedgerDirection
+  amountMinor       Int             @map("amount_minor")
+  balanceAfterMinor Int             @map("balance_after_minor")
+  createdAt         DateTime        @default(now()) @map("created_at")
+
+  journal           LedgerJournal   @relation(fields: [journalId], references: [id], onDelete: Cascade)
+  account           LedgerAccount   @relation(fields: [accountId], references: [id])
+
+  @@index([journalId])
+  @@index([accountId, createdAt])
+  @@map("ledger_entries")
+}
+
+model TuitionEscrowHold {
+  id                      String              @id
+  orgId                   String              @map("org_id")
+  parentSubscriptionId    String?             @map("parent_subscription_id")
+  paymentTransactionId    String              @unique @map("payment_transaction_id")
+  stripePaymentIntentId   String?             @map("stripe_payment_intent_id")
+  currency                String
+  grossAmountMinor        Int                 @map("gross_amount_minor")
+  refundedAmountMinor     Int                 @default(0) @map("refunded_amount_minor")
+  appliedPlatformFeeBps   Int                 @default(3000) @map("applied_platform_fee_bps")
+  totalPeriodLessons      Int                 @default(8) @map("total_period_lessons")
+  periodStart             DateTime            @map("period_start")
+  periodEnd               DateTime            @map("period_end")
+  status                  TuitionEscrowStatus @default(holding)
+  platformFeeSettledMinor Int?                @map("platform_fee_settled_minor")
+  orgNetSettledMinor      Int?                @map("org_net_settled_minor")
+  settledAt               DateTime?           @map("settled_at")
+  createdAt               DateTime            @default(now()) @map("created_at")
+  updatedAt               DateTime            @updatedAt @map("updated_at")
+
+  refundRequests          EnrollmentRefundRequest[]
+
+  @@index([orgId, status, periodEnd])
+  @@index([parentSubscriptionId])
+  @@map("tuition_escrow_holds")
+}
+
+model EnrollmentRefundRequest {
+  id                   String                        @id
+  orgId                String                        @map("org_id")
+  parentSubscriptionId String                        @map("parent_subscription_id")
+  escrowHoldId         String                        @map("escrow_hold_id")
+  parentUserId         String                        @map("parent_user_id")
+  type                 EnrollmentRefundRequestType
+  missedLessonCount    Int?                          @map("missed_lesson_count")
+  totalPeriodLessons   Int?                          @map("total_period_lessons")
+  requestedRefundMinor Int                           @map("requested_refund_minor")
+  approvedRefundMinor  Int?                          @map("approved_refund_minor")
+  currency             String
+  reason               String                        @db.Text
+  status               EnrollmentRefundRequestStatus @default(pending_review)
+  stripeRefundId       String?                       @map("stripe_refund_id")
+  reviewedByUserId     String?                       @map("reviewed_by_user_id")
+  resolutionNotes      String?                       @db.Text @map("resolution_notes")
+  resolvedAt           DateTime?                     @map("resolved_at")
+  createdAt            DateTime                      @default(now()) @map("created_at")
+  updatedAt            DateTime                      @updatedAt @map("updated_at")
+
+  escrowHold           TuitionEscrowHold             @relation(fields: [escrowHoldId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, status])
+  @@index([parentUserId, createdAt])
+  @@index([escrowHoldId])
+  @@map("enrollment_refund_requests")
+}
+
+model OrgPayoutProfile {
+  id                      String            @id
+  orgId                   String            @unique @map("org_id")
+  method                  OrgPayoutMethod   @default(bank_transfer)
+  country                 String
+  currency                String            @default("USD")
+  accountHolderName       String            @map("account_holder_name")
+  payoutEmail             String?           @map("payout_email")
+  bankName                String?           @map("bank_name")
+  accountNumberMasked     String?           @map("account_number_masked")
+  routingCodeMasked       String?           @map("routing_code_masked")
+  accountDetailsEncrypted Json?             @map("account_details_encrypted")
+  payoutSchedule          OrgPayoutSchedule @default(on_demand) @map("payout_schedule")
+  isConfigured            Boolean           @default(false) @map("is_configured")
+  updatedByUserId         String?           @map("updated_by_user_id")
+  createdAt               DateTime          @default(now()) @map("created_at")
+  updatedAt               DateTime          @updatedAt @map("updated_at")
+
+  payoutRequests          OrgPayoutRequest[]
+
+  @@map("org_payout_profiles")
+}
+
+model OrgPayoutRequest {
+  id                  String                 @id
+  orgId               String                 @map("org_id")
+  payoutProfileId     String                 @map("payout_profile_id")
+  amountMinor         Int                    @map("amount_minor")
+  currency            String
+  status              OrgPayoutRequestStatus @default(pending)
+  method              OrgPayoutMethod
+  destinationSnapshot Json                   @map("destination_snapshot")
+  externalReference   String?                @map("external_reference")
+  failureReason       String?                @db.Text @map("failure_reason")
+  requestedByUserId   String                 @map("requested_by_user_id")
+  processedByUserId   String?                @map("processed_by_user_id")
+  processedAt         DateTime?              @map("processed_at")
+  createdAt           DateTime               @default(now()) @map("created_at")
+  updatedAt           DateTime               @updatedAt @map("updated_at")
+
+  payoutProfile       OrgPayoutProfile       @relation(fields: [payoutProfileId], references: [id])
+
+  @@index([orgId, createdAt])
+  @@index([status, createdAt])
+  @@map("org_payout_requests")
+}

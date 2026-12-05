@@ -1040,13 +1040,12 @@ export class BillingService {
       );
     }
 
-    const isTuitionConnectCharge = tx.kind === 'parent_tuition';
     const refund = await this.paymentGateway.issueRefund({
       paymentIntentId: tx.stripePaymentIntentId,
       amountMinor: dto.amountMinor,
       reason: dto.reason,
-      reverseTransfer: isTuitionConnectCharge,
-      refundApplicationFee: isTuitionConnectCharge,
+      reverseTransfer: false,
+      refundApplicationFee: false,
       idempotencyKey: `refund_${tx.id}_${dto.amountMinor ?? 'full'}`,
     });
 
@@ -1096,11 +1095,6 @@ export class BillingService {
     }
 
     const orgAccount = await ensureOrgBillingAccount(dto.orgId, this.accountRepository);
-    if (!orgAccount.stripeAccountId || !orgAccount.connectChargesEnabled) {
-      throw new BadRequestException(
-        'This academy has not completed Stripe payout verification yet and cannot accept card payments.',
-      );
-    }
 
     const parentCustomerId = await this.ensureParentStripeCustomer(parentUserId);
     if (!parentCustomerId) {
@@ -1149,8 +1143,6 @@ export class BillingService {
 
     const result = await this.paymentGateway.createTuitionSubscriptionIntent({
       customerId: parentCustomerId,
-      connectedAccountId: orgAccount.stripeAccountId,
-      applicationFeePercent: appliedPlatformFeeBps / 100,
       currency: plan.currency,
       interval: plan.billingInterval as BillingInterval,
       basePriceId: plan.stripePriceId,

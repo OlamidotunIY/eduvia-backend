@@ -1,7 +1,7 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
 import { Injectable, Logger } from '@nestjs/common';
-import { CommandBus } from '@nestjs/cqrs';
+import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
   AuthVerificationCreatedEvent,
   LessonCancelledEvent,
@@ -14,6 +14,7 @@ import {
   TeacherApplicationReceivedEvent,
 } from '../events';
 import { DispatchNotificationCommand } from '../../../application/commands';
+import { GetUnreadNotificationCountQuery } from '../../../application/queries';
 import { NotificationsGateway } from '../../../presentation/gateways/notifications.gateway';
 
 @Processor('notification-events')
@@ -23,6 +24,7 @@ export class NotificationEventProcessor extends WorkerHost {
 
   constructor(
     private readonly commandBus: CommandBus,
+    private readonly queryBus: QueryBus,
     private readonly notificationsGateway: NotificationsGateway,
   ) {
     super();
@@ -36,6 +38,17 @@ export class NotificationEventProcessor extends WorkerHost {
     // Realtime notification broadcast if it is a user notification
     if (name === NotificationCreatedEvent.eventName && payload?.recipientId) {
       this.notificationsGateway.sendToUser(payload.recipientId, payload);
+      try {
+        const result = await this.queryBus.execute<{ unreadCount: number }>(
+          new GetUnreadNotificationCountQuery(payload.recipientId),
+        );
+        this.notificationsGateway.updateUnreadCount(
+          payload.recipientId,
+          result?.unreadCount ?? 0,
+        );
+      } catch {
+        // Non-fatal
+      }
     }
 
     switch (name) {

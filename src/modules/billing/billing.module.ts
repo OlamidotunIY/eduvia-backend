@@ -35,6 +35,7 @@ import {
 import {
   StripePaymentAdapter,
   BillingQueryAdapter,
+  LedgerService,
 } from './infrastructure/services';
 
 // Infrastructure Messaging
@@ -50,10 +51,15 @@ import { QUERY_HANDLERS } from './application/queries';
 // Presentation
 import {
   OrgBillingController,
+  OrgPayoutsController,
   SubscriptionsController,
   WebhooksController,
 } from './presentation/controllers';
-import { BillingService, StripeWebhookService } from './presentation/services';
+import {
+  BillingService,
+  OrgPayoutsService,
+  StripeWebhookService,
+} from './presentation/services';
 
 @Module({
   imports: [
@@ -65,13 +71,16 @@ import { BillingService, StripeWebhookService } from './presentation/services';
   ],
   controllers: [
     OrgBillingController,
+    OrgPayoutsController,
     SubscriptionsController,
     WebhooksController,
   ],
   providers: [
     // Presentation Service
     BillingService,
+    OrgPayoutsService,
     StripeWebhookService,
+    LedgerService,
 
     // CQRS Handlers
     ...COMMAND_HANDLERS,

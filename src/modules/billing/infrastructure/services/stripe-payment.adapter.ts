@@ -524,8 +524,8 @@ export class StripePaymentAdapter implements IPaymentGatewayPort {
 
   public async createTuitionSubscriptionIntent(params: {
     customerId: string;
-    connectedAccountId: string;
-    applicationFeePercent: number;
+    connectedAccountId?: string | null;
+    applicationFeePercent?: number;
     currency: string;
     interval: BillingInterval;
     basePriceId?: string | null;
@@ -610,17 +610,19 @@ export class StripePaymentAdapter implements IPaymentGatewayPort {
       payment_settings: {
         save_default_payment_method: 'on_subscription',
       },
-      transfer_data: {
-        destination: params.connectedAccountId,
-      },
       metadata: params.metadata,
       expand: ['latest_invoice.confirmation_secret', 'latest_invoice.payment_intent'],
     };
 
-    if (params.applicationFeePercent > 0) {
-      createParams.application_fee_percent = Number(
-        params.applicationFeePercent.toFixed(2),
-      );
+    if (params.connectedAccountId) {
+      createParams.transfer_data = {
+        destination: params.connectedAccountId,
+      };
+      if (params.applicationFeePercent && params.applicationFeePercent > 0) {
+        createParams.application_fee_percent = Number(
+          params.applicationFeePercent.toFixed(2),
+        );
+      }
     }
 
     if (params.stripeCouponId) {

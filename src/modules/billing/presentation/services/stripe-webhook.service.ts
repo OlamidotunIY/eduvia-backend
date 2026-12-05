@@ -10,6 +10,7 @@ import {
   SubscriptionStatus,
 } from '../../domain';
 import { BillingService } from '../services/billing.service';
+import { LedgerService } from '../../infrastructure/services/ledger.service';
 
 @Injectable()
 export class StripeWebhookService {
@@ -20,6 +21,7 @@ export class StripeWebhookService {
     private readonly accountRepository: IOrgBillingAccountRepository,
     private readonly paymentGateway: IPaymentGatewayPort,
     private readonly billingService: BillingService,
+    private readonly ledgerService: LedgerService,
   ) {}
 
   public async handleVerifiedEvent(
@@ -331,9 +333,17 @@ export class StripeWebhookService {
           : null;
       const chargeId =
         typeof invoiceObj.charge === 'string' ? invoiceObj.charge : null;
-      const applicationFeeAmount = Number(invoiceObj.application_fee_amount ?? 0);
+      const appliedFeeBps =
+        kind === 'parent_tuition'
+          ? parentSub?.appliedPlatformFeeBps ??
+            (Number(metadata.appliedPlatformFeeBps) || 3000)
+          : 0;
+      const computedPlatformFee =
+        kind === 'parent_tuition'
+          ? Math.round((amountPaid * appliedFeeBps) / 10000)
+          : Number(invoiceObj.application_fee_amount ?? 0);
 
-      await this.prisma.paymentTransaction.upsert({
+      const savedTx = await this.prisma.paymentTransaction.upsert({
         where: { idempotencyKey: `inv_${stripeInvoiceId}` },
         create: {
           id: randomUUID(),
@@ -347,8 +357,8 @@ export class StripeWebhookService {
           stripePaymentIntentId: paymentIntentId,
           stripeChargeId: chargeId,
           grossAmount: amountPaid,
-          platformFeeAmount: applicationFeeAmount,
-          netAmount: Math.max(0, amountPaid - applicationFeeAmount),
+          platformFeeAmount: computedPlatformFee,
+          netAmount: Math.max(0, amountPaid - computedPlatformFee),
           currency,
           status: 'succeeded',
           paidAt: new Date(),
@@ -359,6 +369,29 @@ export class StripeWebhookService {
           paidAt: new Date(),
         },
       });
+
+      // Merchant of Record: hold 100% of parent tuition in billing-period escrow until periodEnd
+      if (kind === 'parent_tuition' && amountPaid > 0) {
+        const periodStart =
+          invoiceRecord.periodStart ?? parentSub?.currentPeriodStart ?? new Date();
+        const defaultEnd = new Date(periodStart.getTime() + 30 * 24 * 60 * 60 * 1000);
+        const periodEnd =
+          invoiceRecord.periodEnd ?? parentSub?.currentPeriodEnd ?? defaultEnd;
+
+        await this.ledgerService.recordTuitionEscrow({
+          orgId,
+          parentSubscriptionId: parentSub?.id ?? null,
+          paymentTransactionId: savedTx.id,
+          stripePaymentIntentId: paymentIntentId,
+          grossAmountMinor: amountPaid,
+          currency,
+          appliedPlatformFeeBps: appliedFeeBps,
+          totalPeriodLessons: parentSub?.totalLessonsPerInterval ?? 8,
+          periodStart,
+          periodEnd,
+          description: `Parent tuition held in escrow for billing period ending ${periodEnd.toISOString().slice(0, 10)}`,
+        });
+      }
     }
 
     if (orgPlatformSub) {
@@ -564,6 +597,20 @@ export class StripeWebhookService {
         status: 'succeeded',
       },
     });
+
+    // Sync external/Stripe-dashboard refund into the double-entry escrow ledger if not already recorded
+    const hold = await this.prisma.tuitionEscrowHold.findUnique({
+      where: { paymentTransactionId: tx.id },
+    });
+    if (hold && amountRefunded > hold.refundedAmountMinor) {
+      const incrementalRefund = amountRefunded - hold.refundedAmountMinor;
+      await this.ledgerService.recordEscrowRefund({
+        escrowHoldId: hold.id,
+        refundAmountMinor: incrementalRefund,
+        refundReferenceId: `webhook_${stripeEventId}`,
+        reason: 'Stripe refund synced from charge.refunded webhook',
+      });
+    }
 
     await this.billingService.processWebhook(
       PaymentProvider.stripe,

@@ -168,8 +168,8 @@ export abstract class IPaymentGatewayPort {
 
   public abstract createTuitionSubscriptionIntent(params: {
     customerId: string;
-    connectedAccountId: string;
-    applicationFeePercent: number;
+    connectedAccountId?: string | null;
+    applicationFeePercent?: number;
     currency: string;
     interval: BillingInterval;
     basePriceId?: string | null;

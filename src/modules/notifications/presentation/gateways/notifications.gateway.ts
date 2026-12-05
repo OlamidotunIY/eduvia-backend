@@ -9,7 +9,9 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { Logger, Optional, UseGuards, UseFilters } from '@nestjs/common';
+import { QueryBus } from '@nestjs/cqrs';
 import { WsJwtGuard, WsExceptionFilter } from '@modules/shared';
+import { GetUnreadNotificationCountQuery } from '../../application/queries';
 
 @WebSocketGateway({
   namespace: '/notifications',
@@ -25,7 +27,10 @@ export class NotificationsGateway
 
   private readonly logger = new Logger(NotificationsGateway.name);
 
-  constructor(@Optional() private readonly wsJwtGuard?: WsJwtGuard) {}
+  constructor(
+    @Optional() private readonly wsJwtGuard?: WsJwtGuard,
+    @Optional() private readonly queryBus?: QueryBus,
+  ) {}
 
   async handleConnection(client: Socket): Promise<void> {
     if (this.wsJwtGuard) {
@@ -37,6 +42,21 @@ export class NotificationsGateway
       }
     }
     const userId = client.auth?.userId || client.auth?.sub;
+    if (userId) {
+      await client.join(`user:${userId}`);
+      if (this.queryBus) {
+        try {
+          const result = await this.queryBus.execute<{ unreadCount: number }>(
+            new GetUnreadNotificationCountQuery(userId),
+          );
+          client.emit('notification:count', {
+            unreadCount: result?.unreadCount ?? 0,
+          });
+        } catch {
+          // Non-fatal: socket still receives live pushes on new events
+        }
+      }
+    }
     this.logger.log(`Client ${client.id} connected to /notifications (User: ${userId})`);
   }
 
