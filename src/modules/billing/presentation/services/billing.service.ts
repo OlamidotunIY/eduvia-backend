@@ -799,31 +799,39 @@ export class BillingService {
       idempotencyKey: `org_sub_intent_${orgId}_${dto.tier}_${dto.billingCycle}_${Math.floor(Date.now() / 15000)}`,
     });
 
-    const subRecord = await this.prisma.orgPlatformSubscription.upsert({
-      where: { orgId },
-      create: {
-        id: randomUUID(),
-        orgId,
-        platformPlanId: plan.id,
-        billingCycle: dto.billingCycle,
-        stripeSubscriptionId: result.stripeSubscriptionId,
-        stripeCustomerId: customerId,
-        status: 'past_due',
-        cancelAtPeriodEnd: false,
-        currentPeriodStart: result.currentPeriodStart,
-        currentPeriodEnd: result.currentPeriodEnd,
-      },
-      update: {
-        platformPlanId: plan.id,
-        billingCycle: dto.billingCycle,
-        stripeSubscriptionId: result.stripeSubscriptionId,
-        stripeCustomerId: customerId,
-        status: 'past_due',
-        cancelAtPeriodEnd: false,
-        currentPeriodStart: result.currentPeriodStart,
-        currentPeriodEnd: result.currentPeriodEnd,
-      },
-    });
+    const subData = {
+      platformPlanId: plan.id,
+      billingCycle: dto.billingCycle,
+      stripeSubscriptionId: result.stripeSubscriptionId,
+      stripeCustomerId: customerId,
+      status: 'past_due' as const,
+      cancelAtPeriodEnd: false,
+      currentPeriodStart: result.currentPeriodStart,
+      currentPeriodEnd: result.currentPeriodEnd,
+    };
+
+    let subRecord;
+    try {
+      subRecord = await this.prisma.orgPlatformSubscription.upsert({
+        where: { orgId },
+        create: {
+          id: randomUUID(),
+          orgId,
+          ...subData,
+        },
+        update: subData,
+      });
+    } catch (err: unknown) {
+      // Handle concurrent checkout-intent race (Prisma P2002 on org_id unique key)
+      if ((err as { code?: string })?.code === 'P2002') {
+        subRecord = await this.prisma.orgPlatformSubscription.update({
+          where: { orgId },
+          data: subData,
+        });
+      } else {
+        throw err;
+      }
+    }
 
     return {
       subscriptionId: subRecord.id,
