@@ -9,7 +9,7 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { Logger, Optional, UseGuards, UseFilters } from '@nestjs/common';
-import { WsJwtGuard, WsExceptionFilter } from '@modules/shared';
+import { PrismaService, WsJwtGuard, WsExceptionFilter } from '@modules/shared';
 
 @WebSocketGateway({
   namespace: '/board',
@@ -23,7 +23,10 @@ export class BoardGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   private readonly logger = new Logger(BoardGateway.name);
 
-  constructor(@Optional() private readonly wsJwtGuard?: WsJwtGuard) {}
+  constructor(
+    @Optional() private readonly wsJwtGuard?: WsJwtGuard,
+    @Optional() private readonly prisma?: PrismaService,
+  ) {}
 
   async handleConnection(client: Socket): Promise<void> {
     if (this.wsJwtGuard) {
@@ -55,8 +58,55 @@ export class BoardGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return { error: 'boardId is required' };
     }
 
+    if (this.prisma) {
+      const board = await this.prisma.learningBoard.findUnique({
+        where: { id: data.boardId },
+        select: { id: true, orgId: true, lessonId: true },
+      });
+      if (!board) {
+        return { error: 'Board not found' };
+      }
+
+      const [membership, lesson] = await Promise.all([
+        this.prisma.organizationMember.findFirst({
+          where: { orgId: board.orgId, userId, status: 'active' },
+          select: { id: true },
+        }),
+        this.prisma.lesson.findUnique({
+          where: { id: board.lessonId },
+          select: { classroomId: true, teacherId: true, coverTeacherId: true },
+        }),
+      ]);
+
+      let isAuthorized =
+        Boolean(membership) ||
+        lesson?.teacherId === userId ||
+        lesson?.coverTeacherId === userId;
+
+      if (!isAuthorized && lesson?.classroomId) {
+        const enrollment = await this.prisma.classroomEnrollment.findFirst({
+          where: {
+            classroomId: lesson.classroomId,
+            status: 'active',
+            student: {
+              OR: [{ userId }, { parentId: userId }],
+            },
+          },
+          select: { id: true },
+        });
+        isAuthorized = Boolean(enrollment);
+      }
+
+      if (!isAuthorized) {
+        this.logger.warn(
+          `Unauthorized board:join attempt by user ${userId} for board ${data.boardId}`,
+        );
+        return { error: 'Forbidden: not a member of this lesson classroom' };
+      }
+    }
+
     const room = `board:${data.boardId}`;
-    client.join(room);
+    await client.join(room);
 
     client.to(room).emit('board:user_joined', {
       boardId: data.boardId,
