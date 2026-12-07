@@ -237,6 +237,7 @@ export class AiDictationGateway
   ): Promise<void> {
     if (session.inFlight || session.stopped) return;
     session.inFlight = true;
+    let flushingStop = false;
 
     try {
       while (
@@ -255,13 +256,14 @@ export class AiDictationGateway
         session.pendingReset = false;
 
         const isStop = session.pendingStop;
+        flushingStop = isStop;
         if (isStop) {
           session.pendingStop = false;
         }
 
         const result = await this.aiClient.dictateChunk({
           sessionId: session.sessionId,
-          action: isStop ? 'stop' : 'chunk',
+          action: isStop ? 'final' : 'chunk',
           audioBase64:
             chunkBuffer.length > 0 ? chunkBuffer.toString('base64') : '',
           audioMimeType: session.audioMimeType,
@@ -292,7 +294,7 @@ export class AiDictationGateway
       this.logger.warn(
         `Dictation flush error (${session.consecutiveErrors}/3) for session ${session.sessionId}: ${(error as Error).message}`,
       );
-      if (session.pendingStop || session.consecutiveErrors >= 3) {
+      if (flushingStop || session.pendingStop || session.consecutiveErrors >= 3) {
         client.emit('ai:dictate:error', {
           sessionId: session.sessionId,
           message: 'Voice transcription failed.',

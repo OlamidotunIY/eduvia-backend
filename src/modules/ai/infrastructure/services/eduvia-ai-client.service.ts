@@ -119,7 +119,7 @@ export interface VoiceTurnRemoteResponse extends AgentTurnRemoteResponse {
 
 export interface DictateChunkRemoteRequest {
   sessionId: string;
-  action: 'chunk' | 'segment_commit' | 'stop' | 'cancel';
+  action: 'chunk' | 'final' | 'cancel';
   audioBase64?: string;
   audioMimeType?: string;
   filename?: string;
