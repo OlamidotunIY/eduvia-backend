@@ -54,6 +54,7 @@ interface ActiveDictationSession {
   pendingStop: boolean;
   inFlight: boolean;
   stopped: boolean;
+  consecutiveErrors?: number;
 }
 
 @WebSocketGateway({
@@ -270,6 +271,7 @@ export class AiDictationGateway
           correlationId: uuidv4(),
           teacherContextToken: session.teacherContextToken,
         });
+        session.consecutiveErrors = 0;
 
         client.emit('ai:dictate:update', {
           sessionId: result.sessionId,
@@ -286,13 +288,16 @@ export class AiDictationGateway
         }
       }
     } catch (error) {
+      session.consecutiveErrors = (session.consecutiveErrors ?? 0) + 1;
       this.logger.warn(
-        `Dictation flush error for session ${session.sessionId}: ${(error as Error).message}`,
+        `Dictation flush error (${session.consecutiveErrors}/3) for session ${session.sessionId}: ${(error as Error).message}`,
       );
-      client.emit('ai:dictate:error', {
-        sessionId: session.sessionId,
-        message: 'Voice transcription failed.',
-      });
+      if (session.pendingStop || session.consecutiveErrors >= 3) {
+        client.emit('ai:dictate:error', {
+          sessionId: session.sessionId,
+          message: 'Voice transcription failed.',
+        });
+      }
     } finally {
       session.inFlight = false;
     }

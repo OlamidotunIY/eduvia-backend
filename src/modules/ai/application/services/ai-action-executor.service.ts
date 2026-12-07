@@ -9,6 +9,7 @@ import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
   IClassroomQueryPort,
   IOrganizationQueryPort,
+  PrismaService,
 } from '@modules/shared';
 import {
   AiToolDescriptor,
@@ -67,6 +68,8 @@ export class AiActionExecutorService {
     @Optional()
     @Inject(IClassroomQueryPort)
     private readonly classroomQueryPort?: IClassroomQueryPort,
+    @Optional()
+    private readonly prisma?: PrismaService,
   ) {}
 
   public sanitizeAndValidateProposal(
@@ -227,7 +230,14 @@ export class AiActionExecutorService {
     switch (toolName) {
       case 'create_classroom':
         this.requireString(args, 'name');
-        this.requireString(args, 'subjectId');
+        if (
+          !(typeof args.subjectId === 'string' && args.subjectId.trim()) &&
+          !(typeof args.subjectName === 'string' && args.subjectName.trim())
+        ) {
+          throw new BadRequestException(
+            'Either subjectName or subjectId is required to create a classroom.',
+          );
+        }
         this.requirePositiveInt(args, 'lessonDurationMins');
         if (
           !Array.isArray(args.recurrenceDaysOfWeek) ||
@@ -433,16 +443,58 @@ export class AiActionExecutorService {
     return lesson;
   }
 
+  private async resolveOrganizationSubjectId(
+    orgId: string,
+    args: Record<string, any>,
+  ): Promise<string> {
+    const rawId =
+      typeof args.subjectId === 'string' ? args.subjectId.trim() : '';
+    const rawName =
+      typeof args.subjectName === 'string' ? args.subjectName.trim() : '';
+
+    if (this.prisma) {
+      const subjects = await this.prisma.organizationSubject.findMany({
+        where: { orgId, isActive: true },
+        select: { id: true, name: true },
+      });
+
+      if (rawId && subjects.some((s) => s.id === rawId)) {
+        return rawId;
+      }
+
+      const query = (rawName || rawId).toLowerCase();
+      if (query) {
+        const exact = subjects.find((s) => s.name.toLowerCase() === query);
+        if (exact) return exact.id;
+        const partial = subjects.find(
+          (s) =>
+            s.name.toLowerCase().includes(query) ||
+            query.includes(s.name.toLowerCase()),
+        );
+        if (partial) return partial.id;
+      }
+    }
+
+    if (rawId) return rawId;
+    throw new BadRequestException(
+      `Could not find an active subject matching '${rawName || rawId}' in this organization.`,
+    );
+  }
+
   private async executeCreateClassroom(
     scope: AiToolExecutionScope,
     args: Record<string, any>,
     correlationId: string,
   ) {
+    const resolvedSubjectId = await this.resolveOrganizationSubjectId(
+      scope.orgId,
+      args,
+    );
     const classroomId = await this.commandBus.execute(
       new CreateClassroomCommand({
         orgId: scope.orgId,
         name: this.requireString(args, 'name'),
-        subjectId: this.requireString(args, 'subjectId'),
+        subjectId: resolvedSubjectId,
         primaryTeacherId: scope.teacherId,
         lessonDurationMins: this.requirePositiveInt(args, 'lessonDurationMins'),
         maxStudents:

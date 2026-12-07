@@ -9,6 +9,7 @@ import {
   IClassroomQueryPort,
   IOrganizationQueryPort,
   IUserQueryPort,
+  PrismaService,
 } from '@modules/shared';
 import {
   AI_ALL_TOOL_CATALOG,
@@ -56,6 +57,8 @@ export class AiToolGatewayService {
     private readonly classroomQueryPort: IClassroomQueryPort,
     @Optional()
     private readonly commandBus?: CommandBus,
+    @Optional()
+    private readonly prisma?: PrismaService,
   ) {}
 
   public listPermittedReadTools(livePermissions: string[]): AiToolDescriptor[] {
@@ -142,9 +145,31 @@ export class AiToolGatewayService {
         return this.getLearningTrends(scope, args);
       case 'draft_lesson_report':
         return this.draftLessonReport(scope, args);
+      case 'list_subjects':
+        return this.listSubjects(scope, args);
       default:
         throw new ForbiddenException(`Tool '${toolName}' is not registered.`);
     }
+  }
+
+  private async listSubjects(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+  ): Promise<Record<string, any>> {
+    if (!this.prisma) {
+      return { subjects: [] };
+    }
+    const subjects = await this.prisma.organizationSubject.findMany({
+      where: { orgId: scope.orgId, isActive: true },
+      orderBy: { name: 'asc' },
+      select: { id: true, name: true, description: true },
+    });
+    const search =
+      typeof args.search === 'string' ? args.search.trim().toLowerCase() : '';
+    const filtered = search
+      ? subjects.filter((s) => s.name.toLowerCase().includes(search))
+      : subjects;
+    return { subjects: filtered };
   }
 
   private hasOrgWideView(permissions: string[]): boolean {

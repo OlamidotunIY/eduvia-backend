@@ -311,13 +311,30 @@ export const AI_READ_TOOL_CATALOG: readonly AiToolDescriptor[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: 'list_subjects',
+    description:
+      'List all subjects available in the organization (with id, name, and code) so the agent can resolve subjectId automatically without ever asking the user for an internal ID.',
+    mode: 'read',
+    category: AiDelegationCategory.CLASSROOM_MANAGEMENT,
+    riskLevel: AiActionRiskLevel.LOW,
+    alwaysRequireApproval: false,
+    requiredPermission: OrganizationPermission.CLASSROOMS_READ,
+    parametersSchema: {
+      type: 'object',
+      properties: {
+        search: { type: 'string', description: 'Optional subject name or code filter (e.g. Mathematics).' },
+      },
+      additionalProperties: false,
+    },
+  },
 ];
 
 export const AI_WRITE_TOOL_CATALOG: readonly AiToolDescriptor[] = [
   {
     name: 'create_classroom',
     description:
-      'Propose creating a new classroom in the organization for the authenticated teacher.',
+      'Propose creating a new classroom in the organization for the authenticated teacher. Pass subjectName (e.g. "Mathematics") or resolve subjectId via list_subjects. NEVER ask the user for an internal subjectId.',
     mode: 'write',
     category: AiDelegationCategory.CLASSROOM_MANAGEMENT,
     riskLevel: AiActionRiskLevel.MEDIUM,
@@ -327,7 +344,16 @@ export const AI_WRITE_TOOL_CATALOG: readonly AiToolDescriptor[] = [
       type: 'object',
       properties: {
         name: { type: 'string', minLength: 1, maxLength: 120 },
-        subjectId: { type: 'string', minLength: 1 },
+        subjectName: {
+          type: 'string',
+          minLength: 1,
+          description: 'Human-readable subject name (e.g. Mathematics, Physics). Automatically resolved to subjectId.',
+        },
+        subjectId: {
+          type: 'string',
+          minLength: 1,
+          description: 'Optional internal subject ID from list_subjects. Omit if passing subjectName.',
+        },
         lessonDurationMins: { type: 'integer', minimum: 15, maximum: 300 },
         maxStudents: { type: 'integer', minimum: 1, maximum: 500 },
         recurrenceDaysOfWeek: {
@@ -346,7 +372,6 @@ export const AI_WRITE_TOOL_CATALOG: readonly AiToolDescriptor[] = [
       },
       required: [
         'name',
-        'subjectId',
         'lessonDurationMins',
         'recurrenceDaysOfWeek',
         'recurrenceStartTime',
