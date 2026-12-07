@@ -19,6 +19,7 @@ import {
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
+import { v4 as uuidv4 } from 'uuid';
 import {
   AiQuotaGuard,
   AllowWithoutAiQuota,
@@ -927,6 +928,60 @@ export class TeacherAiController {
     return this.commandBus.execute(
       new DeleteKnowledgeDocumentCommand(documentId, orgId, false),
     );
+  }
+
+  @Post('dictate')
+  @AllowWithoutAiQuota()
+  public async dictateAudio(
+    @Param('organizationId') paramOrgId: string,
+    @CurrentOrganizationId() currentOrgId: string | undefined,
+    @CurrentUser() user: CurrentUserPayload,
+    @Body()
+    body: {
+      audioBase64?: string;
+      audioMimeType?: string;
+      draftPrefix?: string;
+      contextHints?: string[];
+    },
+  ): Promise<{ transcript: string; rawSegment: string; sttProvider: string }> {
+    const orgId = this.requireOrgId(paramOrgId, currentOrgId);
+    const audioBase64 =
+      typeof body?.audioBase64 === 'string' ? body.audioBase64.trim() : '';
+    if (!audioBase64) {
+      throw new BadRequestException('Recorded audio payload is required.');
+    }
+    if (!this.aiAuthService) {
+      throw new BadRequestException('AI service auth is not configured.');
+    }
+
+    const sessionId = uuidv4();
+    const teacherContextToken = this.aiAuthService.mintTeacherContextToken({
+      teacherId: user.userId,
+      orgId,
+      conversationId: sessionId,
+      sessionId,
+      permissionsSnapshot: ['ai:assistant:use'],
+      billingTier: 'free',
+      ttlSeconds: 300,
+    });
+
+    const result = await this.aiClient.dictateChunk({
+      sessionId,
+      action: 'final',
+      audioBase64,
+      audioMimeType: body.audioMimeType || 'audio/webm',
+      draftPrefix: body.draftPrefix ?? '',
+      contextHints: Array.isArray(body.contextHints) ? body.contextHints : [],
+      resetSegment: false,
+      correlationId: uuidv4(),
+      teacherContextToken,
+    });
+
+    return {
+      transcript: result.transcript,
+      rawSegment: result.rawSegment,
+      sttProvider: result.sttProvider,
+    };
   }
 
   private extractDoneEvent(frame: string): Record<string, any> | null {
