@@ -611,6 +611,172 @@ export class EduviaAiClientService {
     };
   }
 
+  public async recognizeMath(req: {
+    strokes: Array<Array<{ x: number; y: number }>>;
+    hintText?: string | null;
+    correlationId: string;
+  }): Promise<{
+    recognizedLatex: string;
+    confidence: number;
+    needsTeacherConfirmation: boolean;
+  }> {
+    const path = '/v1/math/recognize';
+    const payload: Record<string, unknown> = {
+      strokes: req.strokes,
+      hint_text: req.hintText ?? null,
+    };
+    const headers = this.authService.signOutboundHeaders({
+      method: 'POST',
+      path,
+      body: payload,
+      correlationId: req.correlationId,
+    });
+    headers['Content-Type'] = 'application/json';
+    const response = await this.performFetch(
+      `${this.baseUrl}${path}`,
+      {
+        method: 'POST',
+        headers,
+        body: canonicalJson(payload),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      },
+      path,
+    );
+    const data = (await response.json()) as Record<string, any>;
+    return {
+      recognizedLatex: String(data.recognized_latex ?? ''),
+      confidence: Number(data.confidence ?? 0),
+      needsTeacherConfirmation: Boolean(data.needs_teacher_confirmation ?? true),
+    };
+  }
+
+  public async solveMath(req: {
+    expression: string;
+    variable?: string;
+    operation?:
+      | 'solve'
+      | 'simplify'
+      | 'factor'
+      | 'expand'
+      | 'differentiate'
+      | 'integrate'
+      | 'stats';
+    displayMode?: 'step_by_step' | 'answer_only';
+    correlationId: string;
+  }): Promise<{
+    originalLatex: string;
+    finalAnswerLatex: string;
+    steps: Array<{
+      stepNumber: number;
+      expressionLatex: string;
+      ruleApplied: string;
+    }>;
+    operation: string;
+  }> {
+    const path = '/v1/math/solve';
+    const payload: Record<string, unknown> = {
+      expression: req.expression,
+      variable: req.variable ?? 'x',
+      operation: req.operation ?? 'solve',
+      display_mode: req.displayMode ?? 'step_by_step',
+    };
+    const headers = this.authService.signOutboundHeaders({
+      method: 'POST',
+      path,
+      body: payload,
+      correlationId: req.correlationId,
+    });
+    headers['Content-Type'] = 'application/json';
+    const response = await this.performFetch(
+      `${this.baseUrl}${path}`,
+      {
+        method: 'POST',
+        headers,
+        body: canonicalJson(payload),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      },
+      path,
+    );
+    const data = (await response.json()) as Record<string, any>;
+    const rawSteps = Array.isArray(data.steps) ? data.steps : [];
+    return {
+      originalLatex: String(data.original_latex ?? req.expression),
+      finalAnswerLatex: String(data.final_answer_latex ?? ''),
+      steps: rawSteps.map((s: Record<string, any>, idx: number) => ({
+        stepNumber: Number(s.step_number ?? idx + 1),
+        expressionLatex: String(s.expression_latex ?? ''),
+        ruleApplied: String(s.rule_applied ?? ''),
+      })),
+      operation: String(data.operation ?? req.operation ?? 'solve'),
+    };
+  }
+
+  public async analyzeGraph(req: {
+    expression: string;
+    variable?: string;
+    xMin?: number;
+    xMax?: number;
+    yMin?: number;
+    yMax?: number;
+    tangentAtX?: number | null;
+    correlationId: string;
+  }): Promise<{
+    equationLatex: string;
+    normalizedExpression: string;
+    xIntercepts: Array<{ x: number; y: number }>;
+    yIntercept: { x: number; y: number } | null;
+    vertices: Array<{ x: number; y: number }>;
+    axisOfSymmetry: string | null;
+    derivativeLatex: string;
+    tangentEquation: string | null;
+    viewport: Record<string, number>;
+  }> {
+    const path = '/v1/math/analyze-graph';
+    const payload: Record<string, unknown> = {
+      expression: req.expression,
+      variable: req.variable ?? 'x',
+      x_min: req.xMin ?? -10,
+      x_max: req.xMax ?? 10,
+      y_min: req.yMin ?? -10,
+      y_max: req.yMax ?? 10,
+    };
+    if (req.tangentAtX !== undefined && req.tangentAtX !== null) {
+      payload.tangent_at_x = req.tangentAtX;
+    }
+    const headers = this.authService.signOutboundHeaders({
+      method: 'POST',
+      path,
+      body: payload,
+      correlationId: req.correlationId,
+    });
+    headers['Content-Type'] = 'application/json';
+    const response = await this.performFetch(
+      `${this.baseUrl}${path}`,
+      {
+        method: 'POST',
+        headers,
+        body: canonicalJson(payload),
+        signal: AbortSignal.timeout(this.timeoutMs),
+      },
+      path,
+    );
+    const data = (await response.json()) as Record<string, any>;
+    return {
+      equationLatex: String(data.equation_latex ?? req.expression),
+      normalizedExpression: String(data.normalized_expression ?? req.expression),
+      xIntercepts: Array.isArray(data.x_intercepts) ? data.x_intercepts : [],
+      yIntercept: data.y_intercept ?? null,
+      vertices: Array.isArray(data.vertices) ? data.vertices : [],
+      axisOfSymmetry:
+        typeof data.axis_of_symmetry === 'string' ? data.axis_of_symmetry : null,
+      derivativeLatex: String(data.derivative_latex ?? ''),
+      tangentEquation:
+        typeof data.tangent_equation === 'string' ? data.tangent_equation : null,
+      viewport:
+        data.viewport && typeof data.viewport === 'object' ? data.viewport : {},
+    };
+  }
+
   private async performFetch(
     url: string,
     init: RequestInit,

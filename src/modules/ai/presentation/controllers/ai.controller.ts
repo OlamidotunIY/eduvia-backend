@@ -22,7 +22,9 @@ import {
   type CurrentUserPayload,
   type OrganizationAuthorizationDTO,
 } from '@modules/shared';
+import { randomUUID } from 'node:crypto';
 import { AiService } from '../services/ai.service';
+import { EduviaAiClientService } from '../../infrastructure/services/eduvia-ai-client.service';
 import {
   GenerateQuestionsRequestDto,
   GenerateNextLessonSuggestionRequestDto,
@@ -34,7 +36,10 @@ import { OrganizationPermission } from '../../../org/domain';
 @Controller('ai')
 @UseGuards(AuthGuard, OrganizationPermissionGuard, AiQuotaGuard)
 export class AiController {
-  constructor(private readonly aiService: AiService) {}
+  constructor(
+    private readonly aiService: AiService,
+    private readonly eduviaAiClient: EduviaAiClientService,
+  ) {}
 
   private requireOrgId(orgId?: string): string {
     if (!orgId) {
@@ -140,5 +145,74 @@ export class AiController {
   @RequireOrganizationPermissions(OrganizationPermission.ANALYTICS_READ)
   async getOrgCostSummary(@Param('orgId') orgId: string) {
     return this.aiService.getCostSummary(orgId);
+  }
+
+  @Post('math/recognize')
+  @AllowWithoutAiQuota()
+  async recognizeBoardMath(
+    @Body()
+    body: {
+      strokes: Array<Array<{ x: number; y: number }>>;
+      hintText?: string | null;
+    },
+  ) {
+    return this.eduviaAiClient.recognizeMath({
+      strokes: body.strokes ?? [],
+      hintText: body.hintText ?? null,
+      correlationId: randomUUID(),
+    });
+  }
+
+  @Post('math/solve')
+  @AllowWithoutAiQuota()
+  async solveBoardMath(
+    @Body()
+    body: {
+      expression: string;
+      variable?: string;
+      operation?:
+        | 'solve'
+        | 'simplify'
+        | 'factor'
+        | 'expand'
+        | 'differentiate'
+        | 'integrate'
+        | 'stats';
+      displayMode?: 'step_by_step' | 'answer_only';
+    },
+  ) {
+    return this.eduviaAiClient.solveMath({
+      expression: body.expression,
+      variable: body.variable,
+      operation: body.operation,
+      displayMode: body.displayMode,
+      correlationId: randomUUID(),
+    });
+  }
+
+  @Post('math/analyze-graph')
+  @AllowWithoutAiQuota()
+  async analyzeBoardGraph(
+    @Body()
+    body: {
+      expression: string;
+      variable?: string;
+      xMin?: number;
+      xMax?: number;
+      yMin?: number;
+      yMax?: number;
+      tangentAtX?: number | null;
+    },
+  ) {
+    return this.eduviaAiClient.analyzeGraph({
+      expression: body.expression,
+      variable: body.variable,
+      xMin: body.xMin,
+      xMax: body.xMax,
+      yMin: body.yMin,
+      yMax: body.yMax,
+      tangentAtX: body.tangentAtX,
+      correlationId: randomUUID(),
+    });
   }
 }
