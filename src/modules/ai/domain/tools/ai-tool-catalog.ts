@@ -314,7 +314,7 @@ export const AI_READ_TOOL_CATALOG: readonly AiToolDescriptor[] = [
   {
     name: 'list_subjects',
     description:
-      'List all subjects available in the organization (with id, name, and code) so the agent can resolve subjectId automatically without ever asking the user for an internal ID.',
+      'Look up active organization subjects by course/subject code or name. Only call this when the user asks what subjects exist; for create_classroom, pass subjectCode or subjectName directly without listing all subjects first.',
     mode: 'read',
     category: AiDelegationCategory.CLASSROOM_MANAGEMENT,
     riskLevel: AiActionRiskLevel.LOW,
@@ -323,6 +323,7 @@ export const AI_READ_TOOL_CATALOG: readonly AiToolDescriptor[] = [
     parametersSchema: {
       type: 'object',
       properties: {
+        code: { type: 'string', description: 'Optional exact course/subject shortCode (e.g. MATH, MFM2P).' },
         search: { type: 'string', description: 'Optional subject name or code filter (e.g. Mathematics).' },
       },
       additionalProperties: false,
@@ -334,7 +335,7 @@ export const AI_WRITE_TOOL_CATALOG: readonly AiToolDescriptor[] = [
   {
     name: 'create_classroom',
     description:
-      'Propose creating a new classroom in the organization for the authenticated teacher. Pass subjectName (e.g. "Mathematics") or resolve subjectId via list_subjects. NEVER ask the user for an internal subjectId.',
+      'Propose creating a new classroom in the organization for the authenticated teacher. Pass subjectCode (preferred when a course/subject code is given, e.g. MATH or MFM2P) or subjectName (e.g. "Mathematics") directly — the backend resolves subjectId automatically. Do NOT call list_subjects first when the user already gave a subject name or code, and NEVER ask the user for an internal subjectId.',
     mode: 'write',
     category: AiDelegationCategory.CLASSROOM_MANAGEMENT,
     riskLevel: AiActionRiskLevel.MEDIUM,
@@ -344,6 +345,11 @@ export const AI_WRITE_TOOL_CATALOG: readonly AiToolDescriptor[] = [
       type: 'object',
       properties: {
         name: { type: 'string', minLength: 1, maxLength: 120 },
+        subjectCode: {
+          type: 'string',
+          minLength: 1,
+          description: 'Course or subject short code (e.g. MATH, MFM2P). Preferred when provided by the teacher.',
+        },
         subjectName: {
           type: 'string',
           minLength: 1,
@@ -352,7 +358,7 @@ export const AI_WRITE_TOOL_CATALOG: readonly AiToolDescriptor[] = [
         subjectId: {
           type: 'string',
           minLength: 1,
-          description: 'Optional internal subject ID from list_subjects. Omit if passing subjectName.',
+          description: 'Optional internal subject ID. Omit if passing subjectCode or subjectName.',
         },
         lessonDurationMins: { type: 'integer', minimum: 15, maximum: 300 },
         maxStudents: { type: 'integer', minimum: 1, maximum: 500 },

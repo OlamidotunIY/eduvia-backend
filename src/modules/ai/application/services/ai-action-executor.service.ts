@@ -231,11 +231,12 @@ export class AiActionExecutorService {
       case 'create_classroom':
         this.requireString(args, 'name');
         if (
+          !(typeof args.subjectCode === 'string' && args.subjectCode.trim()) &&
           !(typeof args.subjectId === 'string' && args.subjectId.trim()) &&
           !(typeof args.subjectName === 'string' && args.subjectName.trim())
         ) {
           throw new BadRequestException(
-            'Either subjectName or subjectId is required to create a classroom.',
+            'Either subjectCode, subjectName, or subjectId is required to create a classroom.',
           );
         }
         this.requirePositiveInt(args, 'lessonDurationMins');
@@ -443,26 +444,85 @@ export class AiActionExecutorService {
     return lesson;
   }
 
+  private parseWeekdayNumber(raw: unknown): number {
+    if (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw <= 6) {
+      return raw;
+    }
+    const normalized = String(raw ?? '').trim().toUpperCase();
+    if (/^[0-6]$/.test(normalized)) {
+      return Number(normalized);
+    }
+    const map: Record<string, number> = {
+      SUNDAY: 0,
+      SUN: 0,
+      MONDAY: 1,
+      MON: 1,
+      TUESDAY: 2,
+      TUE: 2,
+      TUES: 2,
+      WEDNESDAY: 3,
+      WED: 3,
+      THURSDAY: 4,
+      THU: 4,
+      THUR: 4,
+      THURS: 4,
+      FRIDAY: 5,
+      FRI: 5,
+      SATURDAY: 6,
+      SAT: 6,
+    };
+    if (normalized in map) {
+      return map[normalized];
+    }
+    throw new BadRequestException(
+      `Invalid weekday '${String(raw)}'. Expected 0-6 or weekday name (e.g. THURSDAY, SATURDAY).`,
+    );
+  }
+
   private async resolveOrganizationSubjectId(
     orgId: string,
     args: Record<string, any>,
   ): Promise<string> {
+    const rawCode =
+      typeof args.subjectCode === 'string' ? args.subjectCode.trim() : '';
     const rawId =
       typeof args.subjectId === 'string' ? args.subjectId.trim() : '';
     const rawName =
       typeof args.subjectName === 'string' ? args.subjectName.trim() : '';
 
     if (this.prisma) {
+      // 1. Direct fast lookup by PlatformSubject shortCode if subjectCode is provided
+      if (rawCode) {
+        const platformMatch = await this.prisma.platformSubject.findFirst({
+          where: {
+            OR: [
+              { shortCode: rawCode },
+              { shortCode: rawCode.toUpperCase() },
+              { slug: rawCode.toLowerCase() },
+            ],
+            isActive: true,
+          },
+          select: { id: true },
+        });
+        if (platformMatch) {
+          const orgMatch = await this.prisma.organizationSubject.findFirst({
+            where: { orgId, platformSubjectId: platformMatch.id, isActive: true },
+            select: { id: true },
+          });
+          if (orgMatch) return orgMatch.id;
+        }
+      }
+
       const subjects = await this.prisma.organizationSubject.findMany({
         where: { orgId, isActive: true },
-        select: { id: true, name: true },
+        select: { id: true, name: true, platformSubjectId: true },
       });
 
       if (rawId && subjects.some((s) => s.id === rawId)) {
         return rawId;
       }
 
-      const query = (rawName || rawId).toLowerCase();
+      const query = (rawCode || rawName || rawId).toLowerCase();
       if (query) {
         const exact = subjects.find((s) => s.name.toLowerCase() === query);
         if (exact) return exact.id;
@@ -477,7 +537,7 @@ export class AiActionExecutorService {
 
     if (rawId) return rawId;
     throw new BadRequestException(
-      `Could not find an active subject matching '${rawName || rawId}' in this organization.`,
+      `Could not find an active subject matching '${rawCode || rawName || rawId}' in this organization.`,
     );
   }
 
@@ -490,6 +550,13 @@ export class AiActionExecutorService {
       scope.orgId,
       args,
     );
+    const parsedDaysOfWeek = Array.from(
+      new Set(
+        (args.recurrenceDaysOfWeek as unknown[]).map((d) =>
+          this.parseWeekdayNumber(d),
+        ),
+      ),
+    );
     const classroomId = await this.commandBus.execute(
       new CreateClassroomCommand({
         orgId: scope.orgId,
@@ -501,9 +568,7 @@ export class AiActionExecutorService {
           args.maxStudents !== undefined
             ? this.requirePositiveInt(args, 'maxStudents')
             : undefined,
-        recurrenceDaysOfWeek: args.recurrenceDaysOfWeek.map((d: any) =>
-          Number(d),
-        ),
+        recurrenceDaysOfWeek: parsedDaysOfWeek,
         recurrenceStartTime: this.requireString(args, 'recurrenceStartTime'),
         recurrenceTimezone: this.requireString(args, 'recurrenceTimezone'),
         recurrenceIntervalWeeks:
