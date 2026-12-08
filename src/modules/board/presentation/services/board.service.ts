@@ -428,6 +428,7 @@ export class BoardService {
         boardId,
         canvasState: {
           strokes: Array.isArray(dto.strokes) ? dto.strokes : [],
+          ...(Array.isArray(dto.objects) ? { objects: dto.objects } : {}),
           surfaceStyle: dto.surfaceStyle,
           boardBgColor: dto.boardBgColor,
           notebookWidthMode: dto.notebookWidthMode,
