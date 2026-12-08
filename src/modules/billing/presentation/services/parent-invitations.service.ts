@@ -27,7 +27,7 @@ import {
   ParentInvitationBillingIntervalDto,
   ParentInvitationCheckoutIntentDto,
   ParentInvitationPricingModeDto,
-} from '../dto';
+} from '../dto/parent-invitation.dto';
 
 const INTERVAL_WEEKS_MULTIPLIER: Record<string, number> = {
   monthly: 4,
