@@ -1,3 +1,8 @@
+jest.mock('@nestjs/swagger', () => ({
+  ApiProperty: () => () => {},
+  ApiPropertyOptional: () => () => {},
+}));
+
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
 import { EnrollStudentCommand } from '../../classroom/application/commands/enroll-student/enroll-student.command';
