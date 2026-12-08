@@ -205,7 +205,7 @@ export class TeacherAiController {
     @Param('organizationId') paramOrgId: string,
     @CurrentOrganizationId() currentOrgId: string | undefined,
     @CurrentUser() user: CurrentUserPayload,
-    @Query('status') status?: AiConversationStatus,
+    @Query('status') status?: AiConversationStatus | 'ALL',
     @Query('limit', new ParseIntPipe({ optional: true })) limit?: number,
     @Query('offset', new ParseIntPipe({ optional: true })) offset?: number,
   ): Promise<ListAiConversationsResult> {
@@ -213,12 +213,14 @@ export class TeacherAiController {
     const teacherId = user.userId || user.sub;
     const boundedLimit = Math.min(Math.max(limit ?? 20, 1), 100);
     const boundedOffset = Math.max(offset ?? 0, 0);
+    const effectiveStatus =
+      status === 'ALL' ? undefined : (status ?? AiConversationStatus.ACTIVE);
 
     return this.queryBus.execute(
       new ListAiConversationsQuery(
         orgId,
         teacherId,
-        status,
+        effectiveStatus,
         boundedLimit,
         boundedOffset,
       ),
@@ -453,36 +455,41 @@ export class TeacherAiController {
 
       if (donePayload && typeof donePayload.assistant_message === 'string') {
         const outOfScope = Boolean(donePayload.out_of_scope);
+        const interrupted = Boolean(donePayload.interrupted);
         const usage = (donePayload.usage ?? {}) as Record<string, any>;
         const totalTokens =
           typeof usage.total_tokens === 'number' ? usage.total_tokens : 0;
 
         const [, , consumedQuota] = await Promise.all([
-          this.commandBus.execute(
-            new AppendAiMessageCommand(
-              prepared.conversationId,
-              orgId,
-              teacherId,
-              AiMessageRole.ASSISTANT,
-              donePayload.assistant_message,
-              inputMode,
-              {
-                citations: donePayload.citations ?? [],
-                proposalsCreated: donePayload.proposals_created ?? [],
-                toolExecutionsSummary:
-                  donePayload.tool_executions_summary ?? [],
-                usage: donePayload.usage ?? {},
-                provider: donePayload.provider,
-                model: donePayload.model,
-                finishReason: donePayload.finish_reason,
-                outOfScope,
-                correlationId: prepared.correlationId,
-              },
-              typeof donePayload.summary_update === 'string'
-                ? donePayload.summary_update
-                : undefined,
-            ),
-          ),
+          !interrupted &&
+          typeof donePayload.assistant_message === 'string' &&
+          donePayload.assistant_message.trim()
+            ? this.commandBus.execute(
+                new AppendAiMessageCommand(
+                  prepared.conversationId,
+                  orgId,
+                  teacherId,
+                  AiMessageRole.ASSISTANT,
+                  donePayload.assistant_message,
+                  inputMode,
+                  {
+                    citations: donePayload.citations ?? [],
+                    proposalsCreated: donePayload.proposals_created ?? [],
+                    toolExecutionsSummary:
+                      donePayload.tool_executions_summary ?? [],
+                    usage: donePayload.usage ?? {},
+                    provider: donePayload.provider,
+                    model: donePayload.model,
+                    finishReason: donePayload.finish_reason,
+                    outOfScope,
+                    correlationId: prepared.correlationId,
+                  },
+                  typeof donePayload.summary_update === 'string'
+                    ? donePayload.summary_update
+                    : undefined,
+                ),
+              )
+            : Promise.resolve(null),
           this.commandBus.execute(
             new RecordAiTurnAuditCommand(
               orgId,
@@ -705,10 +712,10 @@ export class TeacherAiController {
       }
 
       if (doneEvent) {
+        const rawAssistantMsg =
+          doneEvent.assistant_message ?? doneEvent.assistantMessage;
         const assistantMessage =
-          typeof doneEvent.assistantMessage === 'string'
-            ? doneEvent.assistantMessage.trim()
-            : '';
+          typeof rawAssistantMsg === 'string' ? rawAssistantMsg.trim() : '';
         if (assistantMessage) {
           await this.commandBus.execute(
             new AppendAiMessageCommand(
@@ -720,11 +727,21 @@ export class TeacherAiController {
               AiInputMode.TEXT,
               {
                 correlationId,
-                toolExecutions: doneEvent.toolExecutions ?? [],
+                citations: doneEvent.citations ?? [],
+                toolExecutionsSummary:
+                  doneEvent.tool_executions_summary ??
+                  doneEvent.toolExecutions ??
+                  [],
                 interrupts: doneEvent.interrupts ?? [],
                 usage: doneEvent.usage ?? null,
+                provider: doneEvent.provider,
+                model: doneEvent.model,
+                finishReason: doneEvent.finish_reason,
                 resumedDecision: dto.decision,
               },
+              typeof doneEvent.summary_update === 'string'
+                ? doneEvent.summary_update
+                : undefined,
             ),
           );
         }
