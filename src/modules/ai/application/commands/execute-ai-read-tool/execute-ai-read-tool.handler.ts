@@ -1,13 +1,14 @@
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
-import { ForbiddenException } from '@nestjs/common';
+import { ForbiddenException, Optional } from '@nestjs/common';
 import { v4 as uuidv4 } from 'uuid';
 import {
   AiAuditEventType,
   AiAuditLog,
   AiAuditOutcome,
+  findAiToolDescriptor,
   IAiAuditLogRepository,
 } from '../../../domain';
-import { AiToolGatewayService } from '../../services';
+import { AiActionExecutorService, AiToolGatewayService } from '../../services';
 import { ExecuteAiReadToolCommand } from './execute-ai-read-tool.command';
 
 export interface ExecuteAiReadToolResult {
@@ -25,23 +26,35 @@ export class ExecuteAiReadToolHandler
   constructor(
     private readonly toolGateway: AiToolGatewayService,
     private readonly auditLogRepository: IAiAuditLogRepository,
+    @Optional()
+    private readonly actionExecutor?: AiActionExecutorService,
   ) {}
 
   public async execute(
     command: ExecuteAiReadToolCommand,
   ): Promise<ExecuteAiReadToolResult> {
     const executionId = command.idempotencyKey || uuidv4();
+    const scope = {
+      orgId: command.orgId,
+      teacherId: command.teacherId,
+      livePermissions: command.livePermissions,
+    };
 
     try {
-      const data = await this.toolGateway.executeReadTool(
-        {
-          orgId: command.orgId,
-          teacherId: command.teacherId,
-          livePermissions: command.livePermissions,
-        },
-        command.toolName,
-        command.argumentsPayload,
-      );
+      const descriptor = findAiToolDescriptor(command.toolName);
+      const data =
+        descriptor?.mode === 'write' && this.actionExecutor
+          ? await this.actionExecutor.executeApprovedAction({
+              scope,
+              toolName: command.toolName,
+              arguments: command.argumentsPayload,
+              correlationId: command.correlationId,
+            })
+          : await this.toolGateway.executeReadTool(
+              scope,
+              command.toolName,
+              command.argumentsPayload,
+            );
 
       await this.auditLogRepository.save(
         AiAuditLog.record({

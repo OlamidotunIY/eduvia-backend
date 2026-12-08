@@ -661,6 +661,8 @@ export class TeacherAiController {
     req.on('close', handleClientClose);
     let reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
     const decoder = new TextDecoder();
+    let sseBuffer = '';
+    let doneEvent: Record<string, any> | null = null;
 
     try {
       const upstream = await this.aiClient.streamResumeTurn(
@@ -681,7 +683,51 @@ export class TeacherAiController {
         if (done) {
           break;
         }
-        res.write(decoder.decode(value, { stream: true }));
+        const chunkText = decoder.decode(value, { stream: true });
+        res.write(chunkText);
+        sseBuffer += chunkText;
+        let splitIndex = sseBuffer.indexOf('\n\n');
+        while (splitIndex !== -1) {
+          const frame = sseBuffer.slice(0, splitIndex);
+          sseBuffer = sseBuffer.slice(splitIndex + 2);
+          const parsedDone = this.extractDoneEvent(frame);
+          if (parsedDone) {
+            doneEvent = parsedDone;
+          }
+          splitIndex = sseBuffer.indexOf('\n\n');
+        }
+      }
+      if (sseBuffer.trim()) {
+        const parsedDone = this.extractDoneEvent(sseBuffer);
+        if (parsedDone) {
+          doneEvent = parsedDone;
+        }
+      }
+
+      if (doneEvent) {
+        const assistantMessage =
+          typeof doneEvent.assistantMessage === 'string'
+            ? doneEvent.assistantMessage.trim()
+            : '';
+        if (assistantMessage) {
+          await this.commandBus.execute(
+            new AppendAiMessageCommand(
+              conversationId,
+              orgId,
+              teacherId,
+              AiMessageRole.ASSISTANT,
+              assistantMessage,
+              AiInputMode.TEXT,
+              {
+                correlationId,
+                toolExecutions: doneEvent.toolExecutions ?? [],
+                interrupts: doneEvent.interrupts ?? [],
+                usage: doneEvent.usage ?? null,
+                resumedDecision: dto.decision,
+              },
+            ),
+          );
+        }
       }
     } catch (error) {
       if (!upstreamAbort.signal.aborted && !res.writableEnded) {
