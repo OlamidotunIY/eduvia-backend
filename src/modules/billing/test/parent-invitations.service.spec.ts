@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
-import { EnrollStudentCommand } from '@modules/classroom/application/commands/enroll-student/enroll-student.command';
+import { EnrollStudentCommand } from '../../classroom/application/commands/enroll-student/enroll-student.command';
 import { ParentInvitationsService } from '../presentation/services/parent-invitations.service';
 import {
   ParentInvitationBillingIntervalDto,
