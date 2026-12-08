@@ -3,6 +3,7 @@ import { CqrsModule } from '@nestjs/cqrs';
 import { BullModule } from '@nestjs/bullmq';
 import { ConfigModule } from '@nestjs/config';
 import { IBillingQueryPort } from '@modules/shared';
+import { NotificationsModule } from '@modules/notifications/notifications.module';
 
 // Domain Ports & Repositories
 import {
@@ -52,12 +53,14 @@ import { QUERY_HANDLERS } from './application/queries';
 import {
   OrgBillingController,
   OrgPayoutsController,
+  ParentInvitationsController,
   SubscriptionsController,
   WebhooksController,
 } from './presentation/controllers';
 import {
   BillingService,
   OrgPayoutsService,
+  ParentInvitationsService,
   StripeWebhookService,
 } from './presentation/services';
 
@@ -65,6 +68,7 @@ import {
   imports: [
     CqrsModule,
     ConfigModule,
+    NotificationsModule,
     BullModule.registerQueue({
       name: 'billing-events',
     }),
@@ -72,6 +76,7 @@ import {
   controllers: [
     OrgBillingController,
     OrgPayoutsController,
+    ParentInvitationsController,
     SubscriptionsController,
     WebhooksController,
   ],
@@ -79,6 +84,7 @@ import {
     // Presentation Service
     BillingService,
     OrgPayoutsService,
+    ParentInvitationsService,
     StripeWebhookService,
     LedgerService,
 

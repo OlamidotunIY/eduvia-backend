@@ -1,0 +1,139 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Post,
+  Query,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  AuthGuard,
+  CurrentUser,
+  type CurrentUserPayload,
+} from '@modules/shared';
+import {
+  CompleteParentInvitationDto,
+  CreateParentInvitationDto,
+  ParentInvitationCheckoutIntentDto,
+} from '../dto';
+import { ParentInvitationsService } from '../services/parent-invitations.service';
+
+@ApiTags('Parent Enrollment Invitations')
+@Controller()
+export class ParentInvitationsController {
+  constructor(
+    private readonly parentInvitationsService: ParentInvitationsService,
+  ) {}
+
+  @Post('orgs/:orgId/parent-invitations')
+  @UseGuards(AuthGuard)
+  @ApiOperation({
+    summary: 'Create and email a direct enrollment invitation to a parent',
+  })
+  async createInvitation(
+    @Param('orgId') orgId: string,
+    @CurrentUser() user: CurrentUserPayload,
+    @Body() dto: CreateParentInvitationDto,
+  ) {
+    return this.parentInvitationsService.createInvitation(
+      orgId,
+      user.userId,
+      dto,
+    );
+  }
+
+  @Get('orgs/:orgId/parent-invitations')
+  @UseGuards(AuthGuard)
+  @ApiOperation({
+    summary: 'List parent enrollment invitations for an organization',
+  })
+  async listOrgInvitations(
+    @Param('orgId') orgId: string,
+    @CurrentUser() user: CurrentUserPayload,
+    @Query('status') status?: string,
+    @Query('classroomId') classroomId?: string,
+  ) {
+    return this.parentInvitationsService.listOrgInvitations(
+      orgId,
+      user.userId,
+      { status, classroomId },
+    );
+  }
+
+  @Post('orgs/:orgId/parent-invitations/:invitationId/resend')
+  @UseGuards(AuthGuard)
+  @ApiOperation({
+    summary: 'Rotate token, extend expiry, and resend a parent invitation email',
+  })
+  async resendInvitation(
+    @Param('orgId') orgId: string,
+    @Param('invitationId') invitationId: string,
+    @CurrentUser() user: CurrentUserPayload,
+  ) {
+    return this.parentInvitationsService.resendInvitation(
+      orgId,
+      invitationId,
+      user.userId,
+    );
+  }
+
+  @Post('orgs/:orgId/parent-invitations/:invitationId/revoke')
+  @UseGuards(AuthGuard)
+  @ApiOperation({ summary: 'Revoke a pending parent enrollment invitation' })
+  async revokeInvitation(
+    @Param('orgId') orgId: string,
+    @Param('invitationId') invitationId: string,
+    @CurrentUser() user: CurrentUserPayload,
+  ) {
+    return this.parentInvitationsService.revokeInvitation(
+      orgId,
+      invitationId,
+      user.userId,
+    );
+  }
+
+  @Get('public/parent-invitations/:token')
+  @ApiOperation({
+    summary: 'Public preview of a parent enrollment invitation by token',
+  })
+  async getPublicPreview(@Param('token') token: string) {
+    return this.parentInvitationsService.getPublicPreview(token);
+  }
+
+  @Post('parent-invitations/:token/checkout-intent')
+  @UseGuards(AuthGuard)
+  @ApiOperation({
+    summary: 'Create a Stripe tuition checkout intent for a paid parent invitation',
+  })
+  async createCheckoutIntent(
+    @Param('token') token: string,
+    @CurrentUser() user: CurrentUserPayload,
+    @Body() dto: ParentInvitationCheckoutIntentDto,
+  ) {
+    return this.parentInvitationsService.createCheckoutIntent(
+      token,
+      user.userId,
+      dto,
+    );
+  }
+
+  @Post('parent-invitations/:token/complete')
+  @UseGuards(AuthGuard)
+  @ApiOperation({
+    summary:
+      'Complete a parent enrollment invitation, activating tuition and auto-enrolling the child in the assigned classroom',
+  })
+  async completeInvitation(
+    @Param('token') token: string,
+    @CurrentUser() user: CurrentUserPayload,
+    @Body() dto: CompleteParentInvitationDto,
+  ) {
+    return this.parentInvitationsService.completeInvitation(
+      token,
+      user.userId,
+      dto,
+    );
+  }
+}

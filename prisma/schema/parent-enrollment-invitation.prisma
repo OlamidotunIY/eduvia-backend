@@ -1,0 +1,59 @@
+enum ParentInvitationStatus {
+  pending
+  accepted
+  expired
+  revoked
+}
+
+enum ParentInvitationPricingMode {
+  existing_plan
+  custom_price
+  waived_offline
+}
+
+model ParentEnrollmentInvitation {
+  id                     String                      @id
+  orgId                  String                      @map("org_id")
+  inviterUserId          String                      @map("inviter_user_id")
+  inviteeEmail           String                      @map("invitee_email")
+  inviteeName            String?                     @map("invitee_name")
+  studentNameHint        String?                     @map("student_name_hint")
+
+  // Academic placement (classroom is always attached so completion auto-enrolls)
+  subjectId              String                      @map("subject_id")
+  classroomId            String                      @map("classroom_id")
+
+  // Commercial offer snapshot
+  pricingMode            ParentInvitationPricingMode @default(custom_price) @map("pricing_mode")
+  planId                 String?                     @map("plan_id")
+  priceAmount            Int                         @default(0) @map("price_amount")
+  currency               String                      @default("USD")
+  billingInterval        BillingInterval             @default(monthly) @map("billing_interval")
+  lessonsPerWeek         Int                         @default(2) @map("lessons_per_week")
+  lessonsPerInterval     Int                         @default(8) @map("lessons_per_interval")
+  selectedFormat         String                      @default("one_on_one") @map("selected_format")
+  personalNote           String?                     @db.Text @map("personal_note")
+
+  // Security & lifecycle
+  tokenHash              String                      @unique @map("token_hash")
+  status                 ParentInvitationStatus      @default(pending)
+  expiresAt              DateTime                    @map("expires_at")
+  sentAt                 DateTime                    @default(now()) @map("sent_at")
+  lastResentAt           DateTime?                   @map("last_resent_at")
+  acceptedAt             DateTime?                   @map("accepted_at")
+  revokedAt              DateTime?                   @map("revoked_at")
+
+  // Conversion references
+  acceptedByParentUserId String?                     @map("accepted_by_parent_user_id")
+  enrolledStudentId      String?                     @map("enrolled_student_id")
+  subscriptionId         String?                     @map("subscription_id")
+  enrollmentId           String?                     @map("enrollment_id")
+
+  createdAt              DateTime                    @default(now()) @map("created_at")
+  updatedAt              DateTime                    @updatedAt @map("updated_at")
+
+  @@index([orgId, status])
+  @@index([inviteeEmail, status])
+  @@index([classroomId])
+  @@map("parent_enrollment_invitations")
+}

@@ -100,6 +100,7 @@ import { NotificationsGateway } from './presentation/gateways/notifications.gate
   exports: [
     INotificationsQueryPort,
     INotificationRepository,
+    IEmailNotificationPort,
     NotificationsGateway,
   ],
 })
