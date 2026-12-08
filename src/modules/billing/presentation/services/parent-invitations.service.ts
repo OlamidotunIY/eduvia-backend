@@ -12,7 +12,7 @@ import { CommandBus } from '@nestjs/cqrs';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { PrismaService } from '@modules/shared';
 import { EnrollStudentCommand } from '../../../classroom/application/commands/enroll-student/enroll-student.command';
-import { IEmailNotificationPort } from '@modules/notifications/domain/ports';
+import { IEmailNotificationPort } from '../../../notifications/domain/ports';
 import {
   BillingInterval,
   EnrollmentAcquisitionSource,

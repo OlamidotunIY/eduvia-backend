@@ -3,7 +3,7 @@ import { CqrsModule } from '@nestjs/cqrs';
 import { BullModule } from '@nestjs/bullmq';
 import { ConfigModule } from '@nestjs/config';
 import { IBillingQueryPort } from '@modules/shared';
-import { NotificationsModule } from '@modules/notifications/notifications.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 // Domain Ports & Repositories
 import {
