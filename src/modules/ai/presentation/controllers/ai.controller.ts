@@ -152,12 +152,14 @@ export class AiController {
   async recognizeBoardMath(
     @Body()
     body: {
-      strokes: Array<Array<{ x: number; y: number }>>;
+      strokes?: Array<Record<string, unknown>>;
+      imageBase64?: string | null;
       hintText?: string | null;
     },
   ) {
     return this.eduviaAiClient.recognizeMath({
       strokes: body.strokes ?? [],
+      imageBase64: body.imageBase64 ?? null,
       hintText: body.hintText ?? null,
       correlationId: randomUUID(),
     });

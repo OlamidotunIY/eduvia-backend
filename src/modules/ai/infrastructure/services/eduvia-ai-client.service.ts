@@ -612,17 +612,28 @@ export class EduviaAiClientService {
   }
 
   public async recognizeMath(req: {
-    strokes: Array<Array<{ x: number; y: number }>>;
+    strokes?: Array<Record<string, unknown>>;
+    imageBase64?: string | null;
     hintText?: string | null;
     correlationId: string;
   }): Promise<{
     recognizedLatex: string;
+    category:
+      | 'math'
+      | 'chemistry'
+      | 'physics'
+      | 'english'
+      | 'diagram'
+      | 'unknown';
+    canPlotGraph: boolean;
+    suggestedOperations: string[];
     confidence: number;
     needsTeacherConfirmation: boolean;
   }> {
     const path = '/v1/math/recognize';
     const payload: Record<string, unknown> = {
-      strokes: req.strokes,
+      strokes: req.strokes ?? [],
+      image_base64: req.imageBase64 ?? null,
       hint_text: req.hintText ?? null,
     };
     const headers = this.authService.signOutboundHeaders({
@@ -645,6 +656,17 @@ export class EduviaAiClientService {
     const data = (await response.json()) as Record<string, any>;
     return {
       recognizedLatex: String(data.recognized_latex ?? ''),
+      category: (data.category ?? 'unknown') as
+        | 'math'
+        | 'chemistry'
+        | 'physics'
+        | 'english'
+        | 'diagram'
+        | 'unknown',
+      canPlotGraph: Boolean(data.can_plot_graph ?? false),
+      suggestedOperations: Array.isArray(data.suggested_operations)
+        ? data.suggested_operations.map(String)
+        : [],
       confidence: Number(data.confidence ?? 0),
       needsTeacherConfirmation: Boolean(data.needs_teacher_confirmation ?? true),
     };
