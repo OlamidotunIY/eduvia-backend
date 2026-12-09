@@ -43,6 +43,31 @@ const INTERVAL_DAYS: Record<string, number> = {
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+export interface OrgParentDirectoryItem {
+  parentUserId: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  avatarUrl: string | null;
+  phoneNumber: string | null;
+  activeSubscriptionsCount: number;
+  totalSubscriptionsCount: number;
+  children: Array<{
+    studentId: string;
+    firstName: string;
+    lastName: string;
+    gradeLevel: string | null;
+    enrollments: Array<{
+      enrollmentId: string;
+      classroomId: string;
+      classroomName: string;
+      subjectName: string;
+      status: string;
+    }>;
+  }>;
+  joinedAt: Date;
+}
+
 export interface ParentInvitationSummaryView {
   id: string;
   orgId: string;
@@ -496,6 +521,155 @@ export class ParentInvitationsService {
       inviteUrl,
       emailSent,
     };
+  }
+
+  async listOrgParents(
+    orgId: string,
+    actorUserId: string,
+  ): Promise<OrgParentDirectoryItem[]> {
+    await this.ensureOrgMembershipOrThrow(orgId, actorUserId);
+
+    // Gather all parent IDs from subscriptions, accepted invitations, and enrolled students in this org
+    const [subscriptions, enrollments] = await Promise.all([
+      this.prisma.parentSubscription.findMany({
+        where: { orgId },
+        orderBy: { createdAt: 'desc' },
+      }),
+      this.prisma.studentEnrollment.findMany({
+        where: { orgId },
+        include: { classroom: true },
+        orderBy: { enrolledAt: 'desc' },
+      }),
+    ]);
+
+    const enrolledStudentIds = [
+      ...new Set([
+        ...subscriptions.map((s) => s.studentId),
+        ...enrollments.map((e) => e.studentId),
+      ]),
+    ];
+
+    const studentProfiles =
+      enrolledStudentIds.length > 0
+        ? await this.prisma.studentProfile.findMany({
+            where: { id: { in: enrolledStudentIds } },
+          })
+        : [];
+
+    const parentIds = [
+      ...new Set([
+        ...subscriptions.map((s) => s.parentId),
+        ...studentProfiles.map((sp) => sp.parentId),
+      ]),
+    ];
+
+    if (parentIds.length === 0) {
+      return [];
+    }
+
+    const subjectIds = [
+      ...new Set(
+        enrollments
+          .map((e) => e.classroom?.subjectId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ];
+
+    const [parentUsers, parentProfiles, studentUsers, subjects] =
+      await Promise.all([
+        this.prisma.user.findMany({
+          where: { id: { in: parentIds } },
+          select: {
+            id: true,
+            firstName: true,
+            lastName: true,
+            email: true,
+            image: true,
+            createdAt: true,
+          },
+        }),
+        this.prisma.parentProfile.findMany({
+          where: { userId: { in: parentIds } },
+          select: { userId: true, phoneNumber: true },
+        }),
+        enrolledStudentIds.length > 0
+          ? this.prisma.user.findMany({
+              where: { id: { in: enrolledStudentIds } },
+              select: { id: true, firstName: true, lastName: true },
+            })
+          : Promise.resolve([]),
+        subjectIds.length > 0
+          ? this.prisma.organizationSubject.findMany({
+              where: { id: { in: subjectIds } },
+              select: { id: true, name: true },
+            })
+          : Promise.resolve([]),
+      ]);
+
+    const phoneMap = new Map(
+      parentProfiles.map((p) => [p.userId, p.phoneNumber ?? null]),
+    );
+    const studentUserMap = new Map(studentUsers.map((u) => [u.id, u]));
+    const subjectMap = new Map(subjects.map((s) => [s.id, s.name]));
+
+    const enrollmentsByStudent = new Map<
+      string,
+      Array<{
+        enrollmentId: string;
+        classroomId: string;
+        classroomName: string;
+        subjectName: string;
+        status: string;
+      }>
+    >();
+
+    for (const enr of enrollments) {
+      const list = enrollmentsByStudent.get(enr.studentId) ?? [];
+      list.push({
+        enrollmentId: enr.id,
+        classroomId: enr.classroomId,
+        classroomName: enr.classroom?.name ?? 'Classroom',
+        subjectName: enr.classroom?.subjectId
+          ? (subjectMap.get(enr.classroom.subjectId) ?? 'Subject')
+          : 'Subject',
+        status: enr.status,
+      });
+      enrollmentsByStudent.set(enr.studentId, list);
+    }
+
+    return parentUsers.map((parent) => {
+      const parentSubs = subscriptions.filter((s) => s.parentId === parent.id);
+      const activeSubs = parentSubs.filter(
+        (s) => s.status === 'active' || s.status === 'trialing',
+      );
+      const childrenProfiles = studentProfiles.filter(
+        (sp) => sp.parentId === parent.id,
+      );
+
+      const earliestSub = parentSubs[parentSubs.length - 1]?.createdAt;
+
+      return {
+        parentUserId: parent.id,
+        firstName: parent.firstName,
+        lastName: parent.lastName,
+        email: parent.email,
+        avatarUrl: parent.image ?? null,
+        phoneNumber: phoneMap.get(parent.id) ?? null,
+        activeSubscriptionsCount: activeSubs.length,
+        totalSubscriptionsCount: parentSubs.length,
+        children: childrenProfiles.map((sp) => {
+          const su = studentUserMap.get(sp.id);
+          return {
+            studentId: sp.id,
+            firstName: su?.firstName ?? 'Student',
+            lastName: su?.lastName ?? '',
+            gradeLevel: sp.gradeLevel ?? null,
+            enrollments: enrollmentsByStudent.get(sp.id) ?? [],
+          };
+        }),
+        joinedAt: earliestSub ?? parent.createdAt,
+      };
+    });
   }
 
   async listOrgInvitations(
