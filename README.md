@@ -175,101 +175,94 @@ Eduvia is composed of **11 cohesive domain modules**:
 
 ### Module 01: IAM & Authentication
 - **Modules**: `src/modules/auth`, `src/modules/user`
-- **Key Aggregates**: `AuthAccount`, `Session`, `VerificationToken`, `TwoFactorSecret`, `User`
+- **Key Aggregates**: `AuthAccount`, `Session`, `VerificationToken`, `TwoFactorSecret`, `User`, `TeacherProfile`, `UserSettings`
 - **Capabilities**:
-  - Secure credential registration and login with bcrypt hashing.
-  - Multi-device JWT sessions with refresh token rotation and revocation.
-  - Time-based One-Time Passwords (TOTP 2FA) and email verification PINs.
-  - Parent-child account linking: parents create child student profiles and set initial credentials; students activate on first login.
-  - Global authentication guard (`AuthGuard`) extracting authenticated context into `@CurrentUser()`.
+  - Secure credential registration and login with bcrypt hashing, rotating refresh-token sessions (24h access TTL), and Redis cache-miss session restoration.
+  - **Google OAuth (Web & Native)**: Full OAuth web flow with callback origin preservation plus `POST /auth/google/native` with Google ID token verification for mobile clients.
+  - Async registration onboarding handoff emitting completion events over WebSockets; pending accounts are gated to onboarding until finalized.
+  - Time-based One-Time Passwords (TOTP 2FA), email verification PINs, and user settings persistence (`/users/me/settings`).
+  - Parent-child account linking: parents create child student profiles with full credentials and username lookup; `GET` parent-students endpoints.
+  - **Portable Educator Portfolios**: `TeacherPortfolioService` and `/users/me/teacher-profile` endpoints tracking headline, bio, accomplishments, and cross-organization career statistics.
+  - Global `AuthGuard` and `OrganizationPermissionGuard` extracting authenticated context and active organization permissions into `@CurrentUser()`.
 
 ### Module 02: Organization & Marketplace
 - **Module**: `src/modules/org`
-- **Key Aggregates**: `Organization`, `OrganizationMembership`, `OrganizationPolicy`, `TeacherApplication`, `OrganizationInvitation`
+- **Key Aggregates**: `Organization`, `OrganizationMembership`, `OrganizationRole`, `OrganizationPolicy`, `TeacherApplication`, `OrganizationInvitation`
 - **Capabilities**:
-  - Tenant creation and configuration (timezone, currency, booking rules, cancellation terms).
-  - Role-based membership matrix: **Owner**, **Admin**, **Lead Teacher**, **Teacher**, **Teaching Assistant**.
-  - Teacher recruitment pipeline: applications, vetting reviews, onboarding invitations.
-  - Marketplace storefront listing: subject catalog, pricing policies, acceptance toggles for public discovery.
+  - Tenant creation, active organization persistence/switching (with real-time socket sync), and configuration (timezone, currency, booking rules, cancellation terms, multi-select `supportedCountries`, `publicContactEmail`).
+  - **Editable RBAC Roles & Permissions**: Default role provisioning (**Owner**, **Admin**, **Lead Teacher**, **Teacher**, **Teaching Assistant**), custom role editing, member counts, and a full permissions catalog enforced across org endpoints.
+  - Teacher recruitment pipeline: applications with hiring subjects, `GetMyTeacherApplications`, customizable approval workflows, and onboarding invitations.
+  - **Marketplace Storefront & Discovery**: Public marketplace listing prerequisites, cover & showcase image upload-URL endpoints, Academic FAQs, `GetMarketplaceOrganizationDetail` (hydrated with founder & educator portfolios), and public `GET /marketplace/teachers/:userId`.
 
 ### Module 03: Classroom & Scheduling
 - **Module**: `src/modules/classroom`
 - **Key Aggregates**: `Classroom`, `Lesson`, `StudentEnrollment`, `TeacherAvailability`
 - **Capabilities**:
-  - Cohort and 1-on-1 classroom management with recurring scheduling patterns (recurrence rules, day of week, interval weeks).
-  - Teacher availability management with blackout exception dates.
-  - Complete lesson lifecycle: `PENDING` → `SCHEDULED` → `LIVE` → `COMPLETED` → `MARKING` → `REPORTED` → `ARCHIVED`.
-  - Attendance and no-show accounting (Student No-Show vs. Teacher No-Show penalties).
-  - Cover teacher delegation for scheduled classes.
-  - Video meeting generation: triggers meeting creation upon entering `LIVE` status.
+  - Cohort and 1-on-1 classroom management with multi-day weekly recurrence patterns and **rolling 8-week recurrence materialization & startup reconciliation** (preventing historical backfill).
+  - Week-first bounded lesson queries, lesson origin tracking, extra lesson creation, and rescheduling commands/endpoints.
+  - Learner roster profiles, eligible learner candidate lookups, and full classroom deletion cascades (including board & ShareDB cleanup).
+  - Automatic classroom chatroom provisioning via domain events when classrooms are created.
+  - Complete lesson lifecycle: `PENDING` → `SCHEDULED` → `LIVE` → `COMPLETED` → `MARKING` → `REPORTED` → `ARCHIVED`, with attendance/no-show accounting, cover teacher delegation, and automated video meeting link generation.
 
 ### Module 04: Learning Board & Collaborative Workspace
 - **Module**: `src/modules/board`
 - **Key Aggregates**: `LearningBoard`, `BoardSection`, `BoardQuestion`, `StudentResponse`
 - **Capabilities**:
-  - Real-time collaborative canvas integrated with **ShareDB Operational Transformation (OT)**.
-  - Five distinct instructional modes:
-    - **Teach Mode**: Teacher-authoritative presentation (students observe).
-    - **Classwork Mode**: Interactive in-class exercises with independent student scratchpads.
-    - **Assignment Mode**: Timed or take-home homework questions.
-    - **Review Mode**: Collaborative post-lesson walkthrough and solution review.
-    - **Locked Mode**: View-only canvas during teacher instruction or transitions.
-  - Section management: text explanations, whiteboard figures, divider blocks, embedded questions.
-  - Direct-to-cloud signed URL generation for handwritten photo submissions (`POST /boards/:boardId/upload-url`).
+  - Real-time collaborative canvas integrated with **ShareDB Operational Transformation (OT)** and Socket.io with echo-safe `clientOpId` forwarding and classroom/org membership authorization on `board:join`.
+  - **Full Canvas & Object Persistence**: `PATCH /boards/:boardId/canvas` persists `canvasState` including freehand/smart strokes, surface styles, and structured `WhiteboardObject` items (interactive graphs, pinned states, positions, dimensions, equations, and viewports).
+  - Lazy learning board backfill on lesson lookup and cascade board/ShareDB cleanup on lesson deletion (`DeleteBoardsByLessonIds`).
+  - Instructional modes (`teach`, `classwork`, `assignment`, `review`, `locked`), enriched board questions/responses, assessment response context bridging, and direct-to-cloud signed upload URLs (`POST /boards/:boardId/upload-url`).
 
 ### Module 05: Question Bank & Assessment
 - **Module**: `src/modules/assessment`
 - **Key Aggregates**: `Question`, `Assessment`
 - **Capabilities**:
-  - Rich question repository supporting multiple item types: Multiple Choice (MCQ), Short Answer, Long Answer, Proof, Graph/Coordinate Plotting.
+  - Rich question repository supporting MCQ, Short Answer, Long Answer, Proof, and Graph/Coordinate Plotting with server-side `OrganizationPermissionGuard`, ownership enforcement, answer-key protection, and org-isolated search.
+  - Assignment record generation directly from submitted learning board work, markable assessment context, and filtered organization assessment summaries.
   - Tagging across international curriculum nodes, difficulty ratings (1–5), exam boards, and year groups.
-  - Ownership partitioning: Platform-curated global questions vs. Organization-private items.
-  - Formative and summative assessment generation with automated marking keys and rubric criteria.
 
 ### Module 06: Curriculum Graph
 - **Module**: `src/modules/curriculum`
-- **Key Aggregates**: `Curriculum`, `CurriculumNode`
+- **Key Aggregates**: `Curriculum`, `CurriculumNode`, `PlatformSubject`
 - **Capabilities**:
-  - Deep hierarchical graph modeling international educational standards (UK National Curriculum / GCSE / A-Levels, US Common Core / AP, IB Primary & Middle Years / Diploma).
-  - Materialized path traversal for instant subtree querying (`/maths/algebra/quadratics`).
-  - Leaf node validation for lesson tagging and targeted question assignment.
-  - Fast prefix search for teacher autocomplete during lesson planning.
+  - Multi-jurisdiction curriculum modeling with `gradeNumber`, `courseCode`, `educationStage`, and materialized path traversal (`/maths/algebra/quadratics`).
+  - **Official Seeded Catalogs**: Auto-bootstrap curriculum tree seeder with complete **Canada (Ontario Grade 10 Math MPM2D & MFM2P + Science)** and **Nigeria (NG-BEC & NG-SSS)** curriculum trees plus curated platform subject taxonomy (`GetPlatformSubjectsTaxonomy`).
+  - Organization-scoped curriculum overviews, grade-filtered courses, tree inspection, and cascade node deactivation.
 
 ### Module 07: Progress & Mastery Intelligence
 - **Module**: `src/modules/progress`
 - **Key Aggregates**: `LessonReport`, `MasteryRecord`, `StudentProgressProfile`
 - **Capabilities**:
-  - Mandatory post-lesson structured reports filed by teachers (learning objectives covered, homework assignments, student behavior/engagement scores).
-  - **Hybrid Mastery Engine**: Merges subjective teacher rubric ratings with objective quiz scores into an exponentially smoothed mastery score (0–100%) per curriculum node.
-  - Student mastery heatmap generation for parent and teacher portals.
-  - Continuous student churn risk detection based on attendance trends, declining mastery velocity, and overdue homework.
+  - Post-lesson structured reports with organization listing, missing-reports queries, and `parentCanView` visibility controls.
+  - **Live Database Analytics**: Real-time organization analytics snapshots with historical trends and sparklines, deterministic learning trend analytics, and org-wide student progress endpoints.
+  - **Hybrid Mastery Engine**: Combines teacher rubric ratings with objective assessment scores into exponentially smoothed mastery scores (0–100%) per curriculum node and churn risk detection.
 
-### Module 08: Notifications & Messaging
-- **Module**: `src/modules/notifications`
+### Module 08: Notifications & Real-Time Messaging
+- **Modules**: `src/modules/messaging`, `src/modules/notifications`
 - **Key Aggregates**: `Conversation`, `Message`, `Notification`
 - **Capabilities**:
-  - Real-time direct and channel messaging between teachers, parents, and students.
-  - System event notification dispatch (lesson reminders, report submissions, billing receipts).
-  - Unread badge counters synced across devices via WebSockets.
+  - Standalone `MessagingModule` with direct and auto-synced classroom chatrooms, **message emoji reactions**, **attachments**, **delivery/read status tracking**, and typing indicators over `/chat`.
+  - System event notification dispatch (`DispatchNotificationCommand`) with real-time WebSocket push alerts and live unread badge counts over `/notifications`.
   - Push notification token registry with Firebase Cloud Messaging (FCM) abstraction.
 
-### Module 09: Billing & Subscriptions
+### Module 09: Billing, Stripe & Direct Parent Invitations
 - **Module**: `src/modules/billing`
-- **Key Aggregates**: `OrgBillingAccount`, `SubscriptionPlan`, `ParentSubscription`
+- **Key Aggregates**: `OrgBillingAccount`, `SubscriptionPlan`, `ParentSubscription`, `LedgerEntry`, `ParentEnrollmentInvitation`
 - **Capabilities**:
-  - Multi-tier organization SaaS subscription plans (seat thresholds, student volume limits).
-  - Parent-to-organization lesson package subscriptions.
-  - Automated grace period enforcement and dunning logic for payment retries.
-  - Clean payment gateway abstraction (Stripe Connect / PayPal).
+  - **Full Stripe Integration (Phases 1–4)**: Checkout intents, Stripe Customer Portal, webhook reconciliation, instant platform-subscription confirmation, `past_due` auto-reconciliation, DB-synced 4-tier platform plans, AI token pack purchases, and Stripe Connect embedded sessions.
+  - **Merchant of Record Financial Ledger**: Double-entry escrow ledger (`LedgerService`), native organization payouts, prorated refunds, and weekly flexible tuition plans.
+  - **Organization-to-Parent Direct Enrollment Invitations**: End-to-end API enabling organizations to invite parents directly into classrooms with automated enrollment handoff.
+  - Auto-provisioned `OrgBillingAccount` (`EnsureOrgBillingAccount`), parent billing history, and AI quota entitlement guards.
 
-### Module 10: AI Engine
+### Module 10: AI Engine & `eduvia-ai` Orchestration
 - **Module**: `src/modules/ai`
-- **Key Aggregates**: `AIPromptTemplate`, `AIJob`
+- **Key Aggregates**: `AiConversation`, `AiMessage`, `AiActionProposal`, `AiKnowledgeDocument`, `AIJob`
 - **Capabilities**:
-  - Asynchronous AI job processing queue (`ai-events`) using BullMQ.
-  - Multi-provider LLM abstraction layer supporting OpenAI (`gpt-4o`) and Google Gemini (`gemini-2.0-flash`).
-  - Automated parent lesson report drafting: synthesizes teacher notes, questions solved, and student performance into clear progress summaries.
-  - AI question generation aligned with curriculum standards and target difficulty levels.
+  - **Teacher AI Command Center BFF**: Internal authenticated bridge to the `eduvia-ai` Python service with SSE streaming, effort controls, workspace context & file attachments, and `UiNavigationCatalog`.
+  - **LangGraph HITL Dual-Gate Approvals**: Action proposal persistence, pause/resume endpoints, and `AiActionExecutorService` executing approved write tools (`create_classroom`, `list_subjects`, board assignments, student messaging, `upsert_board_math_object`, `upsert_board_graph_object`).
+  - **Voice Dictation**: Both real-time WebSocket dictation gateway and single-shot HTTP dictation (`POST /organizations/:organizationId/ai/dictate`).
+  - **Board Math & Vision Proxy**: Exposes `POST /ai/math/recognize` (Vision `imageBase64` handwriting classification), `POST /ai/math/solve`, and `POST /ai/math/analyze-graph` backed by `eduvia-ai`.
+  - **Knowledge RAG & Quota Controls**: Knowledge document registry/ingestion pipeline, billing-gated AI turns, and structured token budget warning & exhaustion alarms.
 
 ### Module 11: Platform Administration
 - **Module**: `src/modules/platform-admin`
@@ -510,7 +503,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File ./.agents/skills/audit-modul
 
 ---
 
-## 9. Deployment & Production Operations
+## 9. Deployment, Observability & Production Operations
+
+### Observability Stack (OpenTelemetry + Prometheus + Tempo + Grafana)
+- **Self-Hosted Telemetry**: `ObservabilityService` with OpenTelemetry OTLP tracing, Prometheus metrics scraping, Grafana Tempo distributed traces, structured global exception logging (`StructuredExceptionFilter`), and Grafana dashboards (`metrics.eduvia.name.ng`).
+- **OpenAPI / Swagger**: Published Swagger contract with full DTO schemas for automated frontend SDK generation.
+
+### Infrastructure & Backups
+- **Terraform & AWS EC2/K3s**: Infrastructure-as-Code modules for AWS EC2 + K3s provisioning, Cloudflare TLS ingress, automated Prisma migrations before rollout, and scheduled AWS S3 MySQL backup containers.
 
 ### Containerization
 
