@@ -359,6 +359,35 @@ export class BoardController {
     );
   }
 
+  @Post('boards/:boardId/attendance/join')
+  async recordAttendanceJoin(
+    @Param('boardId') boardId: string,
+    @CurrentUser() user: CurrentUserPayload,
+  ) {
+    const userId = user.userId ?? user.sub;
+    const rawType = String(user.userType ?? '').toLowerCase();
+    const role: 'teacher' | 'student' =
+      rawType === 'student' || rawType === 'parent' ? 'student' : 'teacher';
+    return this.boardService.recordAttendanceJoin(boardId, { userId, role });
+  }
+
+  @Post('boards/:boardId/code-session')
+  async issueCodeSession(
+    @Param('boardId') boardId: string,
+    @Body() body: { workspaceKey?: string },
+    @CurrentUser() user: CurrentUserPayload,
+  ) {
+    const userId = user.userId ?? user.sub;
+    const rawType = String(user.userType ?? '').toLowerCase();
+    const role: 'teacher' | 'student' =
+      rawType === 'student' || rawType === 'parent' ? 'student' : 'teacher';
+    return this.boardService.issueCodeSession(
+      boardId,
+      { userId, role },
+      body?.workspaceKey || 'shared',
+    );
+  }
+
   @Post('boards/:boardId/livekit/token')
   async issueLiveKitToken(
     @Param('boardId') boardId: string,

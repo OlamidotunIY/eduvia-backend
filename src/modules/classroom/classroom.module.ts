@@ -63,6 +63,7 @@ import {
 import { ClassroomEventProcessor } from './infrastructure/messaging/listeners';
 import { ClassroomQueryAdapter } from './infrastructure/services/classroom-query.adapter';
 import { LessonArchiveScheduler } from './infrastructure/messaging/scheduler/lesson-archive.scheduler';
+import { LessonLifecycleScheduler } from './infrastructure/messaging/scheduler/lesson-lifecycle.scheduler';
 import { ClassroomMaterializerScheduler } from './infrastructure/messaging/scheduler/classroom-materializer.scheduler';
 import { ClassroomLessonMaterializer } from './application/services/classroom-lesson-materializer.service';
 import {
@@ -160,6 +161,7 @@ const repositories = [
     ClassroomLessonMaterializer,
     ClassroomMaterializerScheduler,
     LessonArchiveScheduler,
+    LessonLifecycleScheduler,
     ZoomAdapter,
     GoogleMeetAdapter,
     VideoProviderFactory,

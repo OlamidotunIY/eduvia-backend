@@ -65,6 +65,9 @@ model Lesson {
   cancelledBy     String?
   noShowAt        DateTime?
   noShowType      NoShowType?
+  teacherJoinedAt DateTime?
+  studentJoinedAt DateTime?
+  notHeldReason   String?
   startedAt       DateTime?
   completedAt     DateTime?
   markedAt        DateTime?
@@ -91,6 +94,7 @@ enum LessonStatus {
   CANCELLED
   STUDENT_NO_SHOW
   TEACHER_NO_SHOW
+  NOT_HELD
 }
 
 enum VideoProvider {

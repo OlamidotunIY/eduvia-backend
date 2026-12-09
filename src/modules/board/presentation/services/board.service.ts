@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import {
   ForbiddenException,
   Inject,
@@ -9,6 +10,7 @@ import {
   hasOrgWideAcademicManagement,
   IClassroomQueryPort,
   IOrganizationAuthorizationQueryPort,
+  PrismaService,
 } from '@modules/shared';
 import {
   ILearningBoardRepository,
@@ -76,6 +78,8 @@ export class BoardService {
     @Optional()
     @Inject(IOrganizationAuthorizationQueryPort)
     private readonly orgAuthQueryPort?: IOrganizationAuthorizationQueryPort,
+    @Optional()
+    private readonly prisma?: PrismaService,
   ) {}
 
   private async assertBoardAccess(
@@ -441,6 +445,121 @@ export class BoardService {
     );
   }
 
+  async recordAttendanceJoin(
+    boardId: string,
+    actor: { userId: string; role: 'teacher' | 'student' },
+  ): Promise<{ recorded: boolean; status?: string }> {
+    if (!this.prisma || !this.boardRepository) {
+      return { recorded: false };
+    }
+    const board = await this.boardRepository.findById(boardId);
+    if (!board) return { recorded: false };
+
+    const lesson = await this.prisma.lesson.findUnique({
+      where: { id: board.lessonId },
+      select: {
+        id: true,
+        scheduledAt: true,
+        durationMins: true,
+        status: true,
+        teacherJoinedAt: true,
+        studentJoinedAt: true,
+      },
+    });
+    if (!lesson) return { recorded: false };
+
+    const now = new Date();
+    const graceStartMs = lesson.scheduledAt.getTime() - 10 * 60_000;
+    const endMs =
+      lesson.scheduledAt.getTime() + (lesson.durationMins || 60) * 60_000;
+
+    // Early prep join before the 10-min grace window: allowed freely, does NOT start clock or record attendance
+    if (now.getTime() < graceStartMs || now.getTime() > endMs) {
+      return { recorded: false, status: lesson.status };
+    }
+
+    if (actor.role === 'teacher' && !lesson.teacherJoinedAt) {
+      await this.prisma.lesson.update({
+        where: { id: lesson.id },
+        data: { teacherJoinedAt: now },
+      });
+      return { recorded: true, status: lesson.status };
+    }
+
+    if (actor.role === 'student' && !lesson.studentJoinedAt) {
+      await this.prisma.lesson.update({
+        where: { id: lesson.id },
+        data: { studentJoinedAt: now },
+      });
+      return { recorded: true, status: lesson.status };
+    }
+
+    return { recorded: false, status: lesson.status };
+  }
+
+  async issueCodeSession(
+    boardId: string,
+    actor: { userId: string; role: 'teacher' | 'student' },
+    workspaceKey: string,
+  ): Promise<{
+    engineUrl: string;
+    workspaceId: string;
+    token: string;
+    canWrite: boolean;
+  }> {
+    const board = this.boardRepository
+      ? await this.boardRepository.findById(boardId)
+      : null;
+    if (!board) {
+      throw new LearningBoardNotFoundError({ boardId });
+    }
+
+    const safeKey = (workspaceKey || 'shared').replace(/[^a-zA-Z0-9:_-]/g, '_');
+    const workspaceId = `${board.lessonId}__${safeKey.replace(/:/g, '_')}`;
+    const canWrite =
+      actor.role === 'teacher' ||
+      safeKey.startsWith('classwork:') ||
+      safeKey.startsWith('assignment:');
+
+    const secret =
+      process.env.CODE_ENGINE_JWT_SECRET?.trim() ||
+      process.env.JWT_SECRET?.trim() ||
+      'eduvia-code-engine-dev-secret';
+
+    const header = Buffer.from(
+      JSON.stringify({ alg: 'HS256', typ: 'JWT' }),
+    ).toString('base64url');
+    const nowSec = Math.floor(Date.now() / 1000);
+    const payload = Buffer.from(
+      JSON.stringify({
+        sub: actor.userId,
+        role: actor.role,
+        canWrite,
+        workspaceId,
+        boardId,
+        lessonId: board.lessonId,
+        orgId: board.orgId,
+        workspaceKey: safeKey,
+        iat: nowSec,
+        exp: nowSec + 6 * 3600,
+      }),
+    ).toString('base64url');
+    const sig = createHmac('sha256', secret)
+      .update(`${header}.${payload}`)
+      .digest('base64url');
+
+    const engineUrl =
+      process.env.CODE_ENGINE_PUBLIC_URL?.trim() ||
+      'https://api.eduvia.name.ng/code-engine';
+
+    return {
+      engineUrl,
+      workspaceId,
+      token: `${header}.${payload}.${sig}`,
+      canWrite,
+    };
+  }
+
   async issueLiveKitToken(
     boardId: string,
     actor: { userId: string; displayName: string; role: 'teacher' | 'student' },
@@ -454,6 +573,10 @@ export class BoardService {
     if (!board) {
       throw new LearningBoardNotFoundError({ boardId });
     }
+    await this.recordAttendanceJoin(boardId, {
+      userId: actor.userId,
+      role: actor.role,
+    });
     return this.liveKitService.issueToken({
       roomName: `lesson:${board.lessonId}`,
       identity: actor.userId,
