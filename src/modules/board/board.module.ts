@@ -62,6 +62,7 @@ import {
   BoardQueryAdapter,
   BoardOtService,
   BoardStorageService,
+  LiveKitService,
 } from './infrastructure/services';
 import {
   ShareDBBackendService,
@@ -153,6 +154,7 @@ const repositories = [
     BoardService,
     BoardOtService,
     BoardStorageService,
+    LiveKitService,
     ShareDBBackendService,
     BoardDocumentService,
     ...commandHandlers,
@@ -174,6 +176,7 @@ const repositories = [
     BoardService,
     BoardOtService,
     BoardStorageService,
+    LiveKitService,
     ShareDBBackendService,
     BoardDocumentService,
     BoardGateway,

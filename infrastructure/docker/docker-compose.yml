@@ -116,6 +116,10 @@ services:
       REDIS_URL: redis://redis:6379
       ELASTICSEARCH_URL: http://elasticsearch:9200
       EDUVIA_AI_INTERNAL_URL: http://eduvia-ai:8000
+      LIVEKIT_URL: http://livekit:7880
+      LIVEKIT_PUBLIC_URL: wss://api.eduvia.name.ng/livekit
+      LIVEKIT_API_KEY: devkey
+      LIVEKIT_API_SECRET: secret
       OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4318
     ports:
       - "3000:3000"
@@ -132,6 +136,19 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
+
+  # ── LiveKit Server (Real-Time Audio / Video Classroom SFU) ─────────────────
+  livekit:
+    image: livekit/livekit-server:latest
+    container_name: eduvia-livekit
+    restart: unless-stopped
+    networks:
+      - eduvia-net
+    command: ["--dev", "--bind", "0.0.0.0"]
+    ports:
+      - "7880:7880"
+      - "7881:7881"
+      - "7882:7882/udp"
 
   # ── Grafana Tempo (OTLP Distributed Tracing) ───────────────────────────────
   tempo:

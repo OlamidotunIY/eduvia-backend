@@ -3,7 +3,12 @@
 }
 
 https://api.eduvia.name.ng {
-	reverse_proxy 127.0.0.1:3000
+	handle_path /livekit* {
+		reverse_proxy 127.0.0.1:7880
+	}
+	handle {
+		reverse_proxy 127.0.0.1:3000
+	}
 }
 
 https://app.eduvia.name.ng {

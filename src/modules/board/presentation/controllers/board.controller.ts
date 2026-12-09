@@ -358,4 +358,46 @@ export class BoardController {
       this.orgBoardActor(organizationId, user, auth),
     );
   }
+
+  @Post('boards/:boardId/livekit/token')
+  async issueLiveKitToken(
+    @Param('boardId') boardId: string,
+    @Body() body: { displayName?: string },
+    @CurrentUser() user: CurrentUserPayload,
+  ) {
+    const userId = user.userId ?? user.sub;
+    const rawType = String(user.userType ?? '').toLowerCase();
+    const role: 'teacher' | 'student' =
+      rawType === 'student' || rawType === 'parent' ? 'student' : 'teacher';
+    const displayName =
+      body?.displayName?.trim() ||
+      user.email ||
+      `User ${String(userId).slice(0, 6)}`;
+    return this.boardService.issueLiveKitToken(boardId, {
+      userId,
+      displayName,
+      role,
+    });
+  }
+
+  @Post('boards/:boardId/livekit/mute')
+  async muteLiveKitParticipant(
+    @Param('boardId') boardId: string,
+    @Body()
+    body: { targetIdentity: string; trackSid: string; muted?: boolean },
+    @CurrentUser() user: CurrentUserPayload,
+  ) {
+    return this.boardService.muteLiveKitParticipant(
+      boardId,
+      {
+        targetIdentity: body.targetIdentity,
+        trackSid: body.trackSid,
+        muted: body.muted !== false,
+      },
+      {
+        userId: user.userId ?? user.sub,
+        requiredPermissions: [OrganizationPermission.LESSONS_MANAGE],
+      },
+    );
+  }
 }

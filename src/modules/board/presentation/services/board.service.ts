@@ -50,6 +50,7 @@ import {
   GetStudentResponseQuery,
 } from '../../application/queries';
 import { BoardStorageService } from '../../infrastructure/services/board-storage.service';
+import { LiveKitService } from '../../infrastructure/services/livekit.service';
 
 export interface BoardActorContext {
   orgId?: string;
@@ -65,6 +66,8 @@ export class BoardService {
     private readonly commandBus: CommandBus,
     private readonly queryBus: QueryBus,
     private readonly storageService: BoardStorageService,
+    @Optional()
+    private readonly liveKitService?: LiveKitService,
     @Optional()
     private readonly boardRepository?: ILearningBoardRepository,
     @Optional()
@@ -436,5 +439,49 @@ export class BoardService {
         },
       }),
     );
+  }
+
+  async issueLiveKitToken(
+    boardId: string,
+    actor: { userId: string; displayName: string; role: 'teacher' | 'student' },
+  ) {
+    if (!this.liveKitService) {
+      throw new ForbiddenException('LiveKit service is not configured.');
+    }
+    const board = this.boardRepository
+      ? await this.boardRepository.findById(boardId)
+      : null;
+    if (!board) {
+      throw new LearningBoardNotFoundError({ boardId });
+    }
+    return this.liveKitService.issueToken({
+      roomName: `lesson:${board.lessonId}`,
+      identity: actor.userId,
+      name: actor.displayName || actor.userId,
+      role: actor.role,
+    });
+  }
+
+  async muteLiveKitParticipant(
+    boardId: string,
+    input: { targetIdentity: string; trackSid: string; muted: boolean },
+    context?: BoardActorContext,
+  ) {
+    await this.assertBoardAccess(boardId, context);
+    if (!this.liveKitService) {
+      throw new ForbiddenException('LiveKit service is not configured.');
+    }
+    const board = this.boardRepository
+      ? await this.boardRepository.findById(boardId)
+      : null;
+    if (!board) {
+      throw new LearningBoardNotFoundError({ boardId });
+    }
+    return this.liveKitService.muteParticipantTrack({
+      roomName: `lesson:${board.lessonId}`,
+      targetIdentity: input.targetIdentity,
+      trackSid: input.trackSid,
+      muted: input.muted,
+    });
   }
 }
