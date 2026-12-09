@@ -1,10 +1,12 @@
 import { AggregateRoot, BusinessRuleViolationError } from '@modules/shared/domain';
 import {
+  EnrollmentAcquisitionSource,
   ParentSubscriptionId,
-  SubscriptionPlanId,
   PaymentProvider,
-  SubscriptionStatus,
   PlanDiscountId,
+  SubscriptionPlanId,
+  SubscriptionStatus,
+  TuitionClassFormat,
 } from '../value-objects';
 import {
   SubscriptionCreatedEvent,
@@ -24,11 +26,20 @@ export interface ParentSubscriptionProps {
   subjectId: string;
   provider: PaymentProvider;
   providerSubscriptionId: string;
+  stripeCustomerId?: string | null;
+  acquisitionSource?: EnrollmentAcquisitionSource;
+  appliedPlatformFeeBps?: number;
+  extraLessonsPerWeek?: number;
+  selectedFormat?: TuitionClassFormat;
+  totalLessonsPerWeek?: number | null;
+  totalLessonsPerInterval?: number | null;
   status: SubscriptionStatus;
   discountId: PlanDiscountId | null;
   effectivePriceAmount: number;
   currentPeriodStart: Date;
   currentPeriodEnd: Date;
+  cancelAtPeriodEnd?: boolean;
+  latestInvoiceId?: string | null;
   cancelledAt: Date | null;
   cancelReason: string | null;
   createdAt: Date;
@@ -43,11 +54,20 @@ export class ParentSubscription extends AggregateRoot<ParentSubscriptionId> {
   private _subjectId: string;
   private _provider: PaymentProvider;
   private _providerSubscriptionId: string;
+  private _stripeCustomerId: string | null;
+  private _acquisitionSource: EnrollmentAcquisitionSource;
+  private _appliedPlatformFeeBps: number;
+  private _extraLessonsPerWeek: number;
+  private _selectedFormat: TuitionClassFormat;
+  private _totalLessonsPerWeek: number | null;
+  private _totalLessonsPerInterval: number | null;
   private _status: SubscriptionStatus;
   private _discountId: PlanDiscountId | null;
   private _effectivePriceAmount: number;
   private _currentPeriodStart: Date;
   private _currentPeriodEnd: Date;
+  private _cancelAtPeriodEnd: boolean;
+  private _latestInvoiceId: string | null;
   private _cancelledAt: Date | null;
   private _cancelReason: string | null;
   private _createdAt: Date;
@@ -62,11 +82,21 @@ export class ParentSubscription extends AggregateRoot<ParentSubscriptionId> {
     this._subjectId = props.subjectId;
     this._provider = props.provider;
     this._providerSubscriptionId = props.providerSubscriptionId;
+    this._stripeCustomerId = props.stripeCustomerId ?? null;
+    this._acquisitionSource =
+      props.acquisitionSource ?? EnrollmentAcquisitionSource.marketplace;
+    this._appliedPlatformFeeBps = props.appliedPlatformFeeBps ?? 3000;
+    this._extraLessonsPerWeek = props.extraLessonsPerWeek ?? 0;
+    this._selectedFormat = props.selectedFormat ?? 'group';
+    this._totalLessonsPerWeek = props.totalLessonsPerWeek ?? null;
+    this._totalLessonsPerInterval = props.totalLessonsPerInterval ?? null;
     this._status = props.status;
     this._discountId = props.discountId;
     this._effectivePriceAmount = props.effectivePriceAmount;
     this._currentPeriodStart = new Date(props.currentPeriodStart);
     this._currentPeriodEnd = new Date(props.currentPeriodEnd);
+    this._cancelAtPeriodEnd = props.cancelAtPeriodEnd ?? false;
+    this._latestInvoiceId = props.latestInvoiceId ?? null;
     this._cancelledAt = props.cancelledAt ? new Date(props.cancelledAt) : null;
     this._cancelReason = props.cancelReason;
     this._createdAt = new Date(props.createdAt);
@@ -82,6 +112,13 @@ export class ParentSubscription extends AggregateRoot<ParentSubscriptionId> {
     subjectId: string;
     provider: PaymentProvider;
     providerSubscriptionId: string;
+    stripeCustomerId?: string | null;
+    acquisitionSource?: EnrollmentAcquisitionSource;
+    appliedPlatformFeeBps?: number;
+    extraLessonsPerWeek?: number;
+    selectedFormat?: TuitionClassFormat;
+    totalLessonsPerWeek?: number | null;
+    totalLessonsPerInterval?: number | null;
     discountId?: PlanDiscountId | null;
     effectivePriceAmount: number;
     currentPeriodStart: Date;
@@ -109,11 +146,21 @@ export class ParentSubscription extends AggregateRoot<ParentSubscriptionId> {
       subjectId: props.subjectId,
       provider: props.provider,
       providerSubscriptionId: props.providerSubscriptionId,
+      stripeCustomerId: props.stripeCustomerId ?? null,
+      acquisitionSource:
+        props.acquisitionSource ?? EnrollmentAcquisitionSource.marketplace,
+      appliedPlatformFeeBps: props.appliedPlatformFeeBps ?? 3000,
+      extraLessonsPerWeek: props.extraLessonsPerWeek ?? 0,
+      selectedFormat: props.selectedFormat ?? 'group',
+      totalLessonsPerWeek: props.totalLessonsPerWeek ?? null,
+      totalLessonsPerInterval: props.totalLessonsPerInterval ?? null,
       status,
       discountId: props.discountId ?? null,
       effectivePriceAmount: props.effectivePriceAmount,
       currentPeriodStart: props.currentPeriodStart,
       currentPeriodEnd: props.currentPeriodEnd,
+      cancelAtPeriodEnd: false,
+      latestInvoiceId: null,
       cancelledAt: null,
       cancelReason: null,
       createdAt: now,
@@ -172,6 +219,42 @@ export class ParentSubscription extends AggregateRoot<ParentSubscriptionId> {
 
   public get providerSubscriptionId(): string {
     return this._providerSubscriptionId;
+  }
+
+  public get stripeCustomerId(): string | null {
+    return this._stripeCustomerId;
+  }
+
+  public get acquisitionSource(): EnrollmentAcquisitionSource {
+    return this._acquisitionSource;
+  }
+
+  public get appliedPlatformFeeBps(): number {
+    return this._appliedPlatformFeeBps;
+  }
+
+  public get extraLessonsPerWeek(): number {
+    return this._extraLessonsPerWeek;
+  }
+
+  public get selectedFormat(): TuitionClassFormat {
+    return this._selectedFormat;
+  }
+
+  public get totalLessonsPerWeek(): number | null {
+    return this._totalLessonsPerWeek;
+  }
+
+  public get totalLessonsPerInterval(): number | null {
+    return this._totalLessonsPerInterval;
+  }
+
+  public get cancelAtPeriodEnd(): boolean {
+    return this._cancelAtPeriodEnd;
+  }
+
+  public get latestInvoiceId(): string | null {
+    return this._latestInvoiceId;
   }
 
   public get status(): SubscriptionStatus {

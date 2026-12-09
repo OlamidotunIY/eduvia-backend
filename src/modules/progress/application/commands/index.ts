@@ -7,6 +7,7 @@ import { ArchiveLessonReportHandler } from './archive-lesson-report';
 import { AddReportCommentHandler } from './add-report-comment';
 import { UpdateStudentProgressSummaryHandler } from './update-student-progress-summary';
 import { GenerateOrgAnalyticsSnapshotHandler } from './generate-org-analytics-snapshot';
+import { SyncProgressEventHandler } from './sync-progress-event/sync-progress-event.handler';
 
 export * from './create-lesson-report';
 export * from './attach-ai-summary';
@@ -17,6 +18,8 @@ export * from './archive-lesson-report';
 export * from './add-report-comment';
 export * from './update-student-progress-summary';
 export * from './generate-org-analytics-snapshot';
+export * from './sync-progress-event/sync-progress-event.command';
+export * from './sync-progress-event/sync-progress-event.handler';
 
 export const COMMAND_HANDLERS = [
   CreateLessonReportHandler,
@@ -28,4 +31,5 @@ export const COMMAND_HANDLERS = [
   AddReportCommentHandler,
   UpdateStudentProgressSummaryHandler,
   GenerateOrgAnalyticsSnapshotHandler,
+  SyncProgressEventHandler,
 ];

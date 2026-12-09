@@ -9,3 +9,7 @@ https://api.eduvia.name.ng {
 https://app.eduvia.name.ng {
 	reverse_proxy 127.0.0.1:5173
 }
+
+https://metrics.eduvia.name.ng {
+	reverse_proxy 127.0.0.1:3001
+}

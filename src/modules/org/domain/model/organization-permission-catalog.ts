@@ -277,4 +277,16 @@ export const ORGANIZATION_PERMISSION_CATALOG: OrganizationPermissionDefinition[]
     category: 'Organization Management',
     description: 'Upgrade subscriptions, manage invoices and payment methods',
   },
+  {
+    id: OrganizationPermission.AI_ASSISTANT_USE,
+    name: 'Use AI assistant',
+    category: 'AI & Automation',
+    description: 'Interact with Eduvia AI tools, question generation, and lesson suggestions',
+  },
+  {
+    id: OrganizationPermission.AI_DELEGATION_MANAGE,
+    name: 'Manage AI delegation',
+    category: 'AI & Automation',
+    description: 'Configure AI tool permissions and human-approval policies',
+  },
 ];

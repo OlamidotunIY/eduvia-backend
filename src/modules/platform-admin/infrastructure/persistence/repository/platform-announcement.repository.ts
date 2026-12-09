@@ -1,4 +1,4 @@
-import { PrismaBaseRepository, PrismaService } from '@modules/shared';
+import { OutboxWakeup, PrismaBaseRepository, PrismaService } from '@modules/shared';
 import { Injectable } from '@nestjs/common';
 import {
   PlatformAnnouncement,
@@ -122,6 +122,10 @@ export class PrismaPlatformAnnouncementRepository
         });
       }
     });
+
+    if (events.length > 0) {
+      OutboxWakeup.notify();
+    }
   }
 
   public override async delete(id: PlatformAnnouncementId | string): Promise<void> {

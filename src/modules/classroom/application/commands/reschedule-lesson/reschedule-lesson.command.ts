@@ -4,6 +4,8 @@ export interface RescheduleLessonPayload {
   scheduledAt: Date;
   durationMins?: number;
   correlationId?: string;
+  actorUserId?: string;
+  enforceTeacherOwnership?: boolean;
 }
 
 export class RescheduleLessonCommand {

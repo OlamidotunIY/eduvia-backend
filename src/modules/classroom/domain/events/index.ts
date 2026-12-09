@@ -1,6 +1,7 @@
 export * from './classroom-created.event';
 export * from './classroom-paused.event';
 export * from './classroom-closed.event';
+export * from './classroom-deleted.event';
 export * from './classroom-teacher-changed.event';
 export * from './classroom-recurrence-updated.event';
 export * from './student-enrolled.event';

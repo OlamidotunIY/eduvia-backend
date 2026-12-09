@@ -5,7 +5,7 @@ import {
   CurrentUser,
   type CurrentUserPayload,
 } from '@modules/shared';
-import { CompleteUserOnboardingDto, RegisterStudentDto, UpdateUserDto } from '../dto';
+import { CompleteUserOnboardingDto, RegisterStudentDto, UpdateTeacherProfileDto, UpdateUserDto } from '../dto';
 import { UserService } from '../services';
 
 @Controller('users')
@@ -16,6 +16,21 @@ export class UserController {
   @Get('me')
   async getMe(@CurrentUser() currentUser: CurrentUserPayload) {
     return this.userService.getMe(currentUser.userId);
+  }
+
+  @UseGuards(AuthGuard)
+  @Get('me/teacher-profile')
+  async getMyTeacherProfile(@CurrentUser() currentUser: CurrentUserPayload) {
+    return this.userService.getMyTeacherProfile(currentUser.userId);
+  }
+
+  @UseGuards(AuthGuard)
+  @Patch('me/teacher-profile')
+  async updateMyTeacherProfile(
+    @CurrentUser() currentUser: CurrentUserPayload,
+    @Body() dto: UpdateTeacherProfileDto,
+  ) {
+    return this.userService.updateMyTeacherProfile(currentUser.userId, dto);
   }
 
   @UseGuards(AuthGuard)
@@ -36,6 +51,27 @@ export class UserController {
     @CorrelationId() correlationId: string,
   ) {
     return this.userService.updateProfile(currentUser.userId, dto, correlationId);
+  }
+
+  @UseGuards(AuthGuard)
+  @Get('me/settings')
+  async getMySettings(@CurrentUser() currentUser: CurrentUserPayload) {
+    return this.userService.getSettings(currentUser.userId);
+  }
+
+  @UseGuards(AuthGuard)
+  @Patch('me/settings')
+  async updateMySettings(
+    @CurrentUser() currentUser: CurrentUserPayload,
+    @Body() body: Record<string, unknown>,
+  ) {
+    return this.userService.updateSettings(currentUser.userId, body);
+  }
+
+  @UseGuards(AuthGuard)
+  @Get('parents/students')
+  async getParentStudents(@CurrentUser() currentUser: CurrentUserPayload) {
+    return this.userService.getParentStudents(currentUser.userId);
   }
 
   @UseGuards(AuthGuard)

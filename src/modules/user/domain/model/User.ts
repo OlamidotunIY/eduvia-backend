@@ -5,6 +5,7 @@ import {
   UserAlreadySuspendedError,
 } from '../errors';
 import { UserRegistrationCreatedEvent } from '../events/user-registration-created-event';
+import { StudentCredentialsAccountRequestedEvent } from '../events/student-credentials-account-requested-event';
 import { UserUpdatedEvent } from '../events/user-updated-event';
 import { OnboardingStatus } from '../value-objects/onboarding-status.vo';
 import { UserId } from '../value-objects/user-id.vo';
@@ -118,6 +119,7 @@ export class User extends AggregateRoot<UserId> {
     email: string;
     firstName: string;
     lastName: string;
+    username?: string | null;
     image?: string | null;
     emailVerified?: boolean;
     timezone?: string;
@@ -135,7 +137,7 @@ export class User extends AggregateRoot<UserId> {
       firstName,
       lastName,
       email,
-      null,
+      params.username?.trim().toLowerCase() || null,
       params.image?.trim() || null,
       params.emailVerified ?? false,
       false,
@@ -294,6 +296,24 @@ export class User extends AggregateRoot<UserId> {
 
     this._emailVerified = true;
     this._updatedAt = new Date();
+  }
+
+  public requestStudentCredentialsAccount(params: {
+    passwordHash: string;
+    correlationId?: string;
+  }): void {
+    this.addDomainEvent(
+      new StudentCredentialsAccountRequestedEvent(
+        this.getId(),
+        new StudentCredentialsAccountRequestedEvent.Payload(
+          this.getId(),
+          this.email,
+          params.passwordHash,
+          'student',
+        ),
+        params.correlationId ?? this.getId(),
+      ),
+    );
   }
 
   public static reconstitute(params: {

@@ -1,10 +1,12 @@
 // use prisma-8
 
 model ParentProfile {
-  id          String   @id 
-  userId      String   @unique 
-  phoneNumber String?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  id               String   @id
+  userId           String   @unique
+  phoneNumber      String?
+  stripeCustomerId String?  @unique @map("stripe_customer_id")
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
   @@map("parent_profiles")
 }

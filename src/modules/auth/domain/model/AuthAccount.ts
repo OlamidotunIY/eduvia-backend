@@ -183,6 +183,11 @@ class AuthAccount extends AggregateRoot<AuthAccountId> {
     this.touch();
   }
 
+  public updateScope(scope: string): void {
+    this._scope = scope;
+    this.touch();
+  }
+
   public recordEmailVerified(correlationId: string, email: string): void {
     this.addDomainEvent(
       new AuthEmailVerifiedEvent(

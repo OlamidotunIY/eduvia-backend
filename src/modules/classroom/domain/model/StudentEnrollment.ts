@@ -98,11 +98,23 @@ export class StudentEnrollment extends AggregateRoot<StudentEnrollmentId> {
     this._status = EnrollmentStatus.PAUSED;
   }
 
-  public resume(): void {
+  public resume(correlationId?: string): void {
     if (this._status === EnrollmentStatus.REMOVED) {
       throw new ClassroomInvariantError('Cannot resume a removed enrollment');
     }
     this._status = EnrollmentStatus.ACTIVE;
+
+    this.addDomainEvent(
+      new StudentEnrolledInClassroomEvent(
+        this.id.value,
+        new StudentEnrolledInClassroomEvent.Payload(
+          this.classroomId,
+          this.studentId,
+          this.orgId,
+        ),
+        correlationId ?? this.id.value,
+      ),
+    );
   }
 
   public remove(correlationId?: string): void {

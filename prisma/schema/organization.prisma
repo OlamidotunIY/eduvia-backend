@@ -3,12 +3,16 @@ model Organization {
   ownerId                   String    
   name                      String
   slug                      String    @unique
-  description               String?
+  description               String?   @db.Text
   logoUrl                   String?
+  coverImageUrl             String?   @db.LongText
+  marketplaceFaqs           Json?
   websiteUrl                String?
   contactEmail              String
+  publicContactEmail        String?
   contactPhone              String?
   country                   String
+  supportedCountries        Json?
   timezone                  String
   status                    OrgStatus
   marketplaceListed         Boolean   @default(false)

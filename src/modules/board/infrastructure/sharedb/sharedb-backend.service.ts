@@ -119,7 +119,7 @@ export class ShareDBBackendService implements OnModuleInit, OnModuleDestroy {
     token?: string | null,
   ): { userId: string; orgId: string; role: string } | null {
     if (!token) {
-      if (process.env.NODE_ENV === 'test' || !process.env.JWT_SECRET) {
+      if (process.env.NODE_ENV === 'test') {
         return { userId: 'anonymous', orgId: 'test-org', role: 'teacher' };
       }
       return null;
@@ -128,13 +128,20 @@ export class ShareDBBackendService implements OnModuleInit, OnModuleDestroy {
     try {
       if (this.jwtService) {
         const payload = this.jwtService.verify(token);
+        const userId = payload.userId ?? payload.sub;
+        if (!userId) {
+          return null;
+        }
         return {
-          userId: payload.sub ?? payload.userId,
+          userId,
           orgId: payload.orgId ?? '',
-          role: payload.role ?? 'student',
+          role: payload.userType ?? payload.role ?? 'student',
         };
       }
-      return { userId: 'user-default', orgId: 'org-default', role: 'teacher' };
+      if (process.env.NODE_ENV === 'test') {
+        return { userId: 'user-default', orgId: 'org-default', role: 'teacher' };
+      }
+      return null;
     } catch {
       return null;
     }
@@ -323,6 +330,13 @@ export class ShareDBBackendService implements OnModuleInit, OnModuleDestroy {
 
   public getDocumentSnapshot(boardId: string): BoardSnapshot | null {
     return this.documents.get(boardId) ?? null;
+  }
+
+  public deleteDocument(boardId: string): void {
+    this.documents.delete(boardId);
+    for (const session of this.clients.values()) {
+      session.subscribedBoards.delete(boardId);
+    }
   }
 
   public getConnectedClientCount(): number {

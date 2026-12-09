@@ -26,7 +26,9 @@ import {
   CreateSubjectDTO,
   ReceiveTeacherApplicationDTO,
   RejectApplicationDTO,
+  RequestShowcaseUploadUrlDTO,
   SendInvitationDTO,
+  ShowcaseUploadUrlResponseDTO,
   TeacherApplicationSettingsDTO,
   UpdateOrganizationDTO,
   UpdatePolicyDTO,
@@ -38,7 +40,11 @@ import {
 } from '../dto';
 import { OrganizationService } from '../services';
 import { ApplicationStatus, OrganizationPermission } from '../../domain';
-import { TeacherApplicationDTO } from '../../application/queries';
+import {
+  OrganizationMemberDTO,
+  OrganizationPublicProfileDTO,
+  TeacherApplicationDTO,
+} from '../../application/queries';
 
 @Controller('organizations')
 export class OrganizationController {
@@ -87,6 +93,7 @@ export class OrganizationController {
   }
 
   @Get(':slug')
+  @ApiOkResponse({ type: OrganizationPublicProfileDTO })
   async getOrganizationBySlug(@Param('slug') slug: string) {
     return this.organizationService.getOrganizationBySlug(slug);
   }
@@ -105,6 +112,22 @@ export class OrganizationController {
       currentUser.userId,
       dto,
       correlationId,
+    );
+  }
+
+  @UseGuards(AuthGuard, OrganizationPermissionGuard)
+  @RequireOrganizationPermissions(OrganizationPermission.ORGANIZATION_UPDATE)
+  @Post(':organizationId/showcase-image/upload-url')
+  @ApiOkResponse({ type: ShowcaseUploadUrlResponseDTO })
+  async requestShowcaseImageUploadUrl(
+    @CurrentUser() currentUser: CurrentUserPayload,
+    @Param('organizationId') organizationId: string,
+    @Body() dto: RequestShowcaseUploadUrlDTO,
+  ): Promise<ShowcaseUploadUrlResponseDTO> {
+    return this.organizationService.requestShowcaseImageUploadUrl(
+      organizationId,
+      currentUser.userId,
+      dto,
     );
   }
 
@@ -321,11 +344,12 @@ export class OrganizationController {
 
   @UseGuards(AuthGuard, OrganizationPermissionGuard)
   @RequireOrganizationPermissions(OrganizationPermission.MEMBERS_READ)
+  @ApiOkResponse({ type: OrganizationMemberDTO, isArray: true })
   @Get(':organizationId/members')
   async getMembers(
     @CurrentUser() currentUser: CurrentUserPayload,
     @Param('organizationId') organizationId: string,
-  ) {
+  ): Promise<OrganizationMemberDTO[]> {
     return this.organizationService.getMembers(
       organizationId,
       currentUser.userId,

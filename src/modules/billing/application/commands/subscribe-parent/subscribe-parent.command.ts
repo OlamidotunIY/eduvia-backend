@@ -1,5 +1,9 @@
 import { ICommand } from '@nestjs/cqrs';
-import { PaymentProvider } from '../../../domain';
+import {
+  EnrollmentAcquisitionSource,
+  PaymentProvider,
+  TuitionClassFormat,
+} from '../../../domain';
 
 export class SubscribeParentCommand implements ICommand {
   constructor(
@@ -11,5 +15,11 @@ export class SubscribeParentCommand implements ICommand {
     public readonly providerSubscriptionId: string,
     public readonly discountCode?: string,
     public readonly durationDays: number = 30,
+    public readonly options?: {
+      subjectId?: string;
+      extraLessonsPerWeek?: number;
+      selectedFormat?: TuitionClassFormat;
+      acquisitionSource?: EnrollmentAcquisitionSource;
+    },
   ) {}
 }

@@ -63,3 +63,251 @@ model AIPromptTemplate {
   @@index([type, isActive])
   @@map("ai_prompt_templates")
 }
+
+enum AIConversationStatus {
+  active
+  archived
+}
+
+enum AIMessageRole {
+  teacher
+  assistant
+  system
+  tool_summary
+}
+
+enum AIInputMode {
+  text
+  voice
+}
+
+enum AIAuditEventType {
+  turn_completed
+  turn_refused
+  turn_failed
+  tool_executed
+  proposal_created
+  proposal_approved
+  proposal_rejected
+  proposal_executed
+  proposal_failed
+  delegation_policy_updated
+  context_fetched
+}
+
+enum AIAuditOutcome {
+  success
+  denied
+  failed
+}
+
+model AIConversation {
+  id            String               @id
+  orgId         String               @map("org_id")
+  teacherId     String               @map("teacher_id")
+  title         String?              @db.VarChar(255)
+  status        AIConversationStatus @default(active)
+  summary       String?              @db.Text
+  lastMessageAt DateTime?            @map("last_message_at")
+  createdAt     DateTime             @default(now()) @map("created_at")
+  updatedAt     DateTime             @updatedAt @map("updated_at")
+  messages      AIMessage[]
+
+  @@index([orgId, teacherId, status, lastMessageAt])
+  @@index([teacherId, updatedAt])
+  @@map("ai_conversations")
+}
+
+model AIMessage {
+  id             String         @id
+  conversationId String         @map("conversation_id")
+  orgId          String         @map("org_id")
+  role           AIMessageRole
+  content        String         @db.Text
+  inputMode      AIInputMode    @default(text) @map("input_mode")
+  metadata       Json?
+  createdAt      DateTime       @default(now()) @map("created_at")
+  conversation   AIConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@index([orgId, createdAt])
+  @@map("ai_messages")
+}
+
+model AITeacherPreference {
+  id           String   @id
+  orgId        String   @map("org_id")
+  teacherId    String   @map("teacher_id")
+  tone         String   @default("warm")
+  voiceEnabled Boolean  @default(false) @map("voice_enabled")
+  customNotes  String?  @db.Text @map("custom_notes")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@unique([orgId, teacherId])
+  @@index([teacherId])
+  @@map("ai_teacher_preferences")
+}
+
+model AIAuditLog {
+  id             String           @id
+  orgId          String           @map("org_id")
+  teacherId      String           @map("teacher_id")
+  conversationId String?          @map("conversation_id")
+  correlationId  String           @map("correlation_id")
+  eventType      AIAuditEventType @map("event_type")
+  toolName       String?          @map("tool_name")
+  provider       String?
+  model          String?
+  tokensUsed     Int?             @map("tokens_used")
+  outcome        AIAuditOutcome
+  metadata       Json?
+  createdAt      DateTime         @default(now()) @map("created_at")
+
+  @@index([orgId, teacherId, createdAt])
+  @@index([correlationId])
+  @@index([conversationId, createdAt])
+  @@map("ai_audit_logs")
+}
+
+enum AIDelegationMode {
+  always_ask
+  pre_authorized
+  restricted_autonomous
+}
+
+enum AIDelegationCategory {
+  classroom_management
+  lesson_scheduling
+  student_enrollment
+  lesson_planning
+  messaging
+  reports_and_assessments
+}
+
+enum AIActionRiskLevel {
+  low
+  medium
+  high
+  irreversible
+}
+
+enum AIActionProposalStatus {
+  pending_approval
+  approved
+  rejected
+  executed
+  failed
+  expired
+}
+
+enum AIActionExecutionStatus {
+  succeeded
+  failed
+}
+
+model AITeacherDelegationPolicy {
+  id          String               @id
+  orgId       String               @map("org_id")
+  teacherId   String               @map("teacher_id")
+  category    AIDelegationCategory
+  mode        AIDelegationMode     @default(always_ask)
+  constraints Json?
+  createdAt   DateTime             @default(now()) @map("created_at")
+  updatedAt   DateTime             @updatedAt @map("updated_at")
+
+  @@unique([orgId, teacherId, category])
+  @@index([teacherId])
+  @@map("ai_teacher_delegation_policies")
+}
+
+model AIActionProposal {
+  id                 String                 @id
+  orgId              String                 @map("org_id")
+  teacherId          String                 @map("teacher_id")
+  conversationId     String?                @map("conversation_id")
+  correlationId      String                 @map("correlation_id")
+  idempotencyKey     String                 @map("idempotency_key")
+  toolName           String                 @map("tool_name")
+  category           AIDelegationCategory
+  riskLevel          AIActionRiskLevel      @map("risk_level")
+  requiredPermission String                 @map("required_permission")
+  arguments          Json
+  argumentsHash      String                 @map("arguments_hash") @db.VarChar(64)
+  humanSummary       String                 @map("human_summary") @db.Text
+  status             AIActionProposalStatus @default(pending_approval)
+  rejectionReason    String?                @map("rejection_reason") @db.Text
+  expiresAt          DateTime               @map("expires_at")
+  approvedAt         DateTime?              @map("approved_at")
+  rejectedAt         DateTime?              @map("rejected_at")
+  executedAt         DateTime?              @map("executed_at")
+  createdAt          DateTime               @default(now()) @map("created_at")
+  updatedAt          DateTime               @updatedAt @map("updated_at")
+  executions         AIActionExecution[]
+
+  @@unique([orgId, teacherId, idempotencyKey])
+  @@index([orgId, teacherId, status, createdAt])
+  @@index([conversationId, createdAt])
+  @@index([expiresAt])
+  @@map("ai_action_proposals")
+}
+
+model AIActionExecution {
+  id           String                  @id
+  proposalId   String                  @map("proposal_id")
+  orgId        String                  @map("org_id")
+  teacherId    String                  @map("teacher_id")
+  toolName     String                  @map("tool_name")
+  status       AIActionExecutionStatus
+  autoExecuted Boolean                 @default(false) @map("auto_executed")
+  result       Json?
+  errorMessage String?                 @map("error_message") @db.Text
+  executedAt   DateTime                @default(now()) @map("executed_at")
+  proposal     AIActionProposal        @relation(fields: [proposalId], references: [id], onDelete: Cascade)
+
+  @@index([proposalId])
+  @@index([orgId, teacherId, executedAt])
+  @@map("ai_action_executions")
+}
+
+enum AIKnowledgeScope {
+  global
+  organization
+}
+
+enum AIKnowledgeDocType {
+  platform_guide
+  business_rule
+  org_policy
+  curriculum_ref
+}
+
+enum AIKnowledgeDocumentStatus {
+  pending
+  indexed
+  failed
+  deleted
+}
+
+model AIKnowledgeDocument {
+  id           String                    @id
+  orgId        String?                   @map("org_id")
+  scope        AIKnowledgeScope          @default(organization)
+  docType      AIKnowledgeDocType        @map("doc_type")
+  title        String                    @db.VarChar(255)
+  sourceUri    String                    @map("source_uri") @db.VarChar(512)
+  content      String                    @db.LongText
+  contentHash  String                    @map("content_hash") @db.VarChar(64)
+  version      Int                       @default(1)
+  status       AIKnowledgeDocumentStatus @default(pending)
+  chunkCount   Int                       @default(0) @map("chunk_count")
+  errorMessage String?                   @map("error_message") @db.Text
+  createdBy    String                    @map("created_by")
+  indexedAt    DateTime?                 @map("indexed_at")
+  createdAt    DateTime                  @default(now()) @map("created_at")
+  updatedAt    DateTime                  @updatedAt @map("updated_at")
+
+  @@index([orgId, status])
+  @@index([scope, status])
+  @@map("ai_knowledge_documents")
+}

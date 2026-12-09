@@ -26,7 +26,7 @@ import {
   PrismaPlatformSubjectRepository,
   PrismaSubjectCurriculumMappingRepository,
 } from './infrastructure/persistence/repository';
-import { CurriculumCascadeDeactivateProcessor } from './infrastructure/messaging/listeners';
+import { CurriculumEventProcessor } from './infrastructure/messaging/listeners';
 import { CurriculumQueryAdapter } from './infrastructure/services/curriculum-query.adapter';
 import { CurriculumTreeSeederService } from './infrastructure/seeding/curriculum-tree-seeder.service';
 import {
@@ -77,7 +77,10 @@ const repositories = [
 @Module({
   imports: [
     CqrsModule,
-    BullModule.registerQueue({ name: 'search-events' }),
+    BullModule.registerQueue(
+      { name: 'search-events' },
+      { name: 'curriculum-events' },
+    ),
     OrgModule,
     ClassroomModule,
     UserModule,
@@ -99,7 +102,7 @@ const repositories = [
     ...CURRICULUM_QUERY_HANDLERS,
     ...mappers,
     ...repositories,
-    CurriculumCascadeDeactivateProcessor,
+    CurriculumEventProcessor,
     CurriculumTreeSeederService,
     {
       provide: ICurriculumQueryPort,

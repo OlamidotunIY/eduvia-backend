@@ -3,6 +3,7 @@ import { CqrsModule } from '@nestjs/cqrs';
 import { BullModule } from '@nestjs/bullmq';
 import {
   AuthGuard,
+  FirebaseStorageService,
   ICurriculumQueryPort,
   IOrganizationAuthorizationQueryPort,
   IOrganizationQueryPort,
@@ -31,8 +32,11 @@ import {
   UpdateOrganizationProfileHandler,
   UpdateOrganizationSubjectHandler,
   UpdateTeacherApplicationSettingsHandler,
+  SyncOrgEventHandler,
 } from './application/commands';
 import {
+  GetMarketplaceOrganizationDetailHandler,
+  GetMyTeacherApplicationsHandler,
   GetOrganizationBySlugHandler,
   GetOrganizationMembersHandler,
   GetOrganizationRolesHandler,
@@ -93,6 +97,7 @@ const commandHandlers = [
   CreateOrganizationRoleHandler,
   UpdateOrganizationRoleHandler,
   UpdateTeacherApplicationSettingsHandler,
+  SyncOrgEventHandler,
 ];
 
 const queryHandlers = [
@@ -104,6 +109,8 @@ const queryHandlers = [
   GetOrganizationRolesHandler,
   GetOrganizationPermissionsHandler,
   ListMarketplaceOrganizationsHandler,
+  GetMarketplaceOrganizationDetailHandler,
+  GetMyTeacherApplicationsHandler,
 ];
 
 const EventProcessors = [OrganizationEventProcessor];
@@ -162,6 +169,7 @@ const portBinding = [
   providers: [
     AuthGuard,
     OrganizationPermissionGuard,
+    FirebaseStorageService,
     OrganizationService,
     ...Mappers,
     ...portBinding,

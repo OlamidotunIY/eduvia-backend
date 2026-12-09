@@ -14,6 +14,10 @@ export abstract class ITeacherApplicationRepository extends BaseRepository<
     applicantUserId: string,
   ): Promise<TeacherApplication | null>;
 
+  public abstract findAllByApplicantUserId(
+    applicantUserId: string,
+  ): Promise<TeacherApplication[]>;
+
   public abstract findByOrgIdAndApplicantUserId(
     orgId: OrganizationId | string,
     applicantUserId: string,

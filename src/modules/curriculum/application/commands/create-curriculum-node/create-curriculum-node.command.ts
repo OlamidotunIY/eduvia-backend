@@ -8,6 +8,9 @@ export interface CreateCurriculumNodePayload {
   code?: string | null;
   description?: string | null;
   gradeLevel?: string | null;
+  gradeNumber?: number | null;
+  courseCode?: string | null;
+  educationStage?: string | null;
   isActive?: boolean;
   correlationId?: string;
 }

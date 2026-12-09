@@ -1,6 +1,7 @@
 export * from './create-classroom';
 export * from './pause-classroom';
 export * from './close-classroom';
+export * from './delete-classroom';
 export * from './update-classroom';
 export * from './enroll-student';
 export * from './remove-student';
@@ -16,3 +17,6 @@ export * from './set-teacher-availability';
 export * from './add-availability-exception';
 export * from './remove-availability-exception';
 export * from './reopen-classroom';
+export * from './teacher-ownership.util';
+export * from './sync-lesson-event/sync-lesson-event.command';
+export * from './sync-lesson-event/sync-lesson-event.handler';

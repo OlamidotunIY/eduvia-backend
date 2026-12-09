@@ -1,5 +1,6 @@
+import { Optional } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
-import { IOrganizationAuthorizationQueryPort } from '@modules/shared';
+import { IOrganizationAuthorizationQueryPort, PrismaService } from '@modules/shared';
 import {
   IOrganizationRepository,
   OrganizationId,
@@ -7,6 +8,7 @@ import {
   OrganizationNotFound,
   OrganizationPermission,
 } from '../../../domain';
+import { buildMarketplaceSetupStatus } from '../../commands/update-teacher-application-settings/update-teacher-application-settings.handler';
 import {
   GetTeacherApplicationSettingsQuery,
   TeacherApplicationSettingsResult,
@@ -20,6 +22,8 @@ export class GetTeacherApplicationSettingsHandler
   constructor(
     private readonly organizationRepository: IOrganizationRepository,
     private readonly authorizationQuery: IOrganizationAuthorizationQueryPort,
+    @Optional()
+    private readonly prisma?: PrismaService,
   ) {}
 
   async execute(
@@ -30,10 +34,17 @@ export class GetTeacherApplicationSettingsHandler
       query.callerUserId,
     );
 
-    if (
-      !authorization?.isActive ||
-      !authorization.permissions.includes(OrganizationPermission.APPLICATIONS_READ)
-    ) {
+    const canView =
+      authorization?.isActive &&
+      (authorization.permissions.includes(OrganizationPermission.APPLICATIONS_READ) ||
+        authorization.permissions.includes(
+          OrganizationPermission.ORGANIZATION_MARKETPLACE_MANAGE,
+        ) ||
+        authorization.permissions.includes(
+          OrganizationPermission.ORGANIZATION_UPDATE,
+        ));
+
+    if (!canView) {
       throw new OrganizationInvariantError(
         'Caller cannot view teacher application settings',
       );
@@ -46,10 +57,31 @@ export class GetTeacherApplicationSettingsHandler
       throw new OrganizationNotFound('Organization not found');
     }
 
+    const [activePlansCount, activeSubjectsCount] = this.prisma
+      ? await Promise.all([
+          this.prisma.subscriptionPlan.count({
+            where: { orgId: query.orgId, isActive: true },
+          }),
+          this.prisma.organizationSubject.count({
+            where: { orgId: query.orgId, isActive: true },
+          }),
+        ])
+      : [0, 0];
+
+    const setupStatus = buildMarketplaceSetupStatus({
+      org: organization,
+      activePlansCount,
+      activeSubjectsCount,
+    });
+
     return {
       organizationId: organization.getId(),
       acceptingTeachers: organization.acceptingTeachers,
       marketplaceListed: organization.marketplaceListed,
+      acceptingTeachersFor: organization.acceptingTeachersFor.map((id) =>
+        id.toString(),
+      ),
+      setupStatus,
     };
   }
 }

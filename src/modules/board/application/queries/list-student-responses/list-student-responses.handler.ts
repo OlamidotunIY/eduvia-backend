@@ -1,6 +1,6 @@
-import { Optional } from '@nestjs/common';
+import { Inject, Optional } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
-import { PrismaService } from '@modules/shared';
+import { IUserQueryPort } from '@modules/shared';
 import { ListStudentResponsesQuery } from './list-student-responses.query';
 import { StudentResponseDto } from './list-student-responses.dto';
 import { IStudentResponseRepository } from '../../../domain';
@@ -11,7 +11,9 @@ export class ListStudentResponsesHandler
 {
   constructor(
     private readonly responseRepository: IStudentResponseRepository,
-    @Optional() private readonly prisma?: PrismaService,
+    @Optional()
+    @Inject(IUserQueryPort)
+    private readonly userQueryPort?: IUserQueryPort,
   ) {}
 
   async execute(query: ListStudentResponsesQuery): Promise<StudentResponseDto[]> {
@@ -23,12 +25,9 @@ export class ListStudentResponsesHandler
       string,
       { firstName: string; lastName: string; email: string; image: string | null }
     >();
-    if (this.prisma && responses.length > 0) {
+    if (this.userQueryPort && responses.length > 0) {
       const studentIds = [...new Set(responses.map((r) => r.studentId))];
-      const users = await this.prisma.user.findMany({
-        where: { id: { in: studentIds } },
-        select: { id: true, firstName: true, lastName: true, email: true, image: true },
-      });
+      const users = await this.userQueryPort.getUsersByIds(studentIds);
       for (const u of users) {
         userMap.set(u.id, u);
       }

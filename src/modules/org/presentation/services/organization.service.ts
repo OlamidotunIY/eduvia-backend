@@ -1,5 +1,7 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
+import { FirebaseStorageService } from '@modules/shared';
+import { TeacherPortfolioService } from '../../../user/presentation/services';
 import {
   ApproveApplicationDTO,
   ChangeMemberRoleDTO,
@@ -8,7 +10,10 @@ import {
   CreateSubjectDTO,
   ReceiveTeacherApplicationDTO,
   RejectApplicationDTO,
+  RequestShowcaseUploadUrlDTO,
   SendInvitationDTO,
+  ShowcaseUploadUrlResponseDTO,
+  SupportedCountryDTO,
   UpdateOrganizationDTO,
   UpdatePolicyDTO,
   UpdateSubjectDTO,
@@ -38,6 +43,8 @@ import {
   UpdateTeacherApplicationSettingsCommand,
 } from '../../application/commands';
 import {
+  GetMarketplaceOrganizationDetailQuery,
+  GetMyTeacherApplicationsQuery,
   GetOrganizationBySlugQuery,
   GetOrganizationMembersQuery,
   GetOrganizationRolesQuery,
@@ -54,6 +61,10 @@ export class OrganizationService {
   constructor(
     private readonly commandBus: CommandBus,
     private readonly queryBus: QueryBus,
+    @Optional()
+    private readonly teacherPortfolioService?: TeacherPortfolioService,
+    @Optional()
+    private readonly firebaseStorage?: FirebaseStorageService,
   ) {}
 
   async createOrganization(
@@ -66,11 +77,14 @@ export class OrganizationService {
         ownerId,
         name: dto.name,
         slug: dto.slug,
+        description: dto.description,
         contactEmail: dto.contactEmail,
         country: dto.country,
         timezone: dto.timezone,
         logoUrl: dto.logoUrl,
         websiteUrl: dto.websiteUrl,
+        marketplaceListed: dto.marketplaceListed,
+        acceptingTeachers: dto.acceptingTeachers,
         correlationId,
       }),
     );
@@ -92,12 +106,27 @@ export class OrganizationService {
     return this.queryBus.execute(new GetOrganizationBySlugQuery(slug));
   }
 
-  async listMarketplaceOrganizations() {
-    return this.queryBus.execute(new ListMarketplaceOrganizationsQuery());
+  async listMarketplaceOrganizations(country?: string) {
+    return this.queryBus.execute(new ListMarketplaceOrganizationsQuery(country));
+  }
+
+  async getMarketplaceOrganizationDetail(slugOrId: string) {
+    return this.queryBus.execute(new GetMarketplaceOrganizationDetailQuery(slugOrId));
+  }
+
+  async getMyTeacherApplications(applicantUserId: string) {
+    return this.queryBus.execute(new GetMyTeacherApplicationsQuery(applicantUserId));
   }
 
   async listMarketplaceOrganizationSubjects(orgId: string) {
     return this.queryBus.execute(new GetOrganizationSubjectsQuery(orgId, true));
+  }
+
+  async getMarketplaceTeacherProfile(userId: string) {
+    if (!this.teacherPortfolioService) {
+      throw new NotFoundException('Educator profile service is unavailable');
+    }
+    return this.teacherPortfolioService.getPublicTeacherProfile(userId);
   }
 
   async updateProfile(
@@ -113,10 +142,14 @@ export class OrganizationService {
         name: dto.name,
         description: dto.description,
         logoUrl: dto.logoUrl,
+        coverImageUrl: dto.coverImageUrl,
+        marketplaceFaqs: dto.marketplaceFaqs,
         websiteUrl: dto.websiteUrl,
         contactEmail: dto.contactEmail,
+        publicContactEmail: dto.publicContactEmail,
         contactPhone: dto.contactPhone,
         country: dto.country,
+        supportedCountries: dto.supportedCountries,
         timezone: dto.timezone,
         correlationId,
       }),
@@ -258,6 +291,7 @@ export class OrganizationService {
         callerUserId,
         acceptingTeachers: dto.acceptingTeachers,
         marketplaceListed: dto.marketplaceListed,
+        acceptingTeachersFor: dto.acceptingTeachersFor,
         correlationId,
       }),
     );
@@ -432,5 +466,40 @@ export class OrganizationService {
         targetUserId,
       }),
     );
+  }
+
+  getSupportedCountries(): SupportedCountryDTO[] {
+    return [
+      { code: 'CA', name: 'Canada', region: 'North America', currency: 'CAD' },
+      { code: 'NG', name: 'Nigeria', region: 'Africa', currency: 'NGN' },
+      { code: 'GB', name: 'United Kingdom', region: 'Europe', currency: 'GBP' },
+      { code: 'US', name: 'United States', region: 'North America', currency: 'USD' },
+      { code: 'GH', name: 'Ghana', region: 'Africa', currency: 'GHS' },
+      { code: 'KE', name: 'Kenya', region: 'Africa', currency: 'KES' },
+      { code: 'ZA', name: 'South Africa', region: 'Africa', currency: 'ZAR' },
+      { code: 'AU', name: 'Australia', region: 'Oceania', currency: 'AUD' },
+      { code: 'IE', name: 'Ireland', region: 'Europe', currency: 'EUR' },
+      { code: 'NZ', name: 'New Zealand', region: 'Oceania', currency: 'NZD' },
+      { code: 'SG', name: 'Singapore', region: 'Asia', currency: 'SGD' },
+      { code: 'IN', name: 'India', region: 'Asia', currency: 'INR' },
+    ];
+  }
+
+  async requestShowcaseImageUploadUrl(
+    organizationId: string,
+    userId: string,
+    dto: RequestShowcaseUploadUrlDTO,
+  ): Promise<ShowcaseUploadUrlResponseDTO> {
+    if (!this.firebaseStorage) {
+      throw new NotFoundException('Storage service is not available');
+    }
+    return this.firebaseStorage.generateUploadUrl({
+      folder: 'org-logos',
+      orgId: organizationId,
+      userId,
+      fileExtension: dto.fileExtension,
+      contentType: dto.contentType,
+      maxSizeBytes: 10 * 1024 * 1024,
+    });
   }
 }

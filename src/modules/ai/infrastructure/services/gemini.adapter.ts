@@ -5,7 +5,13 @@ import {
   GenerateTextParams,
   AiGenerationResult,
   AiProvider,
+  AiProviderError,
 } from '../../domain';
+import {
+  AI_PROVIDER_TIMEOUT_MS,
+  estimateAiCostUsd,
+  isMockFallbackAllowed,
+} from './ai-provider.utils';
 
 @Injectable()
 export class GeminiAdapter implements IAiProviderPort {
@@ -24,22 +30,38 @@ export class GeminiAdapter implements IAiProviderPort {
     const maxTokens = params.maxTokens ?? 2000;
 
     if (!this.apiKey) {
-      this.logger.warn(
-        'GEMINI_API_KEY is not configured; using deterministic mock output.',
+      if (isMockFallbackAllowed(this.configService)) {
+        this.logger.warn(
+          'GEMINI_API_KEY is not configured; using deterministic mock output (test/explicit opt-in only).',
+        );
+        return this.generateMockResponse(params, model);
+      }
+      throw new AiProviderError(
+        AiProvider.GEMINI,
+        'GEMINI_API_KEY is not configured',
       );
-      return this.generateMockResponse(params, model);
     }
 
     try {
-      const contents: Array<{ role: string; parts: Array<{ text: string }> }> = [];
-      const userText = params.systemPrompt
-        ? `${params.systemPrompt}\n\n${params.prompt}`
-        : params.prompt;
+      const requestBody: Record<string, unknown> = {
+        contents: [
+          {
+            role: 'user',
+            parts: [{ text: params.prompt }],
+          },
+        ],
+        generationConfig: {
+          temperature,
+          maxOutputTokens: maxTokens,
+          responseMimeType: 'application/json',
+        },
+      };
 
-      contents.push({
-        role: 'user',
-        parts: [{ text: userText }],
-      });
+      if (params.systemPrompt) {
+        requestBody.systemInstruction = {
+          parts: [{ text: params.systemPrompt }],
+        };
+      }
 
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${this.apiKey}`;
       const response = await fetch(url, {
@@ -47,36 +69,56 @@ export class GeminiAdapter implements IAiProviderPort {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({
-          contents,
-          generationConfig: {
-            temperature,
-            maxOutputTokens: maxTokens,
-            responseMimeType: 'application/json',
-          },
-        }),
+        signal: AbortSignal.timeout(AI_PROVIDER_TIMEOUT_MS),
+        body: JSON.stringify(requestBody),
       });
 
       const data = await response.json();
       if (!response.ok) {
-        throw new Error(data?.error?.message || 'Gemini API request failed');
+        throw new Error(
+          data?.error?.message || `Gemini API request failed (${response.status})`,
+        );
       }
 
-      const text =
-        data.candidates?.[0]?.content?.parts?.[0]?.text ?? '{}';
-      const tokensUsed = data.usageMetadata?.totalTokenCount ?? 160;
+      const text = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (typeof text !== 'string' || !text.trim()) {
+        throw new Error('Gemini returned empty completion content');
+      }
+
+      const inputTokens = data.usageMetadata?.promptTokenCount ?? 0;
+      const outputTokens = data.usageMetadata?.candidatesTokenCount ?? 0;
+      const tokensUsed =
+        data.usageMetadata?.totalTokenCount ?? inputTokens + outputTokens;
 
       return {
         text,
         tokensUsed,
+        inputTokens,
+        outputTokens,
+        estimatedCostUsd: estimateAiCostUsd(
+          AiProvider.GEMINI,
+          model,
+          inputTokens,
+          outputTokens,
+        ),
         model,
         provider: AiProvider.GEMINI,
       };
     } catch (err: any) {
-      this.logger.warn(
-        `Gemini request failed (${err.message}); falling back to mock response.`,
+      if (isMockFallbackAllowed(this.configService)) {
+        this.logger.warn(
+          `Gemini request failed (${err.message}); falling back to mock response (test/explicit opt-in only).`,
+        );
+        return this.generateMockResponse(params, model);
+      }
+      if (err instanceof AiProviderError) {
+        throw err;
+      }
+      throw new AiProviderError(
+        AiProvider.GEMINI,
+        err?.message ?? 'Gemini request failed',
+        err,
       );
-      return this.generateMockResponse(params, model);
     }
   }
 

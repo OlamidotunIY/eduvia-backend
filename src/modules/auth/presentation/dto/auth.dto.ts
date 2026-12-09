@@ -45,6 +45,8 @@ export class GoogleAuthorizationDto {
   intent?: GoogleOAuthIntent;
   /** Relative frontend path to receive the one-time OAuth handoff code. */
   returnPath?: string;
+  /** Optional email hint to pre-select a Google account during OAuth. */
+  loginHint?: string;
 }
 
 export class GoogleTokenExchangeDto {

@@ -1,8 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import {
   IAssessmentQueryPort,
+  PrismaService,
   SharedAssessmentDto,
   SharedMasteryDto,
+  SharedQuestionDetailDto,
   SharedQuestionDto,
 } from '@modules/shared';
 import {
@@ -17,7 +19,56 @@ export class AssessmentQueryAdapter implements IAssessmentQueryPort {
     private readonly questionRepository: IQuestionRepository,
     private readonly assessmentRepository: IAssessmentRepository,
     private readonly masteryRecordRepository: IMasteryRecordRepository,
+    @Optional() private readonly prisma?: PrismaService,
   ) {}
+
+  public async getQuestionsByIds(
+    ids: string[],
+  ): Promise<SharedQuestionDetailDto[]> {
+    const uniqueIds = Array.from(new Set(ids)).filter(Boolean);
+    if (uniqueIds.length === 0) return [];
+
+    if (this.prisma) {
+      const records = await this.prisma.question.findMany({
+        where: { id: { in: uniqueIds } },
+        include: { options: true },
+      });
+      return records.map((q) => ({
+        id: q.id,
+        type: q.type,
+        stem: q.stem,
+        subject: q.subject,
+        difficultyLevel: q.difficultyLevel,
+        maxMarks: q.maxMarks,
+        options: q.options.map((opt) => ({
+          id: opt.id,
+          key: opt.key,
+          text: opt.text,
+          imageUrl: opt.imageUrl ?? null,
+        })),
+      }));
+    }
+
+    const found = await Promise.all(
+      uniqueIds.map((id) => this.questionRepository.findById(id)),
+    );
+    return found
+      .filter((q): q is NonNullable<typeof q> => Boolean(q))
+      .map((q) => ({
+        id: q.id.unpack(),
+        type: q.type,
+        stem: q.stem,
+        subject: q.subject,
+        difficultyLevel: q.difficultyLevel,
+        maxMarks: q.maxMarks,
+        options: q.options.map((opt) => ({
+          id: opt.id.unpack(),
+          key: opt.key,
+          text: opt.text,
+          imageUrl: opt.imageUrl ?? null,
+        })),
+      }));
+  }
 
   public async getQuestionById(id: string): Promise<SharedQuestionDto | null> {
     const question = await this.questionRepository.findById(id);

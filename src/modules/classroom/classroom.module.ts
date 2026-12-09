@@ -5,6 +5,7 @@ import {
   AuthGuard,
   IClassroomQueryPort,
   OrganizationPermissionGuard,
+  WsJwtGuard,
 } from '@modules/shared';
 import { OrgModule } from '../org/org.module';
 import { UserModule } from '../user/user.module';
@@ -12,6 +13,7 @@ import {
   CreateClassroomHandler,
   PauseClassroomHandler,
   CloseClassroomHandler,
+  DeleteClassroomHandler,
   UpdateClassroomHandler,
   EnrollStudentHandler,
   RemoveStudentHandler,
@@ -27,6 +29,7 @@ import {
   AddAvailabilityExceptionHandler,
   RemoveAvailabilityExceptionHandler,
   ReopenClassroomHandler,
+  SyncLessonEventHandler,
 } from './application/commands';
 import {
   GetClassroomByIdHandler,
@@ -66,6 +69,7 @@ import {
   ClassroomController,
   TeacherAvailabilityController,
 } from './presentation/controllers';
+import { LessonGateway } from './presentation/gateways/lesson.gateway';
 import {
   ClassroomService,
   TeacherAvailabilityService,
@@ -80,6 +84,7 @@ const commandHandlers = [
   CreateClassroomHandler,
   PauseClassroomHandler,
   CloseClassroomHandler,
+  DeleteClassroomHandler,
   UpdateClassroomHandler,
   EnrollStudentHandler,
   RemoveStudentHandler,
@@ -95,6 +100,7 @@ const commandHandlers = [
   AddAvailabilityExceptionHandler,
   RemoveAvailabilityExceptionHandler,
   ReopenClassroomHandler,
+  SyncLessonEventHandler,
 ];
 
 const queryHandlers = [
@@ -141,7 +147,9 @@ const repositories = [
   controllers: [ClassroomController, TeacherAvailabilityController],
   providers: [
     AuthGuard,
+    WsJwtGuard,
     OrganizationPermissionGuard,
+    LessonGateway,
     ClassroomService,
     TeacherAvailabilityService,
     ...commandHandlers,
@@ -170,6 +178,7 @@ const repositories = [
     TeacherAvailabilityService,
     ClassroomLessonMaterializer,
     VideoProviderFactory,
+    LessonGateway,
   ],
 })
 export class ClassroomModule {}

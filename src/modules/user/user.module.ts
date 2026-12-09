@@ -6,6 +6,7 @@ import {
   BcryptPasswordHashAdapter,
   IPasswordHashPort,
   IUserQueryPort,
+  WsJwtGuard,
 } from '@modules/shared';
 import { UserEventProcessor } from './infrastructure/messaging';
 import { CreatePendingRegistrationHandler } from './application/commands/create-pending-registration/create-pending-registration.handler';
@@ -15,6 +16,7 @@ import { MarkEmailVerifiedHandler } from './application/commands';
 import { RegisterStudentHandler } from './application/commands/register-student';
 import { UpdateUserHandler } from './application/commands/update-user';
 import {
+  GetParentStudentsHandler,
   GetUserByEmailHandler,
   GetUserByIdHandler,
 } from './application/query';
@@ -22,6 +24,7 @@ import {
   IParentProfileRepository,
   IStudentProfileRepository,
   ITeacherProfileRepository,
+  IUserReadRepository,
   IUserRepository,
 } from './domain/repository';
 import {
@@ -29,13 +32,15 @@ import {
   PrismaParentProfileRepository,
   PrismaStudentProfileRepository,
   PrismaTeacherProfileRepository,
+  PrismaUserReadRepository,
   PrismaUserRepository,
   StudentProfileMapper,
   TeacherProfileMapper,
   UserMapper,
   UserQueryAdapter,
 } from './infrastructure';
-import { UserController, UserService } from './presentation';
+import { TeacherPortfolioService, UserController, UserService } from './presentation';
+import { UserGateway } from './presentation/gateways/user.gateway';
 
 const CommandHandlers = [
   CreatePendingRegistrationHandler,
@@ -46,20 +51,24 @@ const CommandHandlers = [
   UpdateUserHandler,
 ];
 const EventProcessors = [UserEventProcessor];
-const QueryHandlers = [GetUserByEmailHandler, GetUserByIdHandler];
+const QueryHandlers = [GetUserByEmailHandler, GetUserByIdHandler, GetParentStudentsHandler];
 
 @Module({
   imports: [CqrsModule, BullModule.registerQueue({ name: 'user-events' })],
   controllers: [UserController],
   providers: [
     AuthGuard,
+    WsJwtGuard,
+    UserGateway,
     UserService,
+    TeacherPortfolioService,
     UserMapper,
     ParentProfileMapper,
     StudentProfileMapper,
     TeacherProfileMapper,
     { provide: IPasswordHashPort, useClass: BcryptPasswordHashAdapter },
     { provide: IUserRepository, useClass: PrismaUserRepository },
+    { provide: IUserReadRepository, useClass: PrismaUserReadRepository },
     { provide: IParentProfileRepository, useClass: PrismaParentProfileRepository },
     { provide: IStudentProfileRepository, useClass: PrismaStudentProfileRepository },
     { provide: ITeacherProfileRepository, useClass: PrismaTeacherProfileRepository },
@@ -68,6 +77,6 @@ const QueryHandlers = [GetUserByEmailHandler, GetUserByIdHandler];
     ...EventProcessors,
     ...QueryHandlers,
   ],
-  exports: [IUserQueryPort],
+  exports: [IUserQueryPort, UserGateway, TeacherPortfolioService],
 })
 export class UserModule {}

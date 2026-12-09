@@ -3,12 +3,12 @@ import { GetOrgAnalyticsQuery } from './get-org-analytics.query';
 import { OrgAnalyticsDto } from './org-analytics.dto';
 import {
   IOrgAnalyticsSnapshotRepository,
+  IProgressReadRepository,
   OrgAnalyticsSnapshot,
   TeacherPerformanceStat,
   StudentChurnRisk,
   EnrollmentFunnelStat,
 } from '../../../domain';
-import { PrismaService } from '@modules/shared';
 
 @QueryHandler(GetOrgAnalyticsQuery)
 export class GetOrgAnalyticsHandler
@@ -16,7 +16,7 @@ export class GetOrgAnalyticsHandler
 {
   constructor(
     private readonly snapshotRepository: IOrgAnalyticsSnapshotRepository,
-    private readonly prisma: PrismaService,
+    private readonly progressReadRepo: IProgressReadRepository,
   ) {}
 
   async execute(query: GetOrgAnalyticsQuery): Promise<OrgAnalyticsDto> {
@@ -82,61 +82,30 @@ export class GetOrgAnalyticsHandler
     targetDate?: Date,
   ): Promise<OrgAnalyticsSnapshot> {
     const date = targetDate ?? new Date();
-
-    // 1. Query active memberships for this organization
-    const memberships = await this.prisma.organizationMembership.findMany({
-      where: { orgId, status: 'active' },
-    });
+    const {
+      memberships,
+      studentEnrollments,
+      lessonsThisMonth,
+      lessonsLastMonth,
+      reportsThisMonth,
+      teacherClassrooms = [],
+      users,
+      atRiskSummaries,
+      studentUsers,
+      totalInvitations,
+      registeredInvitations,
+      engagedStudents,
+    } = await this.progressReadRepo.getOrgAnalyticsSourceData(orgId, date);
 
     const teacherMemberships = memberships.filter((m) =>
       ['Teacher', 'LeadTeacher', 'TeachingAssistant'].includes(m.role),
     );
     const totalActiveTeachers = teacherMemberships.length;
 
-    // 2. Query active student enrollments
-    const studentEnrollments = await this.prisma.studentEnrollment.findMany({
-      where: { orgId, status: 'active' },
-    });
     const distinctStudentIds = Array.from(
       new Set(studentEnrollments.map((e) => e.studentId)),
     );
     const totalActiveStudents = distinctStudentIds.length;
-
-    // 3. Lessons for this month and last month
-    const startOfThisMonth = new Date(date.getFullYear(), date.getMonth(), 1);
-    const endOfThisMonth = new Date(
-      date.getFullYear(),
-      date.getMonth() + 1,
-      0,
-      23,
-      59,
-      59,
-      999,
-    );
-    const startOfLastMonth = new Date(date.getFullYear(), date.getMonth() - 1, 1);
-    const endOfLastMonth = new Date(
-      date.getFullYear(),
-      date.getMonth(),
-      0,
-      23,
-      59,
-      59,
-      999,
-    );
-
-    const lessonsThisMonth = await this.prisma.lesson.findMany({
-      where: {
-        orgId,
-        scheduledAt: { gte: startOfThisMonth, lte: endOfThisMonth },
-      },
-    });
-
-    const lessonsLastMonth = await this.prisma.lesson.findMany({
-      where: {
-        orgId,
-        scheduledAt: { gte: startOfLastMonth, lte: endOfLastMonth },
-      },
-    });
 
     const totalLessonsThisMonth = lessonsThisMonth.length;
     const totalLessonsLastMonth = lessonsLastMonth.length;
@@ -161,15 +130,7 @@ export class GetOrgAnalyticsHandler
           )
         : 0;
 
-    const completedPercentage =
-      totalLessonsThisMonth > 0
-        ? Number(
-            (
-              (completedLessonsThisMonth.length / totalLessonsThisMonth) *
-              100
-            ).toFixed(1),
-          )
-        : 0;
+    const completedPercentage = avgLessonCompletionRate;
 
     const inProgressPercentage =
       totalLessonsThisMonth > 0
@@ -191,14 +152,6 @@ export class GetOrgAnalyticsHandler
           )
         : 0;
 
-    // 4. Report submission time
-    const reportsThisMonth = await this.prisma.lessonReport.findMany({
-      where: {
-        orgId,
-        submittedAt: { not: null, gte: startOfThisMonth, lte: endOfThisMonth },
-      },
-    });
-
     const avgReportSubmissionTimeHours =
       reportsThisMonth.length > 0
         ? Number(
@@ -211,7 +164,6 @@ export class GetOrgAnalyticsHandler
           )
         : 0;
 
-    // 5. Weekly Completed Lessons (Weeks 1 to 4)
     const completedLessonsLastMonth = lessonsLastMonth.filter((l) =>
       ['COMPLETED', 'REPORTED', 'ARCHIVED'].includes(l.status),
     );
@@ -237,14 +189,6 @@ export class GetOrgAnalyticsHandler
       };
     });
 
-    // 6. Teacher Performance (only real teachers from database)
-    const userIds = teacherMemberships.map((m) => m.userId);
-    const users =
-      userIds.length > 0
-        ? await this.prisma.user.findMany({
-            where: { id: { in: userIds } },
-          })
-        : [];
     const userMap = new Map(users.map((u) => [u.id, u]));
 
     const teacherPerformance: TeacherPerformanceStat[] = [];
@@ -280,6 +224,37 @@ export class GetOrgAnalyticsHandler
             )
           : 0;
 
+      const scoredReports = teacherReports.filter(
+        (r) => typeof r.scorePercent === 'number',
+      );
+      const avgStudentScorePercent =
+        scoredReports.length > 0
+          ? Number(
+              (
+                scoredReports.reduce(
+                  (acc, r) => acc + Number(r.scorePercent),
+                  0,
+                ) / scoredReports.length
+              ).toFixed(1),
+            )
+          : 0;
+
+      const ownedClassrooms = teacherClassrooms.filter(
+        (c) => c.primaryTeacherId === m.userId,
+      );
+      const totalEnrolled = ownedClassrooms.reduce(
+        (acc, c) => acc + c.totalEnrollmentsCount,
+        0,
+      );
+      const activeEnrolled = ownedClassrooms.reduce(
+        (acc, c) => acc + c.activeEnrollmentsCount,
+        0,
+      );
+      const studentRetentionRate =
+        totalEnrolled > 0
+          ? Number(((activeEnrolled / totalEnrolled) * 100).toFixed(1))
+          : 0;
+
       teacherPerformance.push(
         TeacherPerformanceStat.create({
           teacherId: m.userId,
@@ -288,35 +263,14 @@ export class GetOrgAnalyticsHandler
           avatarUrl: u?.image ?? null,
           lessonsDelivered: delivered,
           avgReportSubmissionHours: avgReportHours,
-          avgStudentScorePercent: 0,
+          avgStudentScorePercent,
           reportCompletionRate: completionRate,
-          studentRetentionRate: 0,
+          studentRetentionRate,
           completionRate,
         }),
       );
     }
 
-    // 7. Student Churn Risk (real query from StudentProgressSummary)
-    const summaries = await this.prisma.studentProgressSummary.findMany({
-      where: { orgId },
-      orderBy: { averageScorePercent: 'asc' },
-      take: 5,
-    });
-
-    const atRiskSummaries = summaries.filter(
-      (s) =>
-        (s.averageScorePercent !== null && s.averageScorePercent < 75) ||
-        (s.lastLessonAt &&
-          Date.now() - s.lastLessonAt.getTime() > 3 * 24 * 60 * 60 * 1000),
-    );
-
-    const studentUserIds = atRiskSummaries.map((s) => s.studentId);
-    const studentUsers =
-      studentUserIds.length > 0
-        ? await this.prisma.user.findMany({
-            where: { id: { in: studentUserIds } },
-          })
-        : [];
     const studentUserMap = new Map(studentUsers.map((u) => [u.id, u]));
 
     const studentChurnRisk: StudentChurnRisk[] = atRiskSummaries.map((s) => {
@@ -349,24 +303,8 @@ export class GetOrgAnalyticsHandler
         avgScorePercent: avgScore,
         riskScore: isHighRisk ? 0.85 : 0.55,
         riskFactors: [reason],
-        lastLessonAt: s.lastLessonAt ?? undefined,
+        lastLessonAt: s.lastLessonAt ?? null,
       });
-    });
-
-    // 8. Funnel Stats (real counts from invitations & enrollments)
-    const totalInvitations = await this.prisma.organizationInvitation.count({
-      where: { orgId },
-    });
-    const registeredInvitations =
-      await this.prisma.organizationInvitation.count({
-        where: { orgId, status: 'accepted' },
-      });
-    const engagedStudents = await this.prisma.studentEnrollment.count({
-      where: {
-        orgId,
-        status: 'active',
-        enrolledAt: { gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
-      },
     });
 
     const funnelBase =
@@ -421,7 +359,6 @@ export class GetOrgAnalyticsHandler
       ],
     });
 
-    // 9. Trends & Sparklines
     const lessonsTrend =
       totalLessonsLastMonth > 0
         ? Number(

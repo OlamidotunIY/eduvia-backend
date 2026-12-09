@@ -7,5 +7,8 @@ export class CreateCurriculumNodeDto {
   code?: string | null;
   description?: string | null;
   gradeLevel?: string | null;
+  gradeNumber?: number | null;
+  courseCode?: string | null;
+  educationStage?: string | null;
   isActive?: boolean;
 }

@@ -26,6 +26,10 @@ export class ElasticsearchService implements OnModuleInit {
       auth: process.env.ELASTICSEARCH_API_KEY
         ? { apiKey: process.env.ELASTICSEARCH_API_KEY }
         : undefined,
+      headers: {
+        accept: 'application/vnd.elasticsearch+json; compatible-with=8',
+        'content-type': 'application/vnd.elasticsearch+json; compatible-with=8',
+      },
       tls: node.startsWith('https') ? { rejectUnauthorized: true } : undefined,
     });
   }

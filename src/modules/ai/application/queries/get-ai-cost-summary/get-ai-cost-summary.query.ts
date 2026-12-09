@@ -1,3 +1,3 @@
 export class GetAiCostSummaryQuery {
-  constructor() {}
+  constructor(public readonly orgId?: string) {}
 }

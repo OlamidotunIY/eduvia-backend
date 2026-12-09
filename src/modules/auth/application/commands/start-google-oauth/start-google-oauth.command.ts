@@ -7,6 +7,7 @@ export class StartGoogleOAuthCommand extends Command<StartGoogleOAuthResult> {
     public readonly payload: {
       intent?: GoogleOAuthIntent;
       returnPath?: string;
+      loginHint?: string;
     },
   ) {
     super();

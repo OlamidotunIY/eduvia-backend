@@ -21,7 +21,7 @@ export class JwtTokenAdapter implements ITokenPort {
 
   constructor(private jwtService: JwtService) {
     this.secret = process.env['JWT_SECRET']!;
-    this.accessTtl = parseInt(process.env['JWT_ACCESS_TTL'] ?? '900', 10);
+    this.accessTtl = parseInt(process.env['JWT_ACCESS_TTL'] ?? '86400', 10);
     this.refreshTtl = parseInt(process.env['JWT_REFRESH_TTL'] ?? '2592000', 10);
     this.preAuthTtl = parseInt(process.env['PRE_AUTH_TOKEN_TTL'] ?? '600', 10);
     this.saltRounds = parseInt(process.env['BCRYPT_SALT_ROUNDS'] ?? '12', 10);

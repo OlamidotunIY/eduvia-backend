@@ -50,5 +50,6 @@ export * from './commands/authenticate-google-native';
 
 export * from './commands/start-email-registration';
 export * from './commands/finalize-registration';
+export * from './commands/create-credentials-account';
 
 export * from './queries';

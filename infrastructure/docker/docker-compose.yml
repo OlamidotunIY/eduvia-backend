@@ -1,10 +1,7 @@
 # ==============================================================================
-# Eduvia — Local Development Stack
-# Usage: docker compose -f infrastructure/docker/docker-compose.yml up -d
-# Services: MySQL 8.0, Redis 7 (BullMQ & Cache)
-#
-# All data is persisted in named volumes so containers can be recreated without data loss.
-# Stop and remove everything (including volumes): docker compose -f infrastructure/docker/docker-compose.yml down -v
+# Eduvia — Local Docker Stack
+# Usage: pnpm docker:up  (or docker compose -f infrastructure/docker/docker-compose.yml up -d --build)
+# Services: MySQL 8.0, Redis 7, Elasticsearch 8.17.0, Prisma Migrate, Eduvia Backend (NestJS)
 # ==============================================================================
 
 name: eduvia
@@ -33,10 +30,10 @@ services:
       --sql-mode=STRICT_TRANS_TABLES,NO_ZERO_IN_DATE,NO_ZERO_DATE,ERROR_FOR_DIVISION_BY_ZERO
       --default-time-zone=+00:00
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "eduvia", "-peduvia"]
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "eduvia", "-peduvia"]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
       start_period: 30s
 
   # ── Redis ──────────────────────────────────────────────────────────────────
@@ -57,13 +54,320 @@ services:
       timeout: 5s
       retries: 5
 
+  # ── Elasticsearch 8.x ──────────────────────────────────────────────────────
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.17.0
+    container_name: eduvia-elasticsearch
+    restart: unless-stopped
+    networks:
+      - eduvia-net
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - ES_JAVA_OPTS=-Xms512m -Xmx512m
+    ports:
+      - "9200:9200"
+    volumes:
+      - es_data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 12
+      start_period: 30s
+
+  # ── Prisma Migrations (one-shot before backend starts) ─────────────────────
+  prisma-migrate:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: eduvia/app:local
+    container_name: eduvia-prisma-migrate
+    restart: "no"
+    networks:
+      - eduvia-net
+    env_file:
+      - path: ../../.env
+        format: raw
+    environment:
+      DATABASE_URL: mysql://eduvia:eduvia@mysql:3306/eduvia?serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+    command: ["./node_modules/.bin/prisma", "migrate", "deploy", "--config", "prisma7.config.ts"]
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  # ── Eduvia Backend (NestJS) ────────────────────────────────────────────────
+  eduvia-app:
+    image: eduvia/app:local
+    pull_policy: never
+    container_name: eduvia-app
+    restart: unless-stopped
+    networks:
+      - eduvia-net
+    env_file:
+      - path: ../../.env
+        format: raw
+    environment:
+      PORT: "3000"
+      CURRICULUM_CATALOG_SEED_ENABLED: "true"
+      DATABASE_URL: mysql://eduvia:eduvia@mysql:3306/eduvia?serverTimezone=UTC&useSSL=false&allowPublicKeyRetrieval=true
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      REDIS_URL: redis://redis:6379
+      ELASTICSEARCH_URL: http://elasticsearch:9200
+      EDUVIA_AI_INTERNAL_URL: http://eduvia-ai:8000
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4318
+    ports:
+      - "3000:3000"
+    depends_on:
+      prisma-migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3000/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # ── Grafana Tempo (OTLP Distributed Tracing) ───────────────────────────────
+  tempo:
+    image: grafana/tempo:2.6.1
+    container_name: eduvia-tempo
+    restart: unless-stopped
+    networks:
+      - eduvia-net
+    command: ["-config.file=/etc/tempo/tempo.yaml"]
+    ports:
+      - "3200:3200"
+      - "4317:4317"
+      - "4318:4318"
+    configs:
+      - source: tempo_config
+        target: /etc/tempo/tempo.yaml
+    volumes:
+      - tempo_data:/var/tempo
+
+  # ── Prometheus (Metrics Scraper) ───────────────────────────────────────────
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: eduvia-prometheus
+    restart: unless-stopped
+    networks:
+      - eduvia-net
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=7d"
+    ports:
+      - "9090:9090"
+    configs:
+      - source: prometheus_config
+        target: /etc/prometheus/prometheus.yml
+    volumes:
+      - prometheus_data:/prometheus
+    depends_on:
+      - eduvia-app
+
+  # ── Grafana (Metrics & Trace Dashboards) ───────────────────────────────────
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: eduvia-grafana
+    restart: unless-stopped
+    networks:
+      - eduvia-net
+    environment:
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SECURITY_DISABLE_GRAVATAR: "true"
+      GF_SERVER_ROOT_URL: ${GRAFANA_ROOT_URL:-https://metrics.eduvia.name.ng}
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-eduvia-admin}
+    ports:
+      - "3001:3000"
+    configs:
+      - source: grafana_datasources
+        target: /etc/grafana/provisioning/datasources/datasources.yaml
+      - source: grafana_dashboards_provider
+        target: /etc/grafana/provisioning/dashboards/dashboards.yaml
+      - source: grafana_overview_dashboard
+        target: /var/lib/grafana/dashboards/eduvia-overview.json
+    volumes:
+      - grafana_data:/var/lib/grafana
+    depends_on:
+      - prometheus
+      - tempo
+
 # ── Shared network ────────────────────────────────────────────────────────────
 networks:
   eduvia-net:
     name: eduvia-net
     driver: bridge
 
+# ── Embedded observability configs (avoids Windows bind-mount issues) ─────────
+configs:
+  tempo_config:
+    content: |
+      server:
+        http_listen_port: 3200
+
+      distributor:
+        receivers:
+          otlp:
+            protocols:
+              grpc:
+                endpoint: 0.0.0.0:4317
+              http:
+                endpoint: 0.0.0.0:4318
+
+      storage:
+        trace:
+          backend: local
+          local:
+            path: /var/tempo/traces
+          wal:
+            path: /var/tempo/wal
+
+  prometheus_config:
+    content: |
+      global:
+        scrape_interval: 15s
+        evaluation_interval: 15s
+
+      scrape_configs:
+        - job_name: eduvia-app
+          metrics_path: /metrics
+          static_configs:
+            - targets: ["eduvia-app:3000"]
+
+        - job_name: eduvia-ai
+          metrics_path: /metrics
+          static_configs:
+            - targets: ["eduvia-ai:8000"]
+
+        - job_name: prometheus
+          static_configs:
+            - targets: ["localhost:9090"]
+
+  grafana_datasources:
+    content: |
+      apiVersion: 1
+
+      datasources:
+        - name: Prometheus
+          uid: prometheus
+          type: prometheus
+          access: proxy
+          url: http://prometheus:9090
+          isDefault: true
+          editable: true
+
+        - name: Tempo
+          uid: tempo
+          type: tempo
+          access: proxy
+          url: http://tempo:3200
+          editable: true
+          jsonData:
+            tracesToMetrics:
+              datasourceUid: prometheus
+
+  grafana_dashboards_provider:
+    content: |
+      apiVersion: 1
+
+      providers:
+        - name: Eduvia Dashboards
+          orgId: 1
+          folder: Eduvia
+          type: file
+          disableDeletion: false
+          editable: true
+          options:
+            path: /var/lib/grafana/dashboards
+
+  grafana_overview_dashboard:
+    content: |
+      {
+        "annotations": { "list": [] },
+        "editable": true,
+        "fiscalYearStartMonth": 0,
+        "graphTooltip": 1,
+        "links": [],
+        "panels": [
+          {
+            "datasource": { "type": "prometheus", "uid": "prometheus" },
+            "fieldConfig": { "defaults": { "mappings": [{ "options": { "0": { "color": "red", "text": "DOWN" }, "1": { "color": "green", "text": "UP" } }, "type": "value" }] } },
+            "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+            "id": 1,
+            "targets": [{ "expr": "up{job=\"eduvia-app\"}", "refId": "A" }],
+            "title": "Eduvia Backend Status",
+            "type": "stat"
+          },
+          {
+            "datasource": { "type": "prometheus", "uid": "prometheus" },
+            "fieldConfig": { "defaults": { "mappings": [{ "options": { "0": { "color": "red", "text": "DOWN" }, "1": { "color": "green", "text": "UP" } }, "type": "value" }] } },
+            "gridPos": { "h": 4, "w": 6, "x": 6, "y": 0 },
+            "id": 2,
+            "targets": [{ "expr": "up{job=\"eduvia-ai\"}", "refId": "A" }],
+            "title": "Eduvia AI Status",
+            "type": "stat"
+          },
+          {
+            "datasource": { "type": "prometheus", "uid": "prometheus" },
+            "fieldConfig": { "defaults": { "unit": "bytes" } },
+            "gridPos": { "h": 4, "w": 6, "x": 12, "y": 0 },
+            "id": 3,
+            "targets": [{ "expr": "process_resident_memory_bytes{job=\"eduvia-app\"}", "refId": "A" }],
+            "title": "Backend Memory (RSS)",
+            "type": "stat"
+          },
+          {
+            "datasource": { "type": "prometheus", "uid": "prometheus" },
+            "fieldConfig": { "defaults": { "unit": "reqps" } },
+            "gridPos": { "h": 4, "w": 6, "x": 18, "y": 0 },
+            "id": 4,
+            "targets": [{ "expr": "sum(rate(eduvia_http_requests_total[1m]))", "refId": "A" }],
+            "title": "HTTP Request Rate",
+            "type": "stat"
+          },
+          {
+            "datasource": { "type": "prometheus", "uid": "prometheus" },
+            "fieldConfig": { "defaults": { "unit": "reqps" } },
+            "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+            "id": 5,
+            "targets": [{ "expr": "sum by (status) (rate(eduvia_http_requests_total[1m]))", "legendFormat": "HTTP {{status}}", "refId": "A" }],
+            "title": "HTTP Requests by Status Code",
+            "type": "timeseries"
+          },
+          {
+            "datasource": { "type": "prometheus", "uid": "prometheus" },
+            "fieldConfig": { "defaults": { "unit": "s" } },
+            "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+            "id": 6,
+            "targets": [
+              { "expr": "histogram_quantile(0.95, sum by (le) (rate(eduvia_http_request_duration_seconds_bucket[5m])))", "legendFormat": "p95", "refId": "A" },
+              { "expr": "histogram_quantile(0.50, sum by (le) (rate(eduvia_http_request_duration_seconds_bucket[5m])))", "legendFormat": "p50", "refId": "B" }
+            ],
+            "title": "Backend HTTP Latency (p50 / p95)",
+            "type": "timeseries"
+          }
+        ],
+        "refresh": "10s",
+        "schemaVersion": 39,
+        "tags": ["eduvia"],
+        "time": { "from": "now-1h", "to": "now" },
+        "title": "Eduvia Overview",
+        "uid": "eduvia-overview"
+      }
+
 # ── Named volumes ─────────────────────────────────────────────────────────────
 volumes:
   mysql_data:
   redis_data:
+  es_data:
+  tempo_data:
+  prometheus_data:
+  grafana_data:

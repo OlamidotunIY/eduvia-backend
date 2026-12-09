@@ -9,6 +9,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AuthGuard } from '@modules/shared';
+import { PlatformSuperAdminGuard } from '../guards/platform-super-admin.guard';
 import { AiService } from '../services/ai.service';
 import {
   CreatePromptTemplateRequestDto,
@@ -17,7 +18,7 @@ import {
 import { AiJobType } from '../../domain';
 
 @Controller('ai')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, PlatformSuperAdminGuard)
 export class AiPromptTemplateController {
   constructor(private readonly aiService: AiService) {}
 

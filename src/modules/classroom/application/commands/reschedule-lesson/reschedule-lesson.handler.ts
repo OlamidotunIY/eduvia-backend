@@ -1,6 +1,11 @@
+import { Optional } from '@nestjs/common';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { RescheduleLessonCommand } from './reschedule-lesson.command';
+import { assertLessonTeacherOwnership } from '../teacher-ownership.util';
 import {
+  ClassroomInvariantError,
+  ClassroomStatus,
+  IClassroomRepository,
   ILessonRepository,
   ITeacherAvailabilityRepository,
   LessonNotFoundError,
@@ -15,6 +20,7 @@ export class RescheduleLessonHandler
   constructor(
     private readonly lessonRepository: ILessonRepository,
     private readonly availabilityRepository: ITeacherAvailabilityRepository,
+    @Optional() private readonly classroomRepository?: IClassroomRepository,
   ) {}
 
   async execute(
@@ -25,6 +31,18 @@ export class RescheduleLessonHandler
     const lesson = await this.lessonRepository.findById(payload.lessonId);
     if (!lesson || lesson.orgId !== payload.orgId) {
       throw new LessonNotFoundError();
+    }
+    assertLessonTeacherOwnership(lesson, payload);
+
+    if (this.classroomRepository) {
+      const classroom = await this.classroomRepository.findById(
+        lesson.classroomId,
+      );
+      if (classroom && classroom.status === ClassroomStatus.CLOSED) {
+        throw new ClassroomInvariantError(
+          'Cannot reschedule a lesson in a closed classroom',
+        );
+      }
     }
 
     const durationMins = payload.durationMins ?? lesson.durationMins;

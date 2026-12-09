@@ -1,9 +1,11 @@
 import { AggregateRoot } from '@modules/shared';
+import { ParentProfileCreatedEvent } from '../events/parent-profile-created-event';
 import { ParentProfileId, UserId } from '../value-objects';
 
 export class ParentProfile extends AggregateRoot<ParentProfileId> {
   public readonly userId: UserId;
   private _phoneNumber: string | null;
+  private _stripeCustomerId: string | null;
   public readonly createdAt: Date;
   private _updatedAt: Date;
 
@@ -11,12 +13,14 @@ export class ParentProfile extends AggregateRoot<ParentProfileId> {
     id: ParentProfileId;
     userId: UserId;
     phoneNumber: string | null;
+    stripeCustomerId: string | null;
     createdAt: Date;
     updatedAt: Date;
   }) {
     super(params.id);
     this.userId = params.userId;
     this._phoneNumber = params.phoneNumber;
+    this._stripeCustomerId = params.stripeCustomerId;
     this.createdAt = params.createdAt;
     this._updatedAt = params.updatedAt;
   }
@@ -25,26 +29,52 @@ export class ParentProfile extends AggregateRoot<ParentProfileId> {
     id: ParentProfileId;
     userId: UserId;
     phoneNumber?: string;
+    stripeCustomerId?: string | null;
+    correlationId?: string;
   }): ParentProfile {
     const now = new Date();
 
-    return new ParentProfile({
+    const profile = new ParentProfile({
       id: params.id,
       userId: params.userId,
       phoneNumber: params.phoneNumber?.trim() || null,
+      stripeCustomerId: params.stripeCustomerId ?? null,
       createdAt: now,
       updatedAt: now,
     });
+
+    profile.addDomainEvent(
+      new ParentProfileCreatedEvent(
+        params.id.value,
+        new ParentProfileCreatedEvent.Payload(params.id.value, params.userId.value),
+        params.correlationId ?? params.id.value,
+      ),
+    );
+
+    return profile;
   }
 
   public static reconstitute(params: {
     id: ParentProfileId;
     userId: UserId;
     phoneNumber: string | null;
+    stripeCustomerId?: string | null;
     createdAt: Date;
     updatedAt: Date;
   }): ParentProfile {
-    return new ParentProfile(params);
+    return new ParentProfile({
+      ...params,
+      stripeCustomerId: params.stripeCustomerId ?? null,
+    });
+  }
+
+  public setStripeCustomerId(customerId: string): void {
+    this._stripeCustomerId = customerId;
+    this.touch();
+  }
+
+  public get stripeCustomerId(): string | null {
+    return this._stripeCustomerId;
   }
 
   public updateProfile(params: {

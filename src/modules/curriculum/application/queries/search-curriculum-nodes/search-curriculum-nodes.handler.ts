@@ -14,7 +14,10 @@ export class SearchCurriculumNodesHandler
 
   async execute(query: SearchCurriculumNodesQuery): Promise<CurriculumSearchResultDto[]> {
     const curriculumId = query.curriculumId ? CurriculumProfileId.from(query.curriculumId) : undefined;
-    const nodes = await this.nodeRepository.search(query.query, curriculumId);
+    const nodes = await this.nodeRepository.search(query.query, curriculumId, {
+      gradeNumber: query.gradeNumber,
+      courseCode: query.courseCode,
+    });
 
     return nodes.map((node) => ({
       id: node.id.unpack(),
@@ -25,6 +28,9 @@ export class SearchCurriculumNodesHandler
       code: node.code,
       description: node.description,
       gradeLevel: node.gradeLevel,
+      gradeNumber: node.gradeNumber,
+      courseCode: node.courseCode,
+      educationStage: node.educationStage,
       depth: node.depth,
       path: node.path.value,
       isLeaf: node.isLeaf,

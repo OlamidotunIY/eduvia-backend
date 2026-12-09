@@ -13,7 +13,13 @@ WORKDIR /app
 RUN npm install -g pnpm@${PNPM_VERSION}
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
-RUN pnpm install --frozen-lockfile
+RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
+    pnpm config set fetch-timeout 300000 && \
+    pnpm config set fetch-retries 5 && \
+    pnpm config set fetch-retry-maxtimeout 120000 && \
+    pnpm config set network-concurrency 4 && \
+    pnpm config set strict-dep-builds false && \
+    pnpm install --frozen-lockfile
 
 # ── Stage 2: Builder ──────────────────────────────────────────────────────────
 FROM node:22-alpine AS builder
@@ -33,7 +39,10 @@ RUN pnpm run prisma:generate
 RUN pnpm run build
 
 # Remove development dependencies to keep production footprint minimal
-RUN pnpm prune --prod
+RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
+    pnpm config set strict-dep-builds false && \
+    pnpm config set fetch-timeout 300000 && \
+    pnpm prune --prod --ignore-scripts
 
 # ── Stage 3: Runner ───────────────────────────────────────────────────────────
 FROM node:22-alpine AS runner

@@ -3,6 +3,8 @@ export interface AssignCoverTeacherPayload {
   orgId: string;
   coverTeacherId: string;
   correlationId?: string;
+  actorUserId?: string;
+  enforceTeacherOwnership?: boolean;
 }
 
 export class AssignCoverTeacherCommand {

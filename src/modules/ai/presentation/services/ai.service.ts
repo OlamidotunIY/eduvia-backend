@@ -1,5 +1,11 @@
-import { Injectable } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Inject,
+  Injectable,
+  Optional,
+} from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
+import { IBillingQueryPort } from '@modules/shared';
 import {
   GenerateQuestionsCommand,
   GenerateNextLessonSuggestionCommand,
@@ -30,13 +36,33 @@ export class AiService {
   constructor(
     private readonly commandBus: CommandBus,
     private readonly queryBus: QueryBus,
+    @Optional()
+    @Inject(IBillingQueryPort)
+    private readonly billingQueryPort?: IBillingQueryPort,
   ) {}
+
+  private async assertAiFeaturesEnabled(orgId: string): Promise<void> {
+    if (!this.billingQueryPort) {
+      return;
+    }
+    const billingStatus = await this.billingQueryPort.getOrgBillingStatus(orgId);
+    if (
+      !billingStatus ||
+      billingStatus.isSuspended ||
+      !billingStatus.canAccessAiFeatures
+    ) {
+      throw new ForbiddenException(
+        'AI features require an active paid subscription for this organization',
+      );
+    }
+  }
 
   public async generateQuestions(
     orgId: string,
     requestedBy: string | undefined,
     dto: GenerateQuestionsRequestDto,
   ): Promise<AiJobDto> {
+    await this.assertAiFeaturesEnabled(orgId);
     return this.commandBus.execute(
       new GenerateQuestionsCommand({
         curriculumNode: dto.curriculumNode,
@@ -59,6 +85,7 @@ export class AiService {
     requestedBy: string | undefined,
     dto: GenerateNextLessonSuggestionRequestDto,
   ): Promise<AiJobDto> {
+    await this.assertAiFeaturesEnabled(orgId);
     return this.commandBus.execute(
       new GenerateNextLessonSuggestionCommand({
         student: dto.student,
@@ -74,8 +101,15 @@ export class AiService {
     );
   }
 
-  public async getJobById(jobId: string): Promise<AiJobDto> {
-    return this.queryBus.execute(new GetAiJobByIdQuery(jobId));
+  public async getJobById(
+    jobId: string,
+    orgId?: string,
+    actorUserId?: string,
+    enforceOwnership = false,
+  ): Promise<AiJobDto> {
+    return this.queryBus.execute(
+      new GetAiJobByIdQuery(jobId, orgId, actorUserId, enforceOwnership),
+    );
   }
 
   public async listJobs(
@@ -83,6 +117,7 @@ export class AiService {
     options?: {
       type?: AiJobType;
       status?: AiJobStatus;
+      requestedBy?: string;
       limit?: number;
       offset?: number;
     },
@@ -90,8 +125,15 @@ export class AiService {
     return this.queryBus.execute(new ListAiJobsByOrgQuery(orgId, options));
   }
 
-  public async cancelJob(jobId: string): Promise<AiJobDto> {
-    return this.commandBus.execute(new CancelAiJobCommand(jobId));
+  public async cancelJob(
+    jobId: string,
+    orgId?: string,
+    actorUserId?: string,
+    enforceOwnership = false,
+  ): Promise<AiJobDto> {
+    return this.commandBus.execute(
+      new CancelAiJobCommand(jobId, orgId, actorUserId, enforceOwnership),
+    );
   }
 
   public async listPromptTemplates(filter?: {
@@ -136,7 +178,7 @@ export class AiService {
     return this.commandBus.execute(new DeprecatePromptTemplateCommand(id));
   }
 
-  public async getCostSummary(): Promise<AiCostSummaryDto[]> {
-    return this.queryBus.execute(new GetAiCostSummaryQuery());
+  public async getCostSummary(orgId?: string): Promise<AiCostSummaryDto[]> {
+    return this.queryBus.execute(new GetAiCostSummaryQuery(orgId));
   }
 }

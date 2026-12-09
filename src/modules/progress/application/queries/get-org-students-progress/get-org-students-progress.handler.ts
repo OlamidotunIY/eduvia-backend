@@ -1,5 +1,5 @@
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
-import { PrismaService } from '@modules/shared';
+import { IProgressReadRepository } from '../../../domain';
 import { GetOrgStudentsProgressQuery } from './get-org-students-progress.query';
 import {
   MasteryTier,
@@ -12,40 +12,23 @@ import {
 export class GetOrgStudentsProgressHandler
   implements IQueryHandler<GetOrgStudentsProgressQuery, OrgStudentsProgressResponseDto>
 {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly progressReadRepo: IProgressReadRepository) {}
 
   async execute(
     query: GetOrgStudentsProgressQuery,
   ): Promise<OrgStudentsProgressResponseDto> {
     const { orgId, filters } = query;
 
-    // 1. Fetch classrooms and subjects for the organization
-    const [orgClassrooms, orgSubjects] = await Promise.all([
-      this.prisma.classroom.findMany({
-        where: { orgId, status: 'active' },
-        select: { id: true, name: true, subjectId: true },
-      }),
-      this.prisma.organizationSubject.findMany({
-        where: { orgId, isActive: true },
-        select: { id: true, name: true },
-      }),
-    ]);
+    const {
+      orgClassrooms,
+      orgSubjects,
+      enrollments,
+      users,
+      profiles,
+      progressSummaries,
+      submittedReports,
+    } = await this.progressReadRepo.getOrgStudentsProgressData(orgId, filters);
 
-    // 2. Fetch active enrollments with optional classroom filter
-    const enrollments = await this.prisma.studentEnrollment.findMany({
-      where: {
-        orgId,
-        status: 'active',
-        ...(filters?.classroomId ? { classroomId: filters.classroomId } : {}),
-      },
-      include: {
-        classroom: {
-          select: { id: true, name: true, subjectId: true },
-        },
-      },
-    });
-
-    // Group enrollments by studentId
     const studentEnrollmentMap = new Map<string, StudentClassroomInfoDto[]>();
     for (const enrollment of enrollments) {
       const list = studentEnrollmentMap.get(enrollment.studentId) ?? [];
@@ -79,49 +62,9 @@ export class GetOrgStudentsProgressHandler
       };
     }
 
-    // 3. Batch fetch in parallel: users, student profiles, progress summaries, and submitted reports
-    const [users, profiles, progressSummaries, submittedReports] = await Promise.all([
-      this.prisma.user.findMany({
-        where: { id: { in: studentIds } },
-        select: {
-          id: true,
-          firstName: true,
-          lastName: true,
-          email: true,
-          image: true,
-        },
-      }),
-      this.prisma.studentProfile.findMany({
-        where: { id: { in: studentIds } },
-        select: { id: true, gradeLevel: true },
-      }),
-      this.prisma.studentProgressSummary.findMany({
-        where: {
-          orgId,
-          studentId: { in: studentIds },
-          ...(filters?.subjectId ? { subjectId: filters.subjectId } : {}),
-        },
-      }),
-      this.prisma.lessonReport.findMany({
-        where: {
-          orgId,
-          studentId: { in: studentIds },
-          status: 'submitted',
-        },
-        select: {
-          studentId: true,
-          scorePercent: true,
-          attendanceStatus: true,
-          submittedAt: true,
-          overallRating: true,
-        },
-      }),
-    ]);
-
     const userMap = new Map(users.map((u) => [u.id, u]));
     const profileMap = new Map(profiles.map((p) => [p.id, p]));
 
-    // Group summaries by studentId
     const summariesByStudent = new Map<string, typeof progressSummaries>();
     for (const summary of progressSummaries) {
       const list = summariesByStudent.get(summary.studentId) ?? [];
@@ -129,7 +72,6 @@ export class GetOrgStudentsProgressHandler
       summariesByStudent.set(summary.studentId, list);
     }
 
-    // Group reports by studentId
     const reportsByStudent = new Map<string, typeof submittedReports>();
     for (const report of submittedReports) {
       const list = reportsByStudent.get(report.studentId) ?? [];
@@ -137,7 +79,6 @@ export class GetOrgStudentsProgressHandler
       reportsByStudent.set(report.studentId, list);
     }
 
-    // 4. Assemble student list
     const searchLower = filters?.search?.trim().toLowerCase();
     const students: OrgStudentProgressItemDto[] = [];
 
@@ -150,7 +91,6 @@ export class GetOrgStudentsProgressHandler
       const lastName = user?.lastName ?? studentId.slice(0, 6);
       const email = user?.email ?? '';
 
-      // Check search filter
       if (searchLower) {
         const fullName = `${firstName} ${lastName}`.toLowerCase();
         const matchesName = fullName.includes(searchLower);
@@ -190,7 +130,11 @@ export class GetOrgStudentsProgressHandler
             scoreCount++;
           }
           if (s.overallMasteryLevel !== null && s.overallMasteryLevel !== undefined) {
-            masteryLevelSum += s.overallMasteryLevel;
+            const normalizedMastery =
+              s.overallMasteryLevel >= 0 && s.overallMasteryLevel <= 1
+                ? s.overallMasteryLevel * 100
+                : s.overallMasteryLevel;
+            masteryLevelSum += normalizedMastery;
             masteryLevelCount++;
           }
           if (s.lastLessonAt && (!lastLessonAt || s.lastLessonAt > lastLessonAt)) {
@@ -201,7 +145,6 @@ export class GetOrgStudentsProgressHandler
           }
         }
       } else {
-        // Fall back to lessonReports if summary record not yet created
         totalLessonsAttended = studentReports.filter(
           (r) => r.attendanceStatus === 'attended',
         ).length;
@@ -230,7 +173,6 @@ export class GetOrgStudentsProgressHandler
             ? averageScorePercent
             : null;
 
-      // Determine mastery tier
       let masteryTier: MasteryTier = 'Needs Support';
       if (overallMasteryLevel !== null) {
         if (overallMasteryLevel >= 80) {
@@ -246,7 +188,6 @@ export class GetOrgStudentsProgressHandler
         masteryTier = 'In Progress';
       }
 
-      // Check tier filter
       if (filters?.masteryTier && filters.masteryTier !== 'all') {
         const tierFilterLower = filters.masteryTier.toLowerCase();
         if (masteryTier.toLowerCase() !== tierFilterLower) {
@@ -278,7 +219,6 @@ export class GetOrgStudentsProgressHandler
       });
     }
 
-    // 5. Aggregate KPI meta calculations
     const totalStudents = students.length;
     let totalLessonsAttendedAll = 0;
     let masterySumAll = 0;

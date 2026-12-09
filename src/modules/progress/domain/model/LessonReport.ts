@@ -272,12 +272,11 @@ export class LessonReport extends AggregateRoot<LessonReportId> {
     }
 
     const hasNarrative = Boolean(this._teacherNarrative && this._teacherNarrative.trim().length > 0);
-    const hasAiSummary = Boolean(
-      (this._teacherApprovedAiSummary && this._teacherApprovedAiSummary.trim().length > 0) ||
-      (this._aiGeneratedSummary && this._aiGeneratedSummary.trim().length > 0),
+    const hasApprovedAiSummary = Boolean(
+      this._teacherApprovedAiSummary && this._teacherApprovedAiSummary.trim().length > 0,
     );
 
-    if (!hasNarrative && !hasAiSummary) {
+    if (!hasNarrative && !hasApprovedAiSummary) {
       throw new InvalidReportSubmissionError(this.id.toString());
     }
 

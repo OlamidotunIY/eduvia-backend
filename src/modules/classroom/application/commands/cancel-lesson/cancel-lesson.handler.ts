@@ -1,6 +1,7 @@
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { CancelLessonCommand } from './cancel-lesson.command';
 import { ILessonRepository, LessonNotFoundError } from '../../../domain';
+import { assertLessonTeacherOwnership } from '../teacher-ownership.util';
 
 @CommandHandler(CancelLessonCommand)
 export class CancelLessonHandler
@@ -14,6 +15,7 @@ export class CancelLessonHandler
     if (!lesson || lesson.orgId !== payload.orgId) {
       throw new LessonNotFoundError();
     }
+    assertLessonTeacherOwnership(lesson, payload);
 
     lesson.cancel(payload.reason, payload.cancelledBy, payload.correlationId);
     await this.lessonRepository.save(lesson);

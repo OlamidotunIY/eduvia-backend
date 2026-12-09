@@ -6,7 +6,8 @@ $hostsPath = Join-Path $env:SystemRoot 'System32\drivers\etc\hosts'
 $marker = '# eduvia-local'
 $entries = @(
     "127.0.0.1 api.eduvia.name.ng $marker",
-    "127.0.0.1 app.eduvia.name.ng $marker"
+    "127.0.0.1 app.eduvia.name.ng $marker",
+    "127.0.0.1 metrics.eduvia.name.ng $marker"
 )
 
 $current = Get-Content -LiteralPath $hostsPath

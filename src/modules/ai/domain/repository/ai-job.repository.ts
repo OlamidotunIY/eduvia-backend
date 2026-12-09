@@ -5,6 +5,7 @@ import { AiJob } from '../model/AiJob';
 export interface FindAiJobsByOrgOptions {
   type?: AiJobType;
   status?: AiJobStatus;
+  requestedBy?: string;
   limit?: number;
   offset?: number;
 }
@@ -13,6 +14,7 @@ export interface AiCostSummary {
   orgId: string;
   totalTokens: number;
   totalJobs: number;
+  estimatedCostUsd: number;
 }
 
 export abstract class IAiJobRepository extends BaseRepository<AiJob, AiJobId> {
@@ -28,10 +30,10 @@ export abstract class IAiJobRepository extends BaseRepository<AiJob, AiJobId> {
 
   public abstract countByOrg(
     orgId: string,
-    options?: { type?: AiJobType; status?: AiJobStatus },
+    options?: { type?: AiJobType; status?: AiJobStatus; requestedBy?: string },
   ): Promise<number>;
 
-  public abstract getCostSummaryByOrg(): Promise<AiCostSummary[]>;
+  public abstract getCostSummaryByOrg(orgId?: string): Promise<AiCostSummary[]>;
 
   public abstract findLatestCompleted(
     type: AiJobType,

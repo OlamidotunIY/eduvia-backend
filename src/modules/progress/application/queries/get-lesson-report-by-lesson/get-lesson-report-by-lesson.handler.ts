@@ -15,7 +15,7 @@ export class GetLessonReportByLessonHandler
 
   async execute(query: GetLessonReportByLessonQuery): Promise<LessonReportDto> {
     const report = await this.reportRepository.findByLessonId(query.lessonId);
-    if (!report) {
+    if (!report || (query.orgId && report.orgId !== query.orgId)) {
       throw new LessonReportNotFoundError(`for lesson ${query.lessonId}`);
     }
 

@@ -46,4 +46,6 @@ export abstract class IAssessmentRepository extends BaseRepository<Assessment, A
     orgId: string,
     filter?: AssessmentFilter,
   ): Promise<AssessmentSummary>;
+
+  public abstract deleteByLessonIds(lessonIds: string[]): Promise<void>;
 }

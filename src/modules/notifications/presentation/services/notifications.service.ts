@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import {
   CreateNotificationCommand,
@@ -17,13 +17,25 @@ import {
   RegisterDeviceTokenDto,
 } from '../dto';
 import { NotificationStatus } from '../../domain';
+import { NotificationsGateway } from '../gateways/notifications.gateway';
 
 @Injectable()
 export class NotificationsService {
   constructor(
     private readonly commandBus: CommandBus,
     private readonly queryBus: QueryBus,
+    @Optional() private readonly notificationsGateway?: NotificationsGateway,
   ) {}
+
+  private async pushUnreadCount(recipientId: string): Promise<void> {
+    if (!this.notificationsGateway) return;
+    try {
+      const { unreadCount } = await this.getUnreadCount(recipientId);
+      this.notificationsGateway.updateUnreadCount(recipientId, unreadCount);
+    } catch {
+      // Non-fatal
+    }
+  }
 
   async createNotification(dto: CreateNotificationDto): Promise<{ id: string }> {
     const id = await this.commandBus.execute(
@@ -36,6 +48,7 @@ export class NotificationsService {
         dto.channel,
       ),
     );
+    await this.pushUnreadCount(dto.recipientId);
     return { id };
   }
 
@@ -64,6 +77,7 @@ export class NotificationsService {
         new MarkAllNotificationsReadCommand(recipientId),
       );
     }
+    await this.pushUnreadCount(recipientId);
     return { success: true };
   }
 
@@ -77,8 +91,11 @@ export class NotificationsService {
     return { success: true };
   }
 
-  async removeDeviceToken(token: string): Promise<{ success: boolean }> {
-    await this.commandBus.execute(new RemoveDeviceTokenCommand(token));
+  async removeDeviceToken(
+    token: string,
+    userId?: string,
+  ): Promise<{ success: boolean }> {
+    await this.commandBus.execute(new RemoveDeviceTokenCommand(token, userId));
     return { success: true };
   }
 }

@@ -56,6 +56,16 @@ export class AuthController {
     return this.auth.login(dto, ip, userAgent, correlationId);
   }
 
+  @Get('google/config')
+  @ApiOperation({
+    summary: 'Public Google Sign-In client configuration for web/One Tap',
+  })
+  getGoogleConfig() {
+    return {
+      clientId: process.env['GOOGLE_OAUTH_CLIENT_ID'] ?? null,
+    };
+  }
+
   @Get('google')
   @ApiOperation({
     summary: 'Start Google sign-in or sign-up',

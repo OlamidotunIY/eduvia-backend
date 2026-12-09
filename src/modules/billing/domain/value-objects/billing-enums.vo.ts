@@ -53,3 +53,10 @@ export enum BillingEventType {
   subscription_cancelled = 'subscription_cancelled',
   refund_issued = 'refund_issued',
 }
+
+export enum EnrollmentAcquisitionSource {
+  marketplace = 'marketplace',
+  direct_invite = 'direct_invite',
+}
+
+export type TuitionClassFormat = 'group' | 'one_on_one';

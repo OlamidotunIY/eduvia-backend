@@ -1,12 +1,14 @@
 model TeacherProfile {
   id                   String   @id 
   userId               String   @unique 
-  bio                  String?
+  headline             String?
+  bio                  String?  @db.Text
   phoneNumber          String?
   avatarUrl            String?
   qualification        String
   yearOfExperience     Int
   subjects             Json
+  accomplishments      Json?
   activeOrganizationId String?
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt

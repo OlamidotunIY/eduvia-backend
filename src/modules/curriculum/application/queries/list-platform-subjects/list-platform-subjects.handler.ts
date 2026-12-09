@@ -18,7 +18,11 @@ export class ListPlatformSubjectsHandler
       id: s.id.unpack(),
       name: s.name,
       shortCode: s.shortCode,
+      slug: s.slug,
+      category: s.category,
       description: s.description,
+      displayOrder: s.displayOrder,
+      featured: s.featured,
       isActive: s.isActive,
       createdAt: s.createdAt,
     }));

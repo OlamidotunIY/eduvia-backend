@@ -12,6 +12,8 @@ import {
   ActiveAiJobConflictError,
 } from '../../../domain';
 import { AiJobDto } from '../../queries/dto/ai-job.dto';
+import { parseStrictAiJson } from '../../utils/parse-ai-json.util';
+import { toAiJobDto } from '../../utils/map-ai-job-dto.util';
 
 @CommandHandler(GenerateReportSummaryCommand)
 export class GenerateReportSummaryHandler
@@ -93,24 +95,13 @@ export class GenerateReportSummaryHandler
         temperature: 0.3,
       });
 
-      // 5. Parse output
-      let parsedOutput: Record<string, any>;
-      try {
-        let cleaned = aiResponse.text.trim();
-        if (cleaned.startsWith('```json')) {
-          cleaned = cleaned.replace(/^```json\s*/, '').replace(/\s*```$/, '');
-        } else if (cleaned.startsWith('```')) {
-          cleaned = cleaned.replace(/^```\s*/, '').replace(/\s*```$/, '');
-        }
-        parsedOutput = JSON.parse(cleaned);
-      } catch {
-        parsedOutput = {
-          summary: aiResponse.text,
-          strengths: [],
-          areasForImprovement: [],
-          nextSteps: '',
-        };
-      }
+      const parsedOutput = parseStrictAiJson(
+        aiResponse.text,
+        provider,
+        (output) =>
+          typeof output.summary === 'string' && output.summary.trim().length > 0,
+        'Report summary response must include a non-empty "summary" string',
+      );
 
       job.complete(parsedOutput, aiResponse.tokensUsed, params.correlationId);
       await this.jobRepository.save(job);
@@ -121,24 +112,6 @@ export class GenerateReportSummaryHandler
       throw err;
     }
 
-    return {
-      id: job.id.unpack(),
-      type: job.type,
-      status: job.status,
-      inputPayload: job.inputPayload,
-      outputPayload: job.outputPayload,
-      provider: job.provider,
-      model: job.model,
-      promptVersion: job.promptVersion,
-      tokensUsed: job.tokensUsed,
-      errorMessage: job.errorMessage,
-      relatedEntityId: job.relatedEntityId,
-      relatedEntityType: job.relatedEntityType,
-      orgId: job.orgId,
-      requestedBy: job.requestedBy,
-      createdAt: job.createdAt,
-      completedAt: job.completedAt,
-      updatedAt: job.updatedAt,
-    };
+    return toAiJobDto(job);
   }
 }

@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { CqrsModule } from '@nestjs/cqrs';
 import { BullModule } from '@nestjs/bullmq';
 import {
@@ -32,11 +32,7 @@ import {
   PrismaMarkingItemRepository,
   PrismaMasteryRecordRepository,
 } from './infrastructure/persistence/repository';
-import {
-  AssessmentEventProcessor,
-  AssessmentFinalizedProcessor,
-  AssessmentSubmissionProcessor,
-} from './infrastructure/messaging/listeners';
+import { AssessmentEventProcessor } from './infrastructure/messaging/listeners';
 import { AssessmentQueryAdapter } from './infrastructure/services/assessment-query.adapter';
 import {
   QuestionController,
@@ -81,7 +77,7 @@ const repositories = [
   imports: [
     CqrsModule,
     OrgModule,
-    BoardModule,
+    forwardRef(() => BoardModule),
     ClassroomModule,
     UserModule,
     BullModule.registerQueue(
@@ -104,8 +100,6 @@ const repositories = [
     ...mappers,
     ...repositories,
     AssessmentEventProcessor,
-    AssessmentFinalizedProcessor,
-    AssessmentSubmissionProcessor,
     {
       provide: IAssessmentQueryPort,
       useClass: AssessmentQueryAdapter,

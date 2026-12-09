@@ -1,124 +1,73 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Job } from 'bullmq';
+import { Injectable, Logger } from '@nestjs/common';
 import { CommandBus } from '@nestjs/cqrs';
-import { Optional, Inject } from '@nestjs/common';
 import {
-  IAssessmentQueryPort,
-  IBoardQueryPort,
-  IClassroomQueryPort,
-} from '@modules/shared';
-import {
-  CreateLessonReportCommand,
-  AttachAiSummaryCommand,
-  UpdateStudentProgressSummaryCommand,
-} from '../../../application/commands';
-import { ILessonReportRepository, LessonReportId } from '../../../domain';
+  AIJobCompletedEvent,
+  LessonCompletedEvent,
+  MasteryUpdatedEvent,
+} from '../events';
+import { SyncProgressEventCommand } from '../../../application/commands';
 
 @Processor('progress-events')
+@Injectable()
 export class ProgressEventProcessor extends WorkerHost {
-  constructor(
-    private readonly commandBus: CommandBus,
-    private readonly reportRepository: ILessonReportRepository,
-    @Optional()
-    @Inject(IAssessmentQueryPort)
-    private readonly assessmentQueryPort?: IAssessmentQueryPort,
-    @Optional()
-    @Inject(IBoardQueryPort)
-    private readonly boardQueryPort?: IBoardQueryPort,
-    @Optional()
-    @Inject(IClassroomQueryPort)
-    private readonly classroomQueryPort?: IClassroomQueryPort,
-  ) {
+  private readonly logger = new Logger(ProgressEventProcessor.name);
+
+  constructor(private readonly commandBus: CommandBus) {
     super();
   }
 
   async process(job: Job<any, any, string>): Promise<void> {
     const { name, data } = job;
-    const payload = data?.payload || {};
+    this.logger.debug(`Processing progress domain event: ${name} (id: ${job.id})`);
+    const payload = data?.payload || data || {};
+    const correlationId = data?.correlationId ?? job.id;
 
-    if (name === 'LessonCompletedEvent' || name === 'LessonMarkingEvent') {
-      const { lessonId, orgId, classroomId, teacherId, studentId } = payload;
-      if (!lessonId || !orgId) return;
-
-      // Query board topics if available
-      let topicNodeIds: string[] = [];
-      if (this.boardQueryPort) {
-        const board = await this.boardQueryPort.getBoardByLessonId(lessonId);
-        if (board) {
-          // Topics could be fetched from board plan if exposed
-        }
-      }
-
-      // Query assessment if available
-      let totalQuestionsAttempted = 0;
-      let totalQuestionsCorrect = 0;
-      let totalMarksAwarded: number | null = null;
-      let totalMaxMarks = 0;
-      let scorePercent: number | null = null;
-
-      if (this.assessmentQueryPort && studentId) {
-        const assessment =
-          await this.assessmentQueryPort.getAssessmentByLessonAndStudent(
-            lessonId,
-            studentId,
-          );
-        if (assessment) {
-          totalMaxMarks = assessment.totalMaxMarks;
-          totalMarksAwarded = assessment.totalMarksAwarded;
-          scorePercent = assessment.scorePercent;
-        }
-      }
-
+    if (name === LessonCompletedEvent.eventName || name === 'LessonMarkingEvent') {
       await this.commandBus.execute(
-        new CreateLessonReportCommand({
-          lessonId,
-          orgId,
-          classroomId: classroomId || 'default-classroom',
-          teacherId: teacherId || 'default-teacher',
-          studentId: studentId || 'default-student',
-          topicNodeIds,
-          totalQuestionsAttempted,
-          totalQuestionsCorrect,
-          totalMarksAwarded,
-          totalMaxMarks,
-          scorePercent,
-          correlationId: data.correlationId,
+        new SyncProgressEventCommand({
+          type: 'lesson-completed',
+          data: payload,
+          correlationId,
         }),
       );
-    } else if (name === 'MasteryUpdatedEvent') {
-      const { studentId, orgId, subjectId, masteryLevel } = payload;
-      if (!studentId || !orgId) return;
-
-      await this.commandBus.execute(
-        new UpdateStudentProgressSummaryCommand({
-          studentId,
-          orgId,
-          subjectId: subjectId || 'general',
-          overallMasteryLevel: typeof masteryLevel === 'number' ? masteryLevel : null,
-        }),
-      );
-    } else if (name === 'AIJobCompletedEvent') {
-      if (payload.type === 'report_summary' && payload.relatedEntityId) {
-        // Find report for lessonId or direct reportId
-        let report = await this.reportRepository.findByLessonId(
-          payload.relatedEntityId,
-        );
-        if (!report) {
-          report = await this.reportRepository.findById(
-            LessonReportId.from(payload.relatedEntityId),
-          );
-        }
-
-        if (report && payload.output?.summary) {
-          await this.commandBus.execute(
-            new AttachAiSummaryCommand({
-              reportId: report.id.unpack(),
-              aiGeneratedSummary: payload.output.summary,
-              correlationId: data.correlationId,
-            }),
-          );
-        }
-      }
+      return;
     }
+
+    if (name === MasteryUpdatedEvent.eventName) {
+      await this.commandBus.execute(
+        new SyncProgressEventCommand({
+          type: 'mastery-updated',
+          data: payload,
+          correlationId,
+        }),
+      );
+      return;
+    }
+
+    if (name === AIJobCompletedEvent.eventName) {
+      await this.commandBus.execute(
+        new SyncProgressEventCommand({
+          type: 'ai-job-completed',
+          data: payload,
+          correlationId,
+        }),
+      );
+      return;
+    }
+
+    if (name === 'ClassroomDeletedEvent') {
+      await this.commandBus.execute(
+        new SyncProgressEventCommand({
+          type: 'classroom-deleted',
+          data: payload,
+          correlationId,
+        }),
+      );
+      return;
+    }
+
+    this.logger.debug(`Unhandled event '${name}' in ProgressEventProcessor`);
   }
 }

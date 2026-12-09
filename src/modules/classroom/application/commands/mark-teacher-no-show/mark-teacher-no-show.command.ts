@@ -3,6 +3,8 @@ export interface MarkTeacherNoShowPayload {
   orgId: string;
   markedBy: string;
   correlationId?: string;
+  actorUserId?: string;
+  enforceTeacherOwnership?: boolean;
 }
 
 export class MarkTeacherNoShowCommand {

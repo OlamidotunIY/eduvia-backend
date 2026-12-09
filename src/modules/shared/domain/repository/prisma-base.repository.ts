@@ -1,6 +1,7 @@
 import { OutboxStatus } from '@generated/prisma/enums';
 import { AggregateRoot, DomainEvent } from '..';
 import { PrismaService } from '../../infrastructure/prisma.service';
+import { OutboxWakeup } from '../../infrastructure/outbox/outbox-wakeup';
 import { BaseRepository } from './base.repository';
 import { PrismaPromise } from '@generated/prisma/internal/prismaNamespace';
 import { BaseEntityId, OutboxMessageId } from '../value-object';
@@ -75,6 +76,10 @@ export abstract class PrismaBaseRepository<
       }),
       ...outboxWrites,
     ]);
+
+    if (events.length > 0) {
+      OutboxWakeup.notify();
+    }
   }
 
   async delete(id: TId | string): Promise<void> {

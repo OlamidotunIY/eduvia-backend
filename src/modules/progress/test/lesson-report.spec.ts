@@ -62,6 +62,24 @@ describe('LessonReport Aggregate Root', () => {
     expect(() => report.submit()).toThrow(InvalidReportSubmissionError);
   });
 
+  it('should reject submission when only an unapproved AI summary is present', () => {
+    const report = LessonReport.create(defaultParams);
+    report.attachAiSummary('Unapproved AI generated summary');
+
+    expect(() => report.submit()).toThrow(InvalidReportSubmissionError);
+  });
+
+  it('should submit successfully once AI summary is approved by teacher', () => {
+    const report = LessonReport.create(defaultParams);
+    report.attachAiSummary('Draft AI summary');
+    report.approveAiSummary();
+
+    report.submit();
+
+    expect(report.status).toBe(ReportStatus.submitted);
+    expect(report.parentCanView).toBe(true);
+  });
+
   it('should submit successfully when narrative is present and set parentCanView=true', () => {
     const report = LessonReport.create(defaultParams);
     report.updateNarrative('Student did very well today on quadratic equations.');

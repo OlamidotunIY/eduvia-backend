@@ -2,12 +2,45 @@ import { IMapper } from '@modules/shared';
 import { Injectable } from '@nestjs/common';
 import {
   Organization,
+  OrganizationFaqItem,
   OrganizationId,
   OrganizationStatus,
   OrganizationSubjectId,
 } from '../../domain';
-import { Organization as PrismaOrganization } from '@generated/prisma/client';
+import { Organization as PrismaOrganization, Prisma } from '@generated/prisma/client';
 import { OrganizationPolicy } from '../../domain/entities/org.policy.entity';
+
+function parseFaqs(raw: Prisma.JsonValue | null | undefined): OrganizationFaqItem[] {
+  if (!Array.isArray(raw)) return [];
+  const items: OrganizationFaqItem[] = [];
+  for (const entry of raw) {
+    if (
+      entry &&
+      typeof entry === 'object' &&
+      !Array.isArray(entry) &&
+      typeof (entry as Record<string, unknown>).question === 'string' &&
+      typeof (entry as Record<string, unknown>).answer === 'string'
+    ) {
+      const question = String((entry as Record<string, unknown>).question).trim();
+      const answer = String((entry as Record<string, unknown>).answer).trim();
+      if (question && answer) {
+        items.push({ question, answer });
+      }
+    }
+  }
+  return items;
+}
+
+function parseStringArray(raw: Prisma.JsonValue | null | undefined): string[] {
+  if (!Array.isArray(raw)) return [];
+  return Array.from(
+    new Set(
+      raw
+        .map((entry) => String(entry).trim().toUpperCase())
+        .filter(Boolean),
+    ),
+  );
+}
 
 @Injectable()
 export class OrganizationMapper implements IMapper<
@@ -15,6 +48,10 @@ export class OrganizationMapper implements IMapper<
   PrismaOrganization
 > {
   toDomain(record: PrismaOrganization): Organization {
+    const rawTeacherSubjects = Array.isArray(record.acceptingTeachersFor)
+      ? record.acceptingTeachersFor
+      : [];
+
     return Organization.reconstitute({
       name: record.name,
       id: OrganizationId.from(record.id),
@@ -22,16 +59,20 @@ export class OrganizationMapper implements IMapper<
       slug: record.slug,
       description: record.description,
       logoUrl: record.logoUrl,
+      coverImageUrl: record.coverImageUrl ?? null,
+      marketplaceFaqs: parseFaqs(record.marketplaceFaqs),
       websiteUrl: record.websiteUrl,
       contactEmail: record.contactEmail,
+      publicContactEmail: record.publicContactEmail ?? null,
       contactPhone: record.contactPhone,
       country: record.country,
+      supportedCountries: parseStringArray(record.supportedCountries),
       timezone: record.timezone,
       status: record.status as OrganizationStatus,
       marketplaceListed: record.marketplaceListed,
       acceptingTeachers: record.acceptingTeachers,
-      acceptingTeachersFor: record.acceptingTeachersFor.map((id) =>
-        OrganizationSubjectId.from(id),
+      acceptingTeachersFor: rawTeacherSubjects.map((id) =>
+        OrganizationSubjectId.from(String(id)),
       ),
       policy: new OrganizationPolicy({
         autoRescheduleOnNoShow: record.autoRescheduleOnNoShow,
@@ -54,10 +95,14 @@ export class OrganizationMapper implements IMapper<
       slug: entity.slug,
       description: entity.description,
       logoUrl: entity.logoUrl,
+      coverImageUrl: entity.coverImageUrl,
+      marketplaceFaqs: entity.marketplaceFaqs as unknown as Prisma.InputJsonValue,
       websiteUrl: entity.websiteUrl,
       contactEmail: entity.contactEmail,
+      publicContactEmail: entity.publicContactEmail,
       contactPhone: entity.contactPhone,
       country: entity.country,
+      supportedCountries: entity.supportedCountries as unknown as Prisma.InputJsonValue,
       timezone: entity.timezone,
       status: entity.status,
       marketplaceListed: entity.marketplaceListed,
@@ -69,7 +114,7 @@ export class OrganizationMapper implements IMapper<
       cancellationWindowHours: entity.policy.cancellationWindowHours,
       lessonPlanRequired: entity.policy.lessonPlanRequired,
       noShowWaitMinutes: entity.policy.noShowWaitMinutes,
-      reportRequiredWithinHours: entity.policy.noShowWaitMinutes,
+      reportRequiredWithinHours: entity.policy.reportRequiredWithinHours,
       minimumBookingNoticeHours: entity.policy.minimumBookingNoticeHours,
       createdAt: entity.createdAt,
       updatedAt: entity.updatedAt,

@@ -5,6 +5,7 @@ export interface OrganizationSummaryDTO {
   slug: string;
   status: string;
   country: string;
+  supportedCountries?: string[];
   marketplaceListed: boolean;
 }
 

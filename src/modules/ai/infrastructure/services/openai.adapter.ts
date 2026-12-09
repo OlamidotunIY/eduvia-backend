@@ -5,7 +5,13 @@ import {
   GenerateTextParams,
   AiGenerationResult,
   AiProvider,
+  AiProviderError,
 } from '../../domain';
+import {
+  AI_PROVIDER_TIMEOUT_MS,
+  estimateAiCostUsd,
+  isMockFallbackAllowed,
+} from './ai-provider.utils';
 
 @Injectable()
 export class OpenAiAdapter implements IAiProviderPort {
@@ -24,10 +30,16 @@ export class OpenAiAdapter implements IAiProviderPort {
     const maxTokens = params.maxTokens ?? 2000;
 
     if (!this.apiKey) {
-      this.logger.warn(
-        'OPENAI_API_KEY is not configured; using deterministic mock output.',
+      if (isMockFallbackAllowed(this.configService)) {
+        this.logger.warn(
+          'OPENAI_API_KEY is not configured; using deterministic mock output (test/explicit opt-in only).',
+        );
+        return this.generateMockResponse(params, model);
+      }
+      throw new AiProviderError(
+        AiProvider.OPENAI,
+        'OPENAI_API_KEY is not configured',
       );
-      return this.generateMockResponse(params, model);
     }
 
     try {
@@ -43,6 +55,7 @@ export class OpenAiAdapter implements IAiProviderPort {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${this.apiKey}`,
         },
+        signal: AbortSignal.timeout(AI_PROVIDER_TIMEOUT_MS),
         body: JSON.stringify({
           model,
           messages,
@@ -54,23 +67,50 @@ export class OpenAiAdapter implements IAiProviderPort {
 
       const data = await response.json();
       if (!response.ok) {
-        throw new Error(data?.error?.message || 'OpenAI API request failed');
+        throw new Error(
+          data?.error?.message || `OpenAI API request failed (${response.status})`,
+        );
       }
 
-      const text = data.choices?.[0]?.message?.content ?? '{}';
-      const tokensUsed = data.usage?.total_tokens ?? 150;
+      const text = data.choices?.[0]?.message?.content;
+      if (typeof text !== 'string' || !text.trim()) {
+        throw new Error('OpenAI returned empty completion content');
+      }
+
+      const inputTokens = data.usage?.prompt_tokens ?? 0;
+      const outputTokens = data.usage?.completion_tokens ?? 0;
+      const tokensUsed =
+        data.usage?.total_tokens ?? inputTokens + outputTokens;
 
       return {
         text,
         tokensUsed,
+        inputTokens,
+        outputTokens,
+        estimatedCostUsd: estimateAiCostUsd(
+          AiProvider.OPENAI,
+          model,
+          inputTokens,
+          outputTokens,
+        ),
         model,
         provider: AiProvider.OPENAI,
       };
     } catch (err: any) {
-      this.logger.warn(
-        `OpenAI request failed (${err.message}); falling back to mock response.`,
+      if (isMockFallbackAllowed(this.configService)) {
+        this.logger.warn(
+          `OpenAI request failed (${err.message}); falling back to mock response (test/explicit opt-in only).`,
+        );
+        return this.generateMockResponse(params, model);
+      }
+      if (err instanceof AiProviderError) {
+        throw err;
+      }
+      throw new AiProviderError(
+        AiProvider.OPENAI,
+        err?.message ?? 'OpenAI request failed',
+        err,
       );
-      return this.generateMockResponse(params, model);
     }
   }
 

@@ -1,15 +1,13 @@
 import { Module } from '@nestjs/common';
 import { CqrsModule } from '@nestjs/cqrs';
 import { BullModule } from '@nestjs/bullmq';
-import { INotificationsQueryPort } from '@modules/shared';
+import { AuthGuard, INotificationsQueryPort, WsJwtGuard } from '@modules/shared';
 import { OrgModule } from '../org/org.module';
 import { UserModule } from '@modules/user';
 
 // Domain Ports & Repositories
 import {
   INotificationRepository,
-  IConversationRepository,
-  IMessageRepository,
   IDeviceTokenRepository,
   IPushNotificationPort,
   IEmailNotificationPort,
@@ -18,12 +16,8 @@ import {
 // Infrastructure Persistence
 import {
   NotificationMapper,
-  ConversationMapper,
-  MessageMapper,
   DeviceTokenMapper,
   PrismaNotificationRepository,
-  PrismaConversationRepository,
-  PrismaMessageRepository,
   PrismaDeviceTokenRepository,
 } from './infrastructure/persistence';
 
@@ -36,8 +30,8 @@ import {
 
 // Infrastructure Messaging
 import {
-  NotificationEventProcessor,
   NotificationCleanupScheduler,
+  NotificationEventProcessor,
 } from './infrastructure/messaging';
 
 // Application CQRS
@@ -45,14 +39,9 @@ import { CommandHandlers } from './application/commands';
 import { QueryHandlers } from './application/queries';
 
 // Presentation
-import {
-  NotificationsController,
-  ConversationsController,
-} from './presentation/controllers';
-import {
-  NotificationsService,
-  ConversationsService,
-} from './presentation/services';
+import { NotificationsController } from './presentation/controllers';
+import { NotificationsService } from './presentation/services';
+import { NotificationsGateway } from './presentation/gateways/notifications.gateway';
 
 @Module({
   imports: [
@@ -63,11 +52,14 @@ import {
       name: 'notification-events',
     }),
   ],
-  controllers: [NotificationsController, ConversationsController],
+  controllers: [NotificationsController],
   providers: [
+    AuthGuard,
+    WsJwtGuard,
+    NotificationsGateway,
+
     // Presentation Services
     NotificationsService,
-    ConversationsService,
 
     // CQRS Handlers
     ...CommandHandlers,
@@ -75,22 +67,12 @@ import {
 
     // Mappers
     NotificationMapper,
-    ConversationMapper,
-    MessageMapper,
     DeviceTokenMapper,
 
     // Repositories
     {
       provide: INotificationRepository,
       useClass: PrismaNotificationRepository,
-    },
-    {
-      provide: IConversationRepository,
-      useClass: PrismaConversationRepository,
-    },
-    {
-      provide: IMessageRepository,
-      useClass: PrismaMessageRepository,
     },
     {
       provide: IDeviceTokenRepository,
@@ -111,10 +93,15 @@ import {
       useClass: NotificationQueryAdapter,
     },
 
-    // Messaging Processor & Schedulers
+    // Messaging Processors & Schedulers
     NotificationEventProcessor,
     NotificationCleanupScheduler,
   ],
-  exports: [INotificationsQueryPort, INotificationRepository],
+  exports: [
+    INotificationsQueryPort,
+    INotificationRepository,
+    IEmailNotificationPort,
+    NotificationsGateway,
+  ],
 })
 export class NotificationsModule {}

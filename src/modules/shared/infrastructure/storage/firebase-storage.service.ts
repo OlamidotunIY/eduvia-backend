@@ -25,6 +25,7 @@ export interface UploadUrlResult {
   fileKey: string;
   downloadUrl: string;
   expiresAt: Date;
+  isConfigured: boolean;
 }
 
 export interface UploadBufferParams {
@@ -105,6 +106,7 @@ export class FirebaseStorageService {
         fileKey,
         downloadUrl,
         expiresAt,
+        isConfigured: true,
       };
     }
 
@@ -121,6 +123,7 @@ export class FirebaseStorageService {
       fileKey,
       downloadUrl,
       expiresAt,
+      isConfigured: false,
     };
   }
 

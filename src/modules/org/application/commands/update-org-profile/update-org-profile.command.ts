@@ -9,10 +9,14 @@ export class UpdateOrganizationProfileCommand extends Command<UpdateOrganization
       name?: string;
       description?: string | null;
       logoUrl?: string | null;
+      coverImageUrl?: string | null;
+      marketplaceFaqs?: Array<{ question: string; answer: string }>;
       websiteUrl?: string | null;
       contactEmail?: string;
+      publicContactEmail?: string | null;
       contactPhone?: string | null;
       country?: string;
+      supportedCountries?: string[];
       timezone?: string;
       correlationId: string;
     },

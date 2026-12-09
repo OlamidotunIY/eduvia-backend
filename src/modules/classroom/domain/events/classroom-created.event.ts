@@ -22,6 +22,7 @@ namespace ClassroomCreatedEvent {
       public readonly orgId: string,
       public readonly teacherId: string,
       public readonly subjectId: string,
+      public readonly name?: string,
     ) {}
   }
 }

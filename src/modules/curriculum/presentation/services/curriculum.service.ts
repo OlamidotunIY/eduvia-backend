@@ -27,6 +27,7 @@ import {
   GetCurriculumNodeByIdQuery,
   SearchCurriculumNodesQuery,
   ListPlatformSubjectsQuery,
+  GetPlatformSubjectsTaxonomyQuery,
   ResolveStudentCurriculumQuery,
   GetOrganizationCurriculumOverviewQuery,
   GetOrganizationCurriculumTreeQuery,
@@ -82,16 +83,30 @@ export class CurriculumService {
     );
   }
 
-  public async listNodes(curriculumId: string, depth?: number) {
-    return this.queryBus.execute(new ListCurriculumNodesQuery(curriculumId, depth));
+  public async listNodes(
+    curriculumId: string,
+    depth?: number,
+    gradeNumber?: number,
+    courseCode?: string,
+  ) {
+    return this.queryBus.execute(
+      new ListCurriculumNodesQuery(curriculumId, depth, gradeNumber, courseCode),
+    );
   }
 
   public async getNode(nodeId: string) {
     return this.queryBus.execute(new GetCurriculumNodeByIdQuery(nodeId));
   }
 
-  public async searchNodes(query: string, curriculumId?: string) {
-    return this.queryBus.execute(new SearchCurriculumNodesQuery(query, curriculumId));
+  public async searchNodes(
+    query: string,
+    curriculumId?: string,
+    gradeNumber?: number,
+    courseCode?: string,
+  ) {
+    return this.queryBus.execute(
+      new SearchCurriculumNodesQuery(query, curriculumId, gradeNumber, courseCode),
+    );
   }
 
   public async createNode(
@@ -108,6 +123,9 @@ export class CurriculumService {
         code: dto.code,
         description: dto.description,
         gradeLevel: dto.gradeLevel,
+        gradeNumber: dto.gradeNumber,
+        courseCode: dto.courseCode,
+        educationStage: dto.educationStage,
         isActive: dto.isActive,
         correlationId,
       }),
@@ -139,6 +157,10 @@ export class CurriculumService {
 
   public async listPlatformSubjects(activeOnly?: boolean) {
     return this.queryBus.execute(new ListPlatformSubjectsQuery(activeOnly));
+  }
+
+  public async getPlatformSubjectsTaxonomy(category?: string) {
+    return this.queryBus.execute(new GetPlatformSubjectsTaxonomyQuery(category));
   }
 
   public async createPlatformSubject(dto: CreatePlatformSubjectDto) {

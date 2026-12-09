@@ -11,14 +11,43 @@ import { calculateRecurringOccurrences } from '../../domain/services/classroom-s
 @Injectable()
 export class ClassroomLessonMaterializer {
   private readonly logger = new Logger(ClassroomLessonMaterializer.name);
+  private readonly inFlightByClassroom = new Map<string, Promise<unknown>>();
 
   constructor(private readonly lessonRepository: ILessonRepository) {}
 
+  private withClassroomLock<T>(
+    classroomId: string,
+    task: () => Promise<T>,
+  ): Promise<T> {
+    const previous = this.inFlightByClassroom.get(classroomId) ?? Promise.resolve();
+    const current = previous.catch(() => undefined).then(task);
+    const tracked = current.then(
+      () => undefined,
+      () => undefined,
+    );
+    this.inFlightByClassroom.set(classroomId, tracked);
+    void tracked.finally(() => {
+      if (this.inFlightByClassroom.get(classroomId) === tracked) {
+        this.inFlightByClassroom.delete(classroomId);
+      }
+    });
+    return current;
+  }
+
   /**
    * Generates recurring occurrences for a classroom from recurrence start up to the eight-week horizon.
-   * Completely idempotent: existing occurrences are skipped.
+   * Completely idempotent and serialized per classroom: concurrent callers cannot duplicate occurrences.
    */
   async materializeClassroom(
+    classroom: Classroom,
+    options?: { horizonWeeks?: number; fromDate?: Date },
+  ): Promise<{ createdCount: number }> {
+    return this.withClassroomLock(classroom.id.value, () =>
+      this.materializeClassroomLocked(classroom, options),
+    );
+  }
+
+  private async materializeClassroomLocked(
     classroom: Classroom,
     options?: { horizonWeeks?: number; fromDate?: Date },
   ): Promise<{ createdCount: number }> {
@@ -105,67 +134,69 @@ export class ClassroomLessonMaterializer {
     classroom: Classroom,
     options?: { horizonWeeks?: number },
   ): Promise<{ createdCount: number; removedCount: number }> {
-    const horizonWeeks = options?.horizonWeeks ?? 8;
-    const now = new Date();
-    const horizonEnd = new Date(
-      now.getTime() + horizonWeeks * 7 * 24 * 60 * 60 * 1000,
-    );
+    return this.withClassroomLock(classroom.id.value, async () => {
+      const horizonWeeks = options?.horizonWeeks ?? 8;
+      const now = new Date();
+      const horizonEnd = new Date(
+        now.getTime() + horizonWeeks * 7 * 24 * 60 * 60 * 1000,
+      );
 
-    // Calculate new expected future occurrences
-    const expectedFutureDates = calculateRecurringOccurrences({
-      daysOfWeek: classroom.recurrence.daysOfWeek,
-      startTime: classroom.recurrence.startTime,
-      timeZone: classroom.recurrence.timezone,
-      intervalWeeks: classroom.recurrence.intervalWeeks,
-      effectiveFrom: classroom.recurrence.effectiveFrom,
-      effectiveUntil: classroom.recurrence.effectiveUntil,
-      startLimit: now,
-      endLimit: horizonEnd,
-    });
+      // Calculate new expected future occurrences
+      const expectedFutureDates = calculateRecurringOccurrences({
+        daysOfWeek: classroom.recurrence.daysOfWeek,
+        startTime: classroom.recurrence.startTime,
+        timeZone: classroom.recurrence.timezone,
+        intervalWeeks: classroom.recurrence.intervalWeeks,
+        effectiveFrom: classroom.recurrence.effectiveFrom,
+        effectiveUntil: classroom.recurrence.effectiveUntil,
+        startLimit: now,
+        endLimit: horizonEnd,
+      });
 
-    const expectedTimestamps = new Set(
-      expectedFutureDates.map((d) => d.getTime()),
-    );
+      const expectedTimestamps = new Set(
+        expectedFutureDates.map((d) => d.getTime()),
+      );
 
-    const existingLessons = await this.lessonRepository.findByClassroomId(
-      classroom.orgId,
-      classroom.id.value,
-    );
+      const existingLessons = await this.lessonRepository.findByClassroomId(
+        classroom.orgId,
+        classroom.id.value,
+      );
 
-    let removedCount = 0;
-    for (const lesson of existingLessons) {
-      // Only process future recurring occurrences generated from pattern
-      if (
-        lesson.scheduledAt > now &&
-        lesson.origin === LessonOrigin.RECURRING_GENERATION
-      ) {
-        const stillMatches = expectedTimestamps.has(
-          lesson.scheduledAt.getTime(),
-        );
+      let removedCount = 0;
+      for (const lesson of existingLessons) {
+        // Only process future recurring occurrences generated from pattern
+        if (
+          lesson.scheduledAt > now &&
+          lesson.origin === LessonOrigin.RECURRING_GENERATION
+        ) {
+          const stillMatches = expectedTimestamps.has(
+            lesson.scheduledAt.getTime(),
+          );
 
-        if (!stillMatches) {
-          if (lesson.status === LessonStatus.PENDING && !lesson.meetingId) {
-            await this.lessonRepository.delete(lesson.id);
-            removedCount++;
-          } else if (lesson.status === LessonStatus.SCHEDULED) {
-            lesson.cancel('Classroom recurrence updated', 'SYSTEM');
-            await this.lessonRepository.save(lesson);
-            removedCount++;
+          if (!stillMatches) {
+            if (lesson.status === LessonStatus.PENDING && !lesson.meetingId) {
+              await this.lessonRepository.delete(lesson.id);
+              removedCount++;
+            } else if (lesson.status === LessonStatus.SCHEDULED) {
+              lesson.cancel('Classroom recurrence updated', 'SYSTEM');
+              await this.lessonRepository.save(lesson);
+              removedCount++;
+            }
           }
         }
       }
-    }
 
-    // Materialize newly required occurrences
-    const { createdCount } = await this.materializeClassroom(classroom, {
-      horizonWeeks,
-      fromDate: now,
+      // Materialize newly required occurrences
+      const { createdCount } = await this.materializeClassroomLocked(classroom, {
+        horizonWeeks,
+        fromDate: now,
+      });
+
+      this.logger.log(
+        `Reconciled classroom ${classroom.id.value}: ${createdCount} created, ${removedCount} removed/cancelled`,
+      );
+
+      return { createdCount, removedCount };
     });
-
-    this.logger.log(
-      `Reconciled classroom ${classroom.id.value}: ${createdCount} created, ${removedCount} removed/cancelled`,
-    );
-
-    return { createdCount, removedCount };
   }
 }

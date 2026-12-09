@@ -15,16 +15,25 @@ import { OrganizationUpdatedEvent } from '../events/org-updated-event';
 import { OrganizationListedOnMarketplaceEvent } from '../events/org-listed-marketplace.event';
 import { OrganizationPolicy } from '../entities/org.policy.entity';
 
+export interface OrganizationFaqItem {
+  question: string;
+  answer: string;
+}
+
 export class Organization extends AggregateRoot<OrganizationId> {
   public readonly ownerId: string;
   private _name: string;
   private _slug: string;
   private _description: string | null;
   private _logoUrl: string | null;
+  private _coverImageUrl: string | null;
+  private _marketplaceFaqs: OrganizationFaqItem[];
   private _websiteUrl: string | null;
   private _contactEmail: string;
+  private _publicContactEmail: string | null;
   private _contactPhone: string | null;
   private _country: string;
+  private _supportedCountries: string[];
   private _timezone: string;
   private _status: OrganizationStatus;
   private _marketplaceListed: boolean;
@@ -41,10 +50,14 @@ export class Organization extends AggregateRoot<OrganizationId> {
     slug: string;
     description: string | null;
     logoUrl: string | null;
+    coverImageUrl: string | null;
+    marketplaceFaqs: OrganizationFaqItem[];
     websiteUrl: string | null;
     contactEmail: string;
+    publicContactEmail: string | null;
     contactPhone: string | null;
     country: string;
+    supportedCountries: string[];
     timezone: string;
     status: OrganizationStatus;
     marketplaceListed: boolean;
@@ -61,10 +74,14 @@ export class Organization extends AggregateRoot<OrganizationId> {
     this._slug = params.slug;
     this._description = params.description;
     this._logoUrl = params.logoUrl;
+    this._coverImageUrl = params.coverImageUrl;
+    this._marketplaceFaqs = params.marketplaceFaqs;
     this._websiteUrl = params.websiteUrl;
     this._contactEmail = params.contactEmail;
+    this._publicContactEmail = params.publicContactEmail;
     this._contactPhone = params.contactPhone;
     this._country = params.country;
+    this._supportedCountries = params.supportedCountries;
     this._timezone = params.timezone;
     this._status = params.status;
     this._marketplaceListed = params.marketplaceListed;
@@ -83,8 +100,13 @@ export class Organization extends AggregateRoot<OrganizationId> {
     country: string;
     timezone: string;
     correlationId: string;
+    description?: string | null;
     logoUrl?: string | null;
+    coverImageUrl?: string | null;
+    marketplaceFaqs?: OrganizationFaqItem[];
     websiteUrl?: string | null;
+    marketplaceListed?: boolean;
+    acceptingTeachers?: boolean;
   }): Organization {
     const now = new Date();
 
@@ -93,16 +115,20 @@ export class Organization extends AggregateRoot<OrganizationId> {
       ownerId: params.ownerId,
       name: params.name,
       slug: params.slug,
-      description: null,
+      description: params.description ?? null,
       logoUrl: params.logoUrl ?? null,
+      coverImageUrl: params.coverImageUrl ?? null,
+      marketplaceFaqs: params.marketplaceFaqs ?? [],
       websiteUrl: params.websiteUrl ?? null,
       contactEmail: params.contactEmail,
+      publicContactEmail: null,
       contactPhone: null,
       country: params.country,
+      supportedCountries: [],
       timezone: params.timezone,
       status: OrganizationStatus.ACTIVE,
-      marketplaceListed: false,
-      acceptingTeachers: false,
+      marketplaceListed: params.marketplaceListed ?? false,
+      acceptingTeachers: params.acceptingTeachers ?? false,
       acceptingTeachersFor: [],
       policy: null,
       createdAt: now,
@@ -132,10 +158,14 @@ export class Organization extends AggregateRoot<OrganizationId> {
     slug: string;
     description: string | null;
     logoUrl: string | null;
+    coverImageUrl?: string | null;
+    marketplaceFaqs?: OrganizationFaqItem[];
     websiteUrl: string | null;
     contactEmail: string;
+    publicContactEmail?: string | null;
     contactPhone: string | null;
     country: string;
+    supportedCountries?: string[];
     timezone: string;
     status: OrganizationStatus;
     marketplaceListed: boolean;
@@ -145,7 +175,13 @@ export class Organization extends AggregateRoot<OrganizationId> {
     createdAt: Date;
     updatedAt: Date;
   }): Organization {
-    return new Organization(params);
+    return new Organization({
+      ...params,
+      coverImageUrl: params.coverImageUrl ?? null,
+      marketplaceFaqs: params.marketplaceFaqs ?? [],
+      publicContactEmail: params.publicContactEmail ?? null,
+      supportedCountries: params.supportedCountries ?? [],
+    });
   }
 
   public addPolicy(): void {
@@ -171,10 +207,14 @@ export class Organization extends AggregateRoot<OrganizationId> {
     name?: string;
     description?: string | null;
     logoUrl?: string | null;
+    coverImageUrl?: string | null;
+    marketplaceFaqs?: OrganizationFaqItem[];
     websiteUrl?: string | null;
     contactEmail?: string;
+    publicContactEmail?: string | null;
     contactPhone?: string | null;
     country?: string;
+    supportedCountries?: string[];
     timezone?: string;
     correlationId: string;
   }): void {
@@ -195,6 +235,16 @@ export class Organization extends AggregateRoot<OrganizationId> {
       changedFields.logoUrl = params.logoUrl;
     }
 
+    if (params.coverImageUrl !== undefined) {
+      this._coverImageUrl = params.coverImageUrl;
+      changedFields.coverImageUrl = params.coverImageUrl;
+    }
+
+    if (params.marketplaceFaqs !== undefined) {
+      this._marketplaceFaqs = params.marketplaceFaqs;
+      changedFields.marketplaceFaqs = params.marketplaceFaqs;
+    }
+
     if (params.websiteUrl !== undefined) {
       this._websiteUrl = params.websiteUrl;
       changedFields.websiteUrl = params.websiteUrl;
@@ -205,6 +255,11 @@ export class Organization extends AggregateRoot<OrganizationId> {
       changedFields.contactEmail = params.contactEmail;
     }
 
+    if (params.publicContactEmail !== undefined) {
+      this._publicContactEmail = params.publicContactEmail;
+      changedFields.publicContactEmail = params.publicContactEmail;
+    }
+
     if (params.contactPhone !== undefined) {
       this._contactPhone = params.contactPhone;
       changedFields.contactPhone = params.contactPhone;
@@ -213,6 +268,18 @@ export class Organization extends AggregateRoot<OrganizationId> {
     if (params.country !== undefined) {
       this._country = params.country;
       changedFields.country = params.country;
+    }
+
+    if (params.supportedCountries !== undefined) {
+      const normalized = Array.from(
+        new Set(
+          params.supportedCountries
+            .map((c) => c.trim().toUpperCase())
+            .filter(Boolean),
+        ),
+      );
+      this._supportedCountries = normalized;
+      changedFields.supportedCountries = normalized;
     }
 
     if (params.timezone !== undefined) {
@@ -303,6 +370,11 @@ export class Organization extends AggregateRoot<OrganizationId> {
     this._updatedAt = new Date();
   }
 
+  public setAcceptingTeachersFor(subjectIds: OrganizationSubjectId[]): void {
+    this._acceptingTeachersFor = subjectIds;
+    this._updatedAt = new Date();
+  }
+
   public get name(): string {
     return this._name;
   }
@@ -319,6 +391,14 @@ export class Organization extends AggregateRoot<OrganizationId> {
     return this._logoUrl;
   }
 
+  public get coverImageUrl(): string | null {
+    return this._coverImageUrl;
+  }
+
+  public get marketplaceFaqs(): OrganizationFaqItem[] {
+    return [...this._marketplaceFaqs];
+  }
+
   public get websiteUrl(): string | null {
     return this._websiteUrl;
   }
@@ -327,12 +407,20 @@ export class Organization extends AggregateRoot<OrganizationId> {
     return this._contactEmail;
   }
 
+  public get publicContactEmail(): string | null {
+    return this._publicContactEmail;
+  }
+
   public get contactPhone(): string | null {
     return this._contactPhone;
   }
 
   public get country(): string {
     return this._country;
+  }
+
+  public get supportedCountries(): string[] {
+    return [...this._supportedCountries];
   }
 
   public get timezone(): string {

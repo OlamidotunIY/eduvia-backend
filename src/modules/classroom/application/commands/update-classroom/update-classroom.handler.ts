@@ -1,8 +1,11 @@
+import { ForbiddenException } from '@nestjs/common';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { UpdateClassroomCommand } from './update-classroom.command';
+import { assertClassroomTeacherOwnership } from '../teacher-ownership.util';
 import {
   ClassroomInvariantError,
   ClassroomNotFoundError,
+  ClassroomStatus,
   IClassroomRepository,
   RecurrencePattern,
 } from '../../../domain';
@@ -27,6 +30,20 @@ export class UpdateClassroomHandler implements ICommandHandler<
     );
     if (!classroom || classroom.orgId !== payload.orgId) {
       throw new ClassroomNotFoundError();
+    }
+    if (classroom.status === ClassroomStatus.CLOSED) {
+      throw new ClassroomInvariantError('Cannot update a closed classroom');
+    }
+
+    assertClassroomTeacherOwnership(classroom, payload);
+    if (
+      payload.enforceTeacherOwnership &&
+      payload.primaryTeacherId &&
+      payload.primaryTeacherId !== classroom.primaryTeacherId
+    ) {
+      throw new ForbiddenException(
+        'You do not have permission to reassign primaryTeacherId',
+      );
     }
 
     if (

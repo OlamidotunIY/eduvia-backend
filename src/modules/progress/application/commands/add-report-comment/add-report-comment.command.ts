@@ -7,6 +7,7 @@ export interface AddReportCommentPayload {
   content: string;
   parentCommentId?: string | null;
   correlationId?: string;
+  orgId?: string;
 }
 
 export class AddReportCommentCommand {

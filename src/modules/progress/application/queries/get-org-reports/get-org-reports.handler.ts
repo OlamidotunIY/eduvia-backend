@@ -1,5 +1,5 @@
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
-import { PrismaService } from '@modules/shared';
+import { IProgressReadRepository } from '../../../domain';
 import { GetOrgReportsQuery } from './get-org-reports.query';
 import { OrgReportItemDto, OrgReportsResponseDto } from './org-reports.dto';
 
@@ -7,49 +7,26 @@ import { OrgReportItemDto, OrgReportsResponseDto } from './org-reports.dto';
 export class GetOrgReportsHandler
   implements IQueryHandler<GetOrgReportsQuery, OrgReportsResponseDto>
 {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly progressReadRepo: IProgressReadRepository) {}
 
   async execute(query: GetOrgReportsQuery): Promise<OrgReportsResponseDto> {
     const { orgId, filters } = query;
-    const now = new Date();
 
-    // 1. Fetch reports, classrooms, subjects, and candidate past lessons in parallel
-    const [allReports, orgClassrooms, orgSubjects, pastLessons] = await Promise.all([
-      this.prisma.lessonReport.findMany({
-        where: { orgId },
-        include: {
-          _count: {
-            select: { comments: true },
-          },
-        },
-        orderBy: { createdAt: 'desc' },
-      }),
-      this.prisma.classroom.findMany({
-        where: { orgId, status: 'active' },
-        select: { id: true, name: true, subjectId: true },
-      }),
-      this.prisma.organizationSubject.findMany({
-        where: { orgId, isActive: true },
-        select: { id: true, name: true },
-      }),
-      this.prisma.lesson.findMany({
-        where: {
-          orgId,
-          OR: [
-            { status: { in: ['COMPLETED', 'MARKING'] } },
-            { status: 'SCHEDULED', scheduledAt: { lt: now } },
-          ],
-        },
-        select: { id: true },
-      }),
-    ]);
+    const {
+      allReports,
+      orgClassrooms,
+      orgSubjects,
+      pastLessons,
+      users,
+      lessons,
+      extraClassrooms,
+    } = await this.progressReadRepo.getOrgReportsData(orgId);
 
     const reportedLessonIds = new Set(allReports.map((r) => r.lessonId));
     const totalMissingLessons = pastLessons.filter(
       (l) => !reportedLessonIds.has(l.id),
     ).length;
 
-    // 2. Compute aggregate KPIs across non-archived reports
     const activeReports = allReports.filter((r) => r.status !== 'archived');
     const total = activeReports.length;
     const totalDraft = activeReports.filter((r) => r.status === 'draft').length;
@@ -91,47 +68,6 @@ export class GetOrgReportsHandler
       };
     }
 
-    // 3. Batch fetch users (teachers & students) and lessons
-    const userIds = Array.from(
-      new Set([
-        ...allReports.map((r) => r.teacherId),
-        ...allReports.map((r) => r.studentId),
-      ]),
-    );
-    const lessonIds = Array.from(new Set(allReports.map((r) => r.lessonId)));
-
-    // Also include classrooms that might be inactive/archived if referenced by a report
-    const missingClassroomIds = Array.from(
-      new Set(
-        allReports
-          .map((r) => r.classroomId)
-          .filter((id) => !classroomMap.has(id)),
-      ),
-    );
-
-    const [users, lessons, extraClassrooms] = await Promise.all([
-      this.prisma.user.findMany({
-        where: { id: { in: userIds } },
-        select: {
-          id: true,
-          firstName: true,
-          lastName: true,
-          email: true,
-          image: true,
-        },
-      }),
-      this.prisma.lesson.findMany({
-        where: { id: { in: lessonIds } },
-        select: { id: true, scheduledAt: true },
-      }),
-      missingClassroomIds.length > 0
-        ? this.prisma.classroom.findMany({
-            where: { id: { in: missingClassroomIds } },
-            select: { id: true, name: true, subjectId: true },
-          })
-        : Promise.resolve([]),
-    ]);
-
     for (const c of extraClassrooms) {
       classroomMap.set(c.id, c);
     }
@@ -139,7 +75,6 @@ export class GetOrgReportsHandler
     const userMap = new Map(users.map((u) => [u.id, u]));
     const lessonMap = new Map(lessons.map((l) => [l.id, l]));
 
-    // 4. Map & apply filters
     let items: OrgReportItemDto[] = allReports.map((r) => {
       const classroom = classroomMap.get(r.classroomId);
       const subjectId = classroom?.subjectId ?? '';
@@ -195,7 +130,6 @@ export class GetOrgReportsHandler
         items = items.filter((i) => i.status === filters.status);
       }
     } else {
-      // By default exclude archived unless explicitly requested
       items = items.filter((i) => i.status !== 'archived');
     }
 

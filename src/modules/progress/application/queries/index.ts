@@ -8,6 +8,8 @@ import { GetTeacherPerformanceHandler } from './get-teacher-performance';
 import { GetOrgStudentsProgressHandler } from './get-org-students-progress';
 import { GetOrgReportsHandler } from './get-org-reports';
 import { GetMissingReportLessonsHandler } from './get-missing-report-lessons';
+import { GetClassroomPerformanceSummaryHandler } from './get-classroom-performance-summary';
+import { GetLearningTrendsHandler } from './get-learning-trends';
 
 export * from './get-lesson-report';
 export * from './get-lesson-report-by-lesson';
@@ -19,6 +21,8 @@ export * from './get-teacher-performance';
 export * from './get-org-students-progress';
 export * from './get-org-reports';
 export * from './get-missing-report-lessons';
+export * from './get-classroom-performance-summary';
+export * from './get-learning-trends';
 
 export const QUERY_HANDLERS = [
   GetLessonReportHandler,
@@ -31,4 +35,6 @@ export const QUERY_HANDLERS = [
   GetOrgStudentsProgressHandler,
   GetOrgReportsHandler,
   GetMissingReportLessonsHandler,
+  GetClassroomPerformanceSummaryHandler,
+  GetLearningTrendsHandler,
 ];

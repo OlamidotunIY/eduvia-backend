@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
+import { PrismaService, RedisService } from '@modules/shared';
 import {
   ChangePasswordDto,
   LoginDto,
@@ -35,6 +36,8 @@ export class AuthService {
   constructor(
     private readonly commandBus: CommandBus,
     private readonly queryBus: QueryBus,
+    private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
   ) {}
 
   async getCurrentUserBootstrap(userId: string) {
@@ -58,6 +61,7 @@ export class AuthService {
       new StartGoogleOAuthCommand({
         intent: dto.intent,
         returnPath: dto.returnPath,
+        loginHint: dto.loginHint,
       }),
     );
   }
@@ -191,5 +195,33 @@ export class AuthService {
         newPassword: dto.newPassword,
       }),
     );
+  }
+
+  async listSessions(userId: string, currentSessionId?: string) {
+    const sessions = await this.prisma.session.findMany({
+      where: {
+        userId,
+        expiresAt: { gt: new Date() },
+      },
+      orderBy: { updatedAt: 'desc' },
+    });
+
+    return sessions.map((s) => ({
+      id: s.id,
+      ipAddress: s.ipAddress,
+      userAgent: s.userAgent,
+      createdAt: s.createdAt.toISOString(),
+      updatedAt: s.updatedAt.toISOString(),
+      expiresAt: s.expiresAt.toISOString(),
+      isCurrent: s.id === currentSessionId,
+    }));
+  }
+
+  async revokeSession(userId: string, sessionId: string) {
+    await this.prisma.session.deleteMany({
+      where: { id: sessionId, userId },
+    });
+    await this.redis.getClient().del(`auth:session:${sessionId}`).catch(() => undefined);
+    return { revoked: true };
   }
 }

@@ -10,6 +10,7 @@ export abstract class IGoogleOAuthPort {
   abstract createAuthorizationUrl(input: {
     state: string;
     codeChallenge: string;
+    loginHint?: string;
   }): string;
 
   abstract exchangeAuthorizationCode(input: {

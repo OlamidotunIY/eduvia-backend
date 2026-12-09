@@ -1,7 +1,9 @@
+import { Inject, Optional } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 import { GetCurrentUserBootstrapQuery } from './get-current-user-bootstrap.query';
 import { CurrentUserBootstrapDTO } from './get-current-user-bootstrap.payload';
 import {
+  IBillingQueryPort,
   IOrganizationAuthorizationQueryPort,
   IOrganizationQueryPort,
   IUserQueryPort,
@@ -13,6 +15,9 @@ export class GetCurrentUserBootstrapHandler implements IQueryHandler<GetCurrentU
     private readonly userQueryPort: IUserQueryPort,
     private readonly organizationQueryPort: IOrganizationQueryPort,
     private readonly organizationAuthorizationQuery: IOrganizationAuthorizationQueryPort,
+    @Optional()
+    @Inject(IBillingQueryPort)
+    private readonly billingQueryPort?: IBillingQueryPort,
   ) {}
 
   async execute(query: GetCurrentUserBootstrapQuery): Promise<CurrentUserBootstrapDTO> {
@@ -31,6 +36,14 @@ export class GetCurrentUserBootstrapHandler implements IQueryHandler<GetCurrentU
     const activeAuthorization = active
       ? await this.organizationAuthorizationQuery.getEffectiveAuthorization(active.id, user.id)
       : null;
+    const billingStatus =
+      active && this.billingQueryPort
+        ? await this.billingQueryPort.getOrgBillingStatus(active.id).catch(() => null)
+        : null;
+    const planTier = billingStatus?.planTier ?? 'free';
+    const canUseOrchestration =
+      planTier !== 'free' || (billingStatus?.purchasedAiTokensBalance ?? 0) > 0;
+
     return {
       user: {
         id: user.id, email: user.email, firstName: user.firstName, lastName: user.lastName,
@@ -48,6 +61,17 @@ export class GetCurrentUserBootstrapHandler implements IQueryHandler<GetCurrentU
         memberCount: active.memberCount,
       },
       organizations: organizationDtos,
+      activePlan: active
+        ? {
+            planTier,
+            name: planTier.charAt(0).toUpperCase() + planTier.slice(1),
+            status: billingStatus?.status ?? 'active',
+            maxAiModelTier: canUseOrchestration
+              ? (billingStatus?.maxAiModelTier ?? 'low')
+              : 'low',
+            canUseOrchestration,
+          }
+        : null,
     };
   }
 }

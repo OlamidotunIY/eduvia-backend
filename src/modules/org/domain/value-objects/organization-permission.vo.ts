@@ -42,4 +42,6 @@ export enum OrganizationPermission {
   CONVERSATIONS_MANAGE = 'conversations:manage',
   BILLING_READ = 'billing:read',
   BILLING_MANAGE = 'billing:manage',
+  AI_ASSISTANT_USE = 'ai:assistant:use',
+  AI_DELEGATION_MANAGE = 'ai:delegation:manage',
 }

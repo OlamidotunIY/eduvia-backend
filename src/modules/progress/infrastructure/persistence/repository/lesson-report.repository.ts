@@ -1,4 +1,4 @@
-import { PrismaBaseRepository, PrismaService } from '@modules/shared';
+import { OutboxWakeup, PrismaBaseRepository, PrismaService } from '@modules/shared';
 import { Injectable } from '@nestjs/common';
 import {
   LessonReport,
@@ -93,6 +93,10 @@ export class PrismaLessonReportRepository
         await write;
       }
     });
+
+    if (events.length > 0) {
+      OutboxWakeup.notify();
+    }
   }
 
   public async findByLessonId(lessonId: string): Promise<LessonReport | null> {
@@ -193,5 +197,18 @@ export class PrismaLessonReportRepository
     });
 
     return records.map((record) => this.lessonReportMapper.toDomain(record));
+  }
+
+  public async deleteByClassroomId(
+    classroomId: string,
+    lessonIds: string[] = [],
+  ): Promise<void> {
+    const conditions: any[] = [{ classroomId }];
+    if (lessonIds.length > 0) {
+      conditions.push({ lessonId: { in: lessonIds } });
+    }
+    await this.prisma.lessonReport.deleteMany({
+      where: { OR: conditions },
+    });
   }
 }

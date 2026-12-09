@@ -1,6 +1,7 @@
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { CompleteLessonCommand } from './complete-lesson.command';
 import { ILessonRepository, LessonNotFoundError } from '../../../domain';
+import { assertLessonTeacherOwnership } from '../teacher-ownership.util';
 
 @CommandHandler(CompleteLessonCommand)
 export class CompleteLessonHandler
@@ -14,6 +15,7 @@ export class CompleteLessonHandler
     if (!lesson || lesson.orgId !== payload.orgId) {
       throw new LessonNotFoundError();
     }
+    assertLessonTeacherOwnership(lesson, payload);
 
     lesson.complete(payload.correlationId);
     await this.lessonRepository.save(lesson);

@@ -4,4 +4,6 @@ resources:
   - eduvia-app-deployment.yaml
   - mysql-deployment.yaml
   - redis-deployment.yaml
+  - elasticsearch-deployment.yaml
+  - observability-deployment.yaml
   - ingress.yaml

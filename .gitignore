@@ -73,11 +73,13 @@ dist/
 *.tfstate
 *.tfstate.*
 infrastructure/terraform/terraform.tfvars
+infrastructure/terraform-aws/terraform.tfvars
 
 # Infrastructure secrets & keys
 infrastructure/Firebase/*.json
 !infrastructure/Firebase/.gitkeep
 infrastructure/tls/*.pem
 infrastructure/tls/*.key
+infrastructure/tls/cloudflare.env
 *.sql
 !prisma/schema/migrations/**/migration.sql

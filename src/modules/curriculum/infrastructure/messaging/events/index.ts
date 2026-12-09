@@ -1,2 +1,1 @@
-// Incoming Events
-export {};
+export * from './curriculum-node-deactivated.event';

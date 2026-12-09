@@ -66,6 +66,9 @@
       "@modules/notifications": [
         "./src/modules/notifications/index"
       ],
+      "@modules/messaging": [
+        "./src/modules/messaging/index"
+      ],
       "@modules/billing": [
         "./src/modules/billing/index"
       ],
@@ -74,9 +77,6 @@
       ],
       "@modules/ai": [
         "./src/modules/ai/index"
-      ],
-      "@modules/websocket": [
-        "./src/modules/websocket/index"
       ]
     }
   },

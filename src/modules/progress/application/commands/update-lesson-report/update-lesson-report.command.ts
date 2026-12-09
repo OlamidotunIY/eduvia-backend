@@ -9,6 +9,9 @@ export interface UpdateLessonReportPayload {
   nextSteps?: string | null;
   overallRating?: number | null;
   parentCanView?: boolean;
+  orgId?: string;
+  actorUserId?: string;
+  enforceTeacherOwnership?: boolean;
 }
 
 export class UpdateLessonReportCommand {

@@ -1,6 +1,7 @@
 import { PrismaBaseRepository, PrismaService } from '@modules/shared';
 import { Injectable } from '@nestjs/common';
 import {
+  ClassroomStatus,
   ILessonRepository,
   Lesson,
   LessonFilters,
@@ -49,7 +50,10 @@ export class PrismaLessonRepository
     orgId: string,
     filters?: LessonFilters,
   ): Promise<Lesson[]> {
-    const where: any = { orgId };
+    const where: any = {
+      orgId,
+      classroom: { status: { not: ClassroomStatus.CLOSED } },
+    };
     if (filters?.status) where.status = filters.status;
     if (filters?.teacherId) where.teacherId = filters.teacherId;
     if (filters?.fromDate || filters?.toDate) {

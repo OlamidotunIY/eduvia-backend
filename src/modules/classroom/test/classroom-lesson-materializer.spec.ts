@@ -198,4 +198,46 @@ describe('ClassroomLessonMaterializer', () => {
     expect(foundOneOff).toBeDefined();
     expect(foundOneOff?.origin).toBe(LessonOrigin.ONE_OFF);
   });
+
+  it('should serialize concurrent materializeClassroom calls and never create duplicates', async () => {
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+
+    const recurrence = RecurrencePattern.create({
+      daysOfWeek: [4, 6],
+      startTime: '11:00',
+      timezone: 'UTC',
+      intervalWeeks: 1,
+      effectiveFrom: startOfToday,
+    });
+
+    const classroom = Classroom.create({
+      orgId,
+      name: 'Concurrent class',
+      subjectId,
+      primaryTeacherId,
+      lessonDurationMins: 60,
+      recurrence,
+    });
+
+    const originalFind = mockRepo.findByClassroomId.bind(mockRepo);
+    mockRepo.findByClassroomId = async (oId, cId) => {
+      await Promise.resolve();
+      return originalFind(oId, cId);
+    };
+    const originalSave = mockRepo.save.bind(mockRepo);
+    mockRepo.save = async (lesson) => {
+      await Promise.resolve();
+      return originalSave(lesson);
+    };
+
+    const [r1, r2] = await Promise.all([
+      materializer.materializeClassroom(classroom, { horizonWeeks: 8 }),
+      materializer.materializeClassroom(classroom, { horizonWeeks: 8 }),
+    ]);
+
+    expect(r1.createdCount).toBeGreaterThan(0);
+    expect(r2.createdCount).toBe(0);
+    expect(mockRepo.lessons.length).toBe(r1.createdCount);
+  });
 });

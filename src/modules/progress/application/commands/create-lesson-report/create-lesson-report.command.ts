@@ -19,6 +19,8 @@ export interface CreateLessonReportPayload {
   scorePercent?: number | null;
   questionBreakdown?: QuestionSummary[];
   correlationId?: string;
+  actorUserId?: string;
+  enforceTeacherOwnership?: boolean;
 }
 
 export class CreateLessonReportCommand {

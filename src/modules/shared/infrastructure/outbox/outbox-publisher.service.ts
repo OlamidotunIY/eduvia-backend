@@ -1,16 +1,25 @@
 import { InjectQueue } from '@nestjs/bullmq';
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+  Optional,
+} from '@nestjs/common';
 import { OutboxStatus } from '@generated/prisma/enums';
 import { Queue } from 'bullmq';
 import { PrismaService } from '../prisma.service';
 import { OUTBOX_EVENT_ROUTES } from './outbox-event-routes';
+import { OutboxWakeup } from './outbox-wakeup';
 import { Cron, CronExpression } from '@nestjs/schedule';
 
 @Injectable()
-class OutboxPublisherService {
+class OutboxPublisherService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(OutboxPublisherService.name);
   private readonly batchSize = Number(process.env.OUTBOX_PUBLISH_BATCH_SIZE ?? 50);
   private isPublishing = false;
+  private pendingRescan = false;
+  private unsubscribeWakeup?: () => void;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -22,15 +31,38 @@ class OutboxPublisherService {
     @InjectQueue('assessment-events') private readonly assessmentEventsQueue: Queue,
     @InjectQueue('search-events') private readonly searchEventsQueue: Queue,
     @InjectQueue('progress-events') private readonly progressEventsQueue: Queue,
+    @InjectQueue('ai-events') private readonly aiEventsQueue: Queue,
+    @InjectQueue('notification-events') private readonly notificationEventsQueue: Queue,
+    @InjectQueue('billing-events') private readonly billingEventsQueue: Queue,
+    @InjectQueue('platform-admin-events') private readonly platformAdminEventsQueue: Queue,
+    @InjectQueue('curriculum-events') private readonly curriculumEventsQueue: Queue,
+    @Optional()
+    @InjectQueue('messaging-events')
+    private readonly messagingEventsQueue?: Queue,
   ) {}
+
+  onModuleInit(): void {
+    this.unsubscribeWakeup = OutboxWakeup.subscribe(() => {
+      void this.publishPending();
+    });
+  }
+
+  onModuleDestroy(): void {
+    this.unsubscribeWakeup?.();
+  }
 
   @Cron(CronExpression.EVERY_5_SECONDS)
   async publishOutboxMessages(): Promise<void> {
     await this.publishPending();
   }
 
+  public triggerImmediatePublish(): void {
+    void this.publishPending();
+  }
+
   private async publishPending(): Promise<void> {
     if (this.isPublishing) {
+      this.pendingRescan = true;
       return;
     }
 
@@ -82,8 +114,11 @@ class OutboxPublisherService {
                 payload: message.payload,
               },
               {
-                jobId:
-                  queues.length > 1 ? `${message.id}:${queueName}` : message.id,
+                jobId: (
+                  queues.length > 1
+                    ? `${message.id}__${queueName}`
+                    : message.id
+                ).replace(/:/g, '_'),
               },
             );
           }
@@ -133,6 +168,10 @@ class OutboxPublisherService {
       this.logger.error('Failed to publish pending outbox messages', error);
     } finally {
       this.isPublishing = false;
+      if (this.pendingRescan) {
+        this.pendingRescan = false;
+        void this.publishPending();
+      }
     }
   }
 
@@ -186,6 +225,30 @@ class OutboxPublisherService {
 
     if (queueName === 'progress-events') {
       return this.progressEventsQueue;
+    }
+
+    if (queueName === 'ai-events') {
+      return this.aiEventsQueue;
+    }
+
+    if (queueName === 'notification-events') {
+      return this.notificationEventsQueue;
+    }
+
+    if (queueName === 'billing-events') {
+      return this.billingEventsQueue;
+    }
+
+    if (queueName === 'platform-admin-events') {
+      return this.platformAdminEventsQueue;
+    }
+
+    if (queueName === 'curriculum-events') {
+      return this.curriculumEventsQueue;
+    }
+
+    if (queueName === 'messaging-events') {
+      return this.messagingEventsQueue ?? null;
     }
 
     return null;

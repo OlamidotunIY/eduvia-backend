@@ -43,4 +43,20 @@ export class PrismaLearningBoardRepository
     });
     return records.map((record) => this.mapper.toDomain(record));
   }
+
+  public async deleteByLessonIds(lessonIds: string[]): Promise<string[]> {
+    if (lessonIds.length === 0) return [];
+    const boards = await this.delegate.findMany({
+      where: { lessonId: { in: lessonIds } },
+      select: { id: true },
+    });
+    const boardIds = boards.map((board) => board.id);
+    if (boardIds.length === 0) return [];
+
+    await this.delegate.deleteMany({
+      where: { id: { in: boardIds } },
+    });
+
+    return boardIds;
+  }
 }

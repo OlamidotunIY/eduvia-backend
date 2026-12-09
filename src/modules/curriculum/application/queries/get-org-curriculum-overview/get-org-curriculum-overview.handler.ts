@@ -74,7 +74,16 @@ export class GetOrganizationCurriculumOverviewHandler
     // 2. Build explicit learning contexts. There is deliberately no fallback to
     // every active profile: organizations should only see curricula they teach.
     const coveredCountriesSet = new Set<string>();
-    if (org.country) {
+    const orgSupportedCountries = Array.isArray(org.supportedCountries)
+      ? org.supportedCountries
+          .map((code) => normalizeCountry(code))
+          .filter(Boolean)
+      : [];
+    if (orgSupportedCountries.length > 0) {
+      for (const code of orgSupportedCountries) {
+        coveredCountriesSet.add(code);
+      }
+    } else if (org.country) {
       coveredCountriesSet.add(normalizeCountry(org.country));
     }
     for (const learner of learnerContexts) {

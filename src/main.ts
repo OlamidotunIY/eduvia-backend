@@ -1,8 +1,10 @@
 import 'dotenv/config';
+import './tracing';
+import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { AppModule, ObserveInstrument } from './app.module';
-import { StructuredExceptionFilter } from './modules/shared/infrastructure/http/filters/structured-exception.filter';
-import { SocketIoAdapter } from './modules/websocket/adapters/socket-io.adapter';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { AppModule } from './app.module';
+import { SocketIoAdapter, StructuredExceptionFilter } from '@modules/shared';
 import { Redis } from 'ioredis';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 
@@ -14,17 +16,32 @@ function allowedOrigins(): string[] {
 }
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, {
-    instrument: ObserveInstrument,
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    rawBody: true,
   });
 
+  app.useBodyParser('json', { limit: '15mb' });
+  app.useBodyParser('urlencoded', { limit: '15mb', extended: true });
+
+  app.useGlobalPipes(
+    new ValidationPipe({
+      transform: true,
+      whitelist: false,
+      forbidUnknownValues: false,
+    }),
+  );
   app.useGlobalFilters(new StructuredExceptionFilter());
 
   app.enableCors({
     origin: allowedOrigins(),
     credentials: true,
     methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Authorization', 'Content-Type', 'X-Correlation-Id'],
+    allowedHeaders: [
+      'Authorization',
+      'Content-Type',
+      'X-Correlation-Id',
+      'X-Organization-Id',
+    ],
     exposedHeaders: ['X-Correlation-Id'],
     maxAge: 86400,
   });

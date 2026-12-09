@@ -7,11 +7,14 @@ export class CreateOrganizationCommand extends Command<CreateOrganizationResult>
       ownerId: string;
       name: string;
       slug: string;
+      description?: string | null;
       contactEmail: string;
       country: string;
       timezone: string;
       logoUrl?: string | null;
       websiteUrl?: string | null;
+      marketplaceListed?: boolean;
+      acceptingTeachers?: boolean;
       correlationId: string;
     },
   ) {

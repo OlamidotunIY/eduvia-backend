@@ -1,6 +1,7 @@
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { AssignCoverTeacherCommand } from './assign-cover-teacher.command';
 import { ILessonRepository, LessonNotFoundError } from '../../../domain';
+import { assertLessonTeacherOwnership } from '../teacher-ownership.util';
 
 @CommandHandler(AssignCoverTeacherCommand)
 export class AssignCoverTeacherHandler
@@ -14,6 +15,7 @@ export class AssignCoverTeacherHandler
     if (!lesson || lesson.orgId !== payload.orgId) {
       throw new LessonNotFoundError();
     }
+    assertLessonTeacherOwnership(lesson, payload);
 
     lesson.assignCoverTeacher(payload.coverTeacherId, payload.correlationId);
     await this.lessonRepository.save(lesson);

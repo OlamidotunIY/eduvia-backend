@@ -1,4 +1,4 @@
-import { OutboxMessageId, PrismaService } from '@modules/shared';
+import { OutboxMessageId, OutboxWakeup, PrismaService } from '@modules/shared';
 import { Injectable } from '@nestjs/common';
 import { OutboxStatus } from '@generated/prisma/enums';
 import {
@@ -79,6 +79,10 @@ export class PrismaStudentResponseRepository implements IStudentResponseReposito
         }),
       ),
     ]);
+
+    if (events.length > 0) {
+      OutboxWakeup.notify();
+    }
   }
 
   public async delete(id: StudentResponseId | string): Promise<void> {

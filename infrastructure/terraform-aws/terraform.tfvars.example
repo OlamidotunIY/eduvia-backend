@@ -1,0 +1,10 @@
+# AWS deployment configuration
+aws_region            = "us-east-1"
+instance_type         = "t4g.large"
+ami_arch              = "arm64"
+use_spot              = true
+root_volume_size      = 40
+backup_bucket_name    = "eduvia-db-backups-CHANGE-ME-UNIQUE"
+backup_retention_days = 14
+auto_shutdown_minutes = 360
+ssh_public_key        = "ssh-rsa AAAA... YOUR_PUBLIC_KEY"

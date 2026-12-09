@@ -17,6 +17,8 @@ export interface PlanDiscountProps {
   expiresAt: Date | null;
   isActive: boolean;
   code: string | null;
+  stripeCouponId?: string | null;
+  stripePromotionCodeId?: string | null;
   createdAt: Date;
 }
 
@@ -31,6 +33,8 @@ export class PlanDiscount {
   private _expiresAt: Date | null;
   private _isActive: boolean;
   private _code: string | null;
+  private _stripeCouponId: string | null;
+  private _stripePromotionCodeId: string | null;
   private _createdAt: Date;
 
   protected constructor(props: PlanDiscountProps) {
@@ -44,6 +48,8 @@ export class PlanDiscount {
     this._expiresAt = props.expiresAt ? new Date(props.expiresAt) : null;
     this._isActive = props.isActive;
     this._code = props.code;
+    this._stripeCouponId = props.stripeCouponId ?? null;
+    this._stripePromotionCodeId = props.stripePromotionCodeId ?? null;
     this._createdAt = new Date(props.createdAt);
   }
 
@@ -97,6 +103,14 @@ export class PlanDiscount {
 
   public get type(): DiscountType {
     return this._type;
+  }
+
+  public get stripeCouponId(): string | null {
+    return this._stripeCouponId;
+  }
+
+  public get stripePromotionCodeId(): string | null {
+    return this._stripePromotionCodeId;
   }
 
   public get amount(): number {

@@ -1,5 +1,19 @@
-import { Injectable } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Inject,
+  Injectable,
+  Optional,
+} from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
+import {
+  hasOrgWideAcademicManagement,
+  IClassroomQueryPort,
+  IOrganizationAuthorizationQueryPort,
+} from '@modules/shared';
+import {
+  ILearningBoardRepository,
+  LearningBoardNotFoundError,
+} from '../../domain';
 import {
   SavePlanDto,
   SwitchModeDto,
@@ -37,13 +51,98 @@ import {
 } from '../../application/queries';
 import { BoardStorageService } from '../../infrastructure/services/board-storage.service';
 
+export interface BoardActorContext {
+  orgId?: string;
+  userId?: string;
+  enforceTeacherOwnership?: boolean;
+  requiredPermissions?: string[];
+  sourceBoardId?: string;
+}
+
 @Injectable()
 export class BoardService {
   constructor(
     private readonly commandBus: CommandBus,
     private readonly queryBus: QueryBus,
     private readonly storageService: BoardStorageService,
+    @Optional()
+    private readonly boardRepository?: ILearningBoardRepository,
+    @Optional()
+    @Inject(IClassroomQueryPort)
+    private readonly classroomQueryPort?: IClassroomQueryPort,
+    @Optional()
+    @Inject(IOrganizationAuthorizationQueryPort)
+    private readonly orgAuthQueryPort?: IOrganizationAuthorizationQueryPort,
   ) {}
+
+  private async assertBoardAccess(
+    boardId: string,
+    context?: BoardActorContext,
+  ): Promise<void> {
+    if (!context || !this.boardRepository) {
+      return;
+    }
+
+    const board = await this.boardRepository.findById(boardId);
+    if (!board) {
+      return;
+    }
+
+    if (context.orgId && board.orgId !== context.orgId) {
+      throw new LearningBoardNotFoundError({ boardId });
+    }
+
+    if (context.sourceBoardId) {
+      const sourceBoard = await this.boardRepository.findById(
+        context.sourceBoardId,
+      );
+      if (!sourceBoard || sourceBoard.orgId !== board.orgId) {
+        throw new LearningBoardNotFoundError({
+          boardId: context.sourceBoardId,
+        });
+      }
+    }
+
+    let enforceTeacherOwnership = Boolean(context.enforceTeacherOwnership);
+    if (context.requiredPermissions?.length) {
+      if (!context.userId || !this.orgAuthQueryPort) {
+        throw new ForbiddenException(
+          'You do not have permission to perform this board action',
+        );
+      }
+      const auth = await this.orgAuthQueryPort.getEffectiveAuthorization(
+        board.orgId,
+        context.userId,
+      );
+      if (
+        !auth?.isActive ||
+        !context.requiredPermissions.every((permission) =>
+          auth.permissions.includes(permission),
+        )
+      ) {
+        throw new ForbiddenException(
+          'You do not have permission to perform this board action',
+        );
+      }
+      enforceTeacherOwnership = !hasOrgWideAcademicManagement(auth);
+    }
+
+    if (enforceTeacherOwnership && this.classroomQueryPort) {
+      const lesson = await this.classroomQueryPort.getLessonById(
+        board.lessonId,
+      );
+      if (
+        lesson &&
+        (!context.userId ||
+          (lesson.teacherId !== context.userId &&
+            lesson.coverTeacherId !== context.userId))
+      ) {
+        throw new ForbiddenException(
+          'You do not have permission to modify another teacher board',
+        );
+      }
+    }
+  }
 
   async getBoard(boardId: string, orgId?: string) {
     return this.queryBus.execute(new GetBoardByIdQuery(boardId, orgId));
@@ -53,7 +152,12 @@ export class BoardService {
     return this.queryBus.execute(new GetBoardByLessonIdQuery(lessonId, orgId));
   }
 
-  async savePlan(boardId: string, dto: SavePlanDto) {
+  async savePlan(
+    boardId: string,
+    dto: SavePlanDto,
+    context?: BoardActorContext,
+  ) {
+    await this.assertBoardAccess(boardId, context);
     return this.commandBus.execute(
       new SaveLessonPlanCommand({
         boardId,
@@ -65,7 +169,12 @@ export class BoardService {
     );
   }
 
-  async completePlan(boardId: string, correlationId?: string) {
+  async completePlan(
+    boardId: string,
+    correlationId?: string,
+    context?: BoardActorContext,
+  ) {
+    await this.assertBoardAccess(boardId, context);
     return this.commandBus.execute(
       new CompleteLessonPlanCommand({
         boardId,
@@ -79,7 +188,9 @@ export class BoardService {
     dto: SwitchModeDto,
     changedBy: string,
     correlationId?: string,
+    context?: BoardActorContext,
   ) {
+    await this.assertBoardAccess(boardId, context);
     return this.commandBus.execute(
       new SwitchBoardModeCommand({
         boardId,
@@ -91,7 +202,13 @@ export class BoardService {
     );
   }
 
-  async lockBoard(boardId: string, lockedBy: string, correlationId?: string) {
+  async lockBoard(
+    boardId: string,
+    lockedBy: string,
+    correlationId?: string,
+    context?: BoardActorContext,
+  ) {
+    await this.assertBoardAccess(boardId, context);
     return this.commandBus.execute(
       new LockBoardCommand({
         boardId,
@@ -101,7 +218,13 @@ export class BoardService {
     );
   }
 
-  async unlockBoard(boardId: string, unlockedBy: string, correlationId?: string) {
+  async unlockBoard(
+    boardId: string,
+    unlockedBy: string,
+    correlationId?: string,
+    context?: BoardActorContext,
+  ) {
+    await this.assertBoardAccess(boardId, context);
     return this.commandBus.execute(
       new UnlockBoardCommand({
         boardId,
@@ -116,7 +239,12 @@ export class BoardService {
     dto: ImportContentDto,
     importedBy: string,
     correlationId?: string,
+    context?: BoardActorContext,
   ) {
+    await this.assertBoardAccess(targetBoardId, {
+      ...context,
+      sourceBoardId: dto.sourceBoardId,
+    });
     return this.commandBus.execute(
       new ImportBoardContentCommand({
         targetBoardId,
@@ -127,7 +255,8 @@ export class BoardService {
     );
   }
 
-  async listQuestions(boardId: string) {
+  async listQuestions(boardId: string, context?: BoardActorContext) {
+    await this.assertBoardAccess(boardId, context);
     return this.queryBus.execute(new ListBoardQuestionsQuery(boardId));
   }
 
@@ -135,7 +264,9 @@ export class BoardService {
     boardId: string,
     dto: AttachQuestionDto,
     correlationId?: string,
+    context?: BoardActorContext,
   ) {
+    await this.assertBoardAccess(boardId, context);
     return this.commandBus.execute(
       new AttachBoardQuestionCommand({
         boardId,
@@ -154,7 +285,9 @@ export class BoardService {
     boardId: string,
     boardQuestionId: string,
     correlationId?: string,
+    context?: BoardActorContext,
   ) {
+    await this.assertBoardAccess(boardId, context);
     return this.commandBus.execute(
       new RemoveBoardQuestionCommand({
         boardId,
@@ -169,7 +302,9 @@ export class BoardService {
     dto: AddSectionDto,
     createdBy: string,
     correlationId?: string,
+    context?: BoardActorContext,
   ) {
+    await this.assertBoardAccess(boardId, context);
     return this.commandBus.execute(
       new AddBoardSectionCommand({
         boardId,
@@ -188,7 +323,9 @@ export class BoardService {
     sectionId: string,
     dto: UpdateSectionDto,
     correlationId?: string,
+    context?: BoardActorContext,
   ) {
+    await this.assertBoardAccess(boardId, context);
     return this.commandBus.execute(
       new UpdateBoardSectionCommand({
         boardId,
@@ -203,7 +340,9 @@ export class BoardService {
     boardId: string,
     sectionId: string,
     correlationId?: string,
+    context?: BoardActorContext,
   ) {
+    await this.assertBoardAccess(boardId, context);
     return this.commandBus.execute(
       new RemoveBoardSectionCommand({
         boardId,
@@ -249,7 +388,14 @@ export class BoardService {
     teacherId: string,
     dto: MarkResponseDto,
     correlationId?: string,
+    boardId?: string,
   ) {
+    if (boardId) {
+      await this.assertBoardAccess(boardId, {
+        userId: teacherId,
+        requiredPermissions: ['assessments:mark'],
+      });
+    }
     return this.commandBus.execute(
       new MarkStudentResponseCommand({
         responseId,
@@ -262,16 +408,27 @@ export class BoardService {
     );
   }
 
-  async getUploadUrl(boardId: string, dto: GetUploadUrlDto) {
+  async getUploadUrl(
+    boardId: string,
+    dto: GetUploadUrlDto,
+    context?: BoardActorContext,
+  ) {
+    await this.assertBoardAccess(boardId, context);
     return this.storageService.getUploadUrl(boardId, dto.filename, dto.contentType);
   }
 
-  async saveCanvasState(boardId: string, dto: SaveCanvasStateDto) {
+  async saveCanvasState(
+    boardId: string,
+    dto: SaveCanvasStateDto,
+    context?: BoardActorContext,
+  ) {
+    await this.assertBoardAccess(boardId, context);
     return this.commandBus.execute(
       new SaveCanvasStateCommand({
         boardId,
         canvasState: {
           strokes: Array.isArray(dto.strokes) ? dto.strokes : [],
+          ...(Array.isArray(dto.objects) ? { objects: dto.objects } : {}),
           surfaceStyle: dto.surfaceStyle,
           boardBgColor: dto.boardBgColor,
           notebookWidthMode: dto.notebookWidthMode,

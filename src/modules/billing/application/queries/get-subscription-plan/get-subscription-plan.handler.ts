@@ -51,6 +51,18 @@ export class GetSubscriptionPlanHandler
       discounts,
       plan.createdAt,
       plan.updatedAt,
+      {
+        appliesToAllSubjects: plan.appliesToAllSubjects,
+        subjectIds: plan.subjectIds,
+        lessonsPerWeek: plan.lessonsPerWeek,
+        pricePerLesson: plan.pricePerLesson,
+        defaultFormat: plan.defaultFormat,
+        allowOneOnOneUpgrade: plan.allowOneOnOneUpgrade,
+        oneOnOneUpgradeAmount: plan.oneOnOneUpgradeAmount,
+        allowExtraLessons: plan.allowExtraLessons,
+        maxExtraLessonsPerWeek: plan.maxExtraLessonsPerWeek,
+        stripeProductId: plan.stripeProductId,
+      },
     );
   }
 }

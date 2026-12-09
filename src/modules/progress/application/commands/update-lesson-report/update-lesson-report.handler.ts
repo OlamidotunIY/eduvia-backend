@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { UpdateLessonReportCommand } from './update-lesson-report.command';
 import { UpdateLessonReportResult } from './update-lesson-report.result';
@@ -19,8 +20,16 @@ export class UpdateLessonReportHandler
     const report = await this.reportRepository.findById(
       LessonReportId.from(payload.reportId),
     );
-    if (!report) {
+    if (!report || (payload.orgId && report.orgId !== payload.orgId)) {
       throw new LessonReportNotFoundError(payload.reportId);
+    }
+    if (
+      payload.enforceTeacherOwnership &&
+      (!payload.actorUserId || report.teacherId !== payload.actorUserId)
+    ) {
+      throw new ForbiddenException(
+        'You do not have permission to update another teacher lesson report',
+      );
     }
 
     if (payload.teacherNarrative !== undefined) {
