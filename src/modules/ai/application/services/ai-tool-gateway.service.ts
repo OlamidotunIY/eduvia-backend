@@ -462,7 +462,7 @@ export class AiToolGatewayService {
               ],
             }),
         ...(classroomFilter ? { classroomId: classroomFilter } : {}),
-        ...(statusFilter ? { status: statusFilter } : {}),
+        ...(statusFilter ? { status: statusFilter.toUpperCase() as any } : {}),
         ...(fromDate || toDate
           ? {
               scheduledAt: {

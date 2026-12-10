@@ -931,7 +931,7 @@ export class AiActionExecutorService {
       where: {
         orgId: scope.orgId,
         classroomId,
-        status: 'scheduled',
+        status: 'SCHEDULED',
         ...(explicitIds && explicitIds.length > 0 ? { id: { in: explicitIds } } : {}),
         ...(fromDate || toDate
           ? {
