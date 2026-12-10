@@ -617,7 +617,13 @@ export class AiActionExecutorService {
             ? this.requirePositiveInt(args, 'maxStudents')
             : undefined,
         recurrenceDaysOfWeek: Array.isArray(args.recurrenceDaysOfWeek)
-          ? args.recurrenceDaysOfWeek.map((d: any) => Number(d))
+          ? Array.from(
+              new Set(
+                (args.recurrenceDaysOfWeek as unknown[]).map((d) =>
+                  this.parseWeekdayNumber(d),
+                ),
+              ),
+            )
           : undefined,
         recurrenceStartTime:
           typeof args.recurrenceStartTime === 'string'
