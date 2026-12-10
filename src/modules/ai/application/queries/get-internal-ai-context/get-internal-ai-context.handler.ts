@@ -111,14 +111,17 @@ export class GetInternalAiContextHandler
         status: conversation.status,
         summary: conversation.summary,
       },
-      recentMessages: conversation.messages.map((msg) => ({
+      recentMessages: conversation.messages.slice(-6).map((msg) => ({
         role: msg.role,
-        content: msg.content,
+        content:
+          msg.content.length > 300
+            ? `${msg.content.slice(0, 299)}…`
+            : msg.content,
         inputMode: msg.inputMode,
         createdAt: msg.createdAt.toISOString(),
       })),
       workspaceSummary: {
-        subjects: subjects.slice(0, 25).map((s) => ({ id: s.id, name: s.name })),
+        subjects: subjects.slice(0, 15).map((s) => ({ id: s.id, name: s.name })),
         totalSubjects: subjects.length,
       },
       pendingProposals: pendingProposals.map((p) => ({

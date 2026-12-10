@@ -48,6 +48,7 @@ describe('AiToolGatewayService & ExecuteAiReadToolHandler', () => {
       'get_my_classrooms',
       'get_classroom_details',
       'get_classroom_students',
+      'list_subjects',
     ]);
     expect(minimal.every((t) => t.mode === 'read')).toBe(true);
   });
@@ -190,5 +191,78 @@ describe('AiToolGatewayService & ExecuteAiReadToolHandler', () => {
         outcome: AiAuditOutcome.DENIED,
       }),
     );
+  });
+
+  it('projects lean payloads for get_my_lessons and strips canvasState from get_assignment_details', async () => {
+    const queryBus = {
+      execute: jest
+        .fn()
+        .mockResolvedValueOnce([
+          {
+            id: 'lesson-1',
+            orgId: 'org-1',
+            classroomId: 'cls-1',
+            teacherId: 'teacher-1',
+            scheduledAt: new Date('2026-12-15T22:00:00Z'),
+            durationMins: 60,
+            status: 'scheduled',
+            createdAt: new Date('2026-12-01T00:00:00Z'),
+            updatedAt: new Date('2026-12-01T00:00:00Z'),
+          },
+        ])
+        .mockResolvedValueOnce({
+          id: 'lesson-1',
+          teacherId: 'teacher-1',
+          classroomId: 'cls-1',
+        })
+        .mockResolvedValueOnce({
+          id: 'board-1',
+          mode: 'teach',
+          planNotes: 'Cover quadratic equations',
+          canvasState: { strokes: [{ points: [1, 2, 3] }] },
+        })
+        .mockResolvedValueOnce([
+          {
+            id: 'bq-1',
+            questionId: 'q-1',
+            stem: 'Solve x^2 - 4 = 0',
+            type: 'short_answer',
+            maxMarks: 5,
+            mode: 'assignment',
+            position: 0,
+          },
+        ]),
+    };
+    const { gateway } = makeGateway({ queryBus });
+    const scope = {
+      orgId: 'org-1',
+      teacherId: 'teacher-1',
+      livePermissions: [OrganizationPermission.LESSONS_READ],
+    };
+
+    const lessonsRes = await gateway.executeReadTool(scope, 'get_my_lessons', {
+      classroomId: 'cls-1',
+    });
+    expect(lessonsRes.total).toBe(1);
+    expect(lessonsRes.lessons[0]).toEqual({
+      id: 'lesson-1',
+      scheduledAt: '2026-12-15T22:00:00.000Z',
+      durationMins: 60,
+      status: 'scheduled',
+    });
+    expect(lessonsRes.lessons[0].orgId).toBeUndefined();
+
+    const assignmentRes = await gateway.executeReadTool(
+      scope,
+      'get_assignment_details',
+      { lessonId: 'lesson-1' },
+    );
+    expect(assignmentRes.board).toEqual({
+      id: 'board-1',
+      mode: 'teach',
+      teachingNotes: 'Cover quadratic equations',
+    });
+    expect(assignmentRes.board.canvasState).toBeUndefined();
+    expect(assignmentRes.questions).toHaveLength(1);
   });
 });

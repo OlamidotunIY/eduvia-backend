@@ -133,7 +133,12 @@ export class InternalAiController {
   ): Promise<GetAiToolsCatalogResult> {
     const ctx = this.requireContext(req);
     return this.queryBus.execute(
-      new GetAiToolsCatalogQuery(ctx.livePermissions),
+      new GetAiToolsCatalogQuery(
+        ctx.livePermissions,
+        true,
+        ctx.teacherContext.org_id,
+        ctx.teacherContext.teacher_id,
+      ),
     );
   }
 

@@ -41,6 +41,25 @@ import { GetOrganizationMembersQuery } from '../../../org/application/queries/ge
 import { GetConversationDetailQuery } from '../../../messaging/application/queries/get-conversation-detail/get-conversation-detail.query';
 import { GetUserConversationsQuery } from '../../../messaging/application/queries/get-user-conversations/get-user-conversations.query';
 import { OrganizationPermission } from '../../../org/domain';
+import {
+  compactObject,
+  projectBoardQuestion,
+  projectBoardSummary,
+  projectClassroomDetails,
+  projectClassroomListItem,
+  projectClassroomStudent,
+  projectConversationDetail,
+  projectConversationListItem,
+  projectLearningTrends,
+  projectLessonDetails,
+  projectLessonListItem,
+  projectLessonReport,
+  projectMasteryRecord,
+  projectPerformanceSummary,
+  projectStudentProgressItem,
+  projectStudentResponse,
+  toIsoOrUndefined,
+} from './ai-tool-projector';
 
 export interface AiToolExecutionScope {
   orgId: string;
@@ -162,14 +181,21 @@ export class AiToolGatewayService {
     const subjects = await this.prisma.organizationSubject.findMany({
       where: { orgId: scope.orgId, isActive: true },
       orderBy: { name: 'asc' },
-      select: { id: true, name: true, description: true },
+      select: { id: true, name: true },
     });
     const search =
-      typeof args.search === 'string' ? args.search.trim().toLowerCase() : '';
+      typeof args.search === 'string'
+        ? args.search.trim().toLowerCase()
+        : typeof args.code === 'string'
+          ? args.code.trim().toLowerCase()
+          : '';
     const filtered = search
       ? subjects.filter((s) => s.name.toLowerCase().includes(search))
       : subjects;
-    return { subjects: filtered };
+    return {
+      total: filtered.length,
+      subjects: filtered.slice(0, 30),
+    };
   }
 
   private hasOrgWideView(permissions: string[]): boolean {
@@ -265,7 +291,7 @@ export class AiToolGatewayService {
     const limit = this.boundedLimit(args.limit, 25, 50);
     return {
       total: filtered.length,
-      classrooms: filtered.slice(0, limit),
+      classrooms: filtered.slice(0, limit).map(projectClassroomListItem),
     };
   }
 
@@ -275,7 +301,7 @@ export class AiToolGatewayService {
   ) {
     const classroomId = this.requireStringArg(args, 'classroomId');
     const classroom = await this.assertClassroomReadable(scope, classroomId);
-    return { classroom };
+    return { classroom: projectClassroomDetails(classroom) };
   }
 
   private async getClassroomStudents(
@@ -284,13 +310,13 @@ export class AiToolGatewayService {
   ) {
     const classroomId = this.requireStringArg(args, 'classroomId');
     await this.assertClassroomReadable(scope, classroomId);
-    const students = await this.queryBus.execute(
+    const students: any[] = await this.queryBus.execute(
       new GetClassroomStudentsQuery(classroomId, scope.orgId),
     );
     return {
       classroomId,
       total: students.length,
-      students,
+      students: students.map(projectClassroomStudent),
     };
   }
 
@@ -364,18 +390,32 @@ export class AiToolGatewayService {
 
     return {
       student: user
-        ? {
+        ? compactObject({
             id: user.id,
-            firstName: user.firstName,
-            lastName: user.lastName,
-            email: user.email,
+            name: `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim(),
             timezone: user.timezone,
-          }
+          })
         : { id: studentId },
-      classrooms: allClassrooms.filter((c) => c.orgId === scope.orgId),
-      progress,
-      masteryRecords: Array.isArray(mastery) ? mastery.slice(0, 20) : mastery,
-      recentLessons,
+      classrooms: allClassrooms
+        .filter((c) => c.orgId === scope.orgId)
+        .map((c: any) =>
+          compactObject({
+            id: c.id ?? c.classroomId,
+            name: c.name ?? c.classroomName,
+            subjectName: c.subjectName,
+          }),
+        ),
+      progress: Array.isArray(progress)
+        ? progress.map(projectStudentProgressItem)
+        : progress,
+      masteryRecords: Array.isArray(mastery)
+        ? mastery.slice(0, 10).map(projectMasteryRecord)
+        : mastery,
+      recentLessons: Array.isArray(recentLessons)
+        ? recentLessons
+            .slice(0, 5)
+            .map((l: any) => projectLessonListItem(l))
+        : recentLessons,
     };
   }
 
@@ -399,28 +439,94 @@ export class AiToolGatewayService {
       throw new BadRequestException('Invalid toDate timestamp.');
     }
 
+    const classroomFilter =
+      typeof args.classroomId === 'string' && args.classroomId.trim()
+        ? args.classroomId.trim()
+        : null;
+    const statusFilter =
+      typeof args.status === 'string' && args.status.trim()
+        ? args.status.trim()
+        : undefined;
+    const limit = this.boundedLimit(args.limit, 50, 100);
+
+    // Direct lean Prisma select avoids fetching unused lesson columns and scales cleanly for bulk reads.
+    if (this.prisma) {
+      const where: Record<string, any> = {
+        orgId: scope.orgId,
+        ...(this.hasOrgWideView(scope.livePermissions)
+          ? {}
+          : {
+              OR: [
+                { teacherId: scope.teacherId },
+                { coverTeacherId: scope.teacherId },
+              ],
+            }),
+        ...(classroomFilter ? { classroomId: classroomFilter } : {}),
+        ...(statusFilter ? { status: statusFilter } : {}),
+        ...(fromDate || toDate
+          ? {
+              scheduledAt: {
+                ...(fromDate ? { gte: fromDate } : {}),
+                ...(toDate ? { lte: toDate } : {}),
+              },
+            }
+          : {}),
+      };
+
+      const [total, rows] = await Promise.all([
+        this.prisma.lesson.count({ where }),
+        this.prisma.lesson.findMany({
+          where,
+          orderBy: { scheduledAt: 'asc' },
+          take: limit,
+          select: {
+            id: true,
+            classroomId: true,
+            scheduledAt: true,
+            durationMins: true,
+            status: true,
+          },
+        }),
+      ]);
+
+      return compactObject({
+        classroomId: classroomFilter ?? undefined,
+        total,
+        returned: rows.length,
+        hasMore: total > rows.length,
+        lessons: rows.map((row) =>
+          projectLessonListItem(row, {
+            omitClassroomId: Boolean(classroomFilter),
+          }),
+        ),
+      });
+    }
+
     const lessons: any[] = await this.queryBus.execute(
       new ListLessonsQuery(scope.orgId, {
         teacherId: scope.teacherId,
-        status: typeof args.status === 'string' ? (args.status as any) : undefined,
+        status: statusFilter as any,
         fromDate,
         toDate,
       }),
     );
 
-    const classroomFilter =
-      typeof args.classroomId === 'string' && args.classroomId.trim()
-        ? args.classroomId.trim()
-        : null;
     const filtered = classroomFilter
       ? lessons.filter((l) => l.classroomId === classroomFilter)
       : lessons;
 
-    const limit = this.boundedLimit(args.limit, 25, 50);
-    return {
+    const sliced = filtered.slice(0, limit);
+    return compactObject({
+      classroomId: classroomFilter ?? undefined,
       total: filtered.length,
-      lessons: filtered.slice(0, limit),
-    };
+      returned: sliced.length,
+      hasMore: filtered.length > sliced.length,
+      lessons: sliced.map((l) =>
+        projectLessonListItem(l, {
+          omitClassroomId: Boolean(classroomFilter),
+        }),
+      ),
+    });
   }
 
   private async getLessonDetails(
@@ -429,7 +535,7 @@ export class AiToolGatewayService {
   ) {
     const lessonId = this.requireStringArg(args, 'lessonId');
     const lesson = await this.assertLessonReadable(scope, lessonId);
-    return { lesson };
+    return { lesson: projectLessonDetails(lesson) };
   }
 
   private async getAssignmentDetails(
@@ -438,15 +544,34 @@ export class AiToolGatewayService {
   ) {
     const lessonId = this.requireStringArg(args, 'lessonId');
     await this.assertLessonReadable(scope, lessonId);
-    const board = await this.queryBus.execute(
-      new GetBoardByLessonIdQuery(lessonId, scope.orgId),
-    );
-    const questions = await this.queryBus.execute(
+
+    // Direct lean Prisma select guarantees canvasState (often 50KB-200KB+) is NEVER fetched from MySQL.
+    const board = this.prisma
+      ? await this.prisma.learningBoard.findFirst({
+          where: { lessonId, orgId: scope.orgId },
+          select: {
+            id: true,
+            mode: true,
+            planObjectives: true,
+            planTopicNodeIds: true,
+            planNotes: true,
+            planHomework: true,
+          },
+        })
+      : await this.queryBus.execute(
+          new GetBoardByLessonIdQuery(lessonId, scope.orgId),
+        );
+
+    if (!board) {
+      return { board: null, questions: [] };
+    }
+
+    const questions: any[] = await this.queryBus.execute(
       new ListBoardQuestionsQuery(board.id),
     );
     return {
-      board,
-      questions,
+      board: projectBoardSummary(board),
+      questions: questions.map(projectBoardQuestion),
     };
   }
 
@@ -456,9 +581,21 @@ export class AiToolGatewayService {
   ) {
     const lessonId = this.requireStringArg(args, 'lessonId');
     await this.assertLessonReadable(scope, lessonId);
-    const board = await this.queryBus.execute(
-      new GetBoardByLessonIdQuery(lessonId, scope.orgId),
-    );
+
+    // Select only board.id so canvasState is never loaded from MySQL.
+    const board = this.prisma
+      ? await this.prisma.learningBoard.findFirst({
+          where: { lessonId, orgId: scope.orgId },
+          select: { id: true },
+        })
+      : await this.queryBus.execute(
+          new GetBoardByLessonIdQuery(lessonId, scope.orgId),
+        );
+
+    if (!board) {
+      return { lessonId, boardId: null, submissions: [] };
+    }
+
     const questions: any[] = await this.queryBus.execute(
       new ListBoardQuestionsQuery(board.id),
     );
@@ -475,23 +612,33 @@ export class AiToolGatewayService {
           `Board question '${targetQuestionId}' does not belong to lesson '${lessonId}'.`,
         );
       }
-      const responses = await this.queryBus.execute(
+      const responses: any[] = await this.queryBus.execute(
         new ListStudentResponsesQuery(targetQuestionId),
       );
       return {
         lessonId,
         boardId: board.id,
-        submissions: [{ boardQuestionId: targetQuestionId, responses }],
+        submissions: [
+          {
+            boardQuestionId: targetQuestionId,
+            totalResponses: responses.length,
+            responses: responses.slice(0, 25).map(projectStudentResponse),
+          },
+        ],
       };
     }
 
     const submissions = await Promise.all(
-      questions.slice(0, 15).map(async (q) => ({
-        boardQuestionId: q.id,
-        responses: await this.queryBus.execute(
+      questions.slice(0, 15).map(async (q) => {
+        const responses: any[] = await this.queryBus.execute(
           new ListStudentResponsesQuery(q.id),
-        ),
-      })),
+        );
+        return {
+          boardQuestionId: q.id,
+          totalResponses: responses.length,
+          responses: responses.slice(0, 15).map(projectStudentResponse),
+        };
+      }),
     );
 
     return {
@@ -521,8 +668,12 @@ export class AiToolGatewayService {
 
     return {
       studentId,
-      progress,
-      masteryRecords: Array.isArray(mastery) ? mastery.slice(0, 25) : mastery,
+      progress: Array.isArray(progress)
+        ? progress.map(projectStudentProgressItem)
+        : progress,
+      masteryRecords: Array.isArray(mastery)
+        ? mastery.slice(0, 15).map(projectMasteryRecord)
+        : mastery,
     };
   }
 
@@ -535,18 +686,18 @@ export class AiToolGatewayService {
     const report = await this.queryBus.execute(
       new GetLessonReportByLessonQuery(lessonId, 'teacher', scope.orgId),
     );
-    return { report };
+    return { report: projectLessonReport(report) };
   }
 
   private async getOrganizationAnalytics(
     scope: AiToolExecutionScope,
     args: Record<string, any>,
   ) {
-    const analytics = await this.queryBus.execute(
+    const analytics: any = await this.queryBus.execute(
       new GetOrgAnalyticsQuery(scope.orgId),
     );
     const includeMissing = args.includeMissingReports !== false;
-    const missingReports = includeMissing
+    const missingReports: any[] = includeMissing
       ? await this.queryBus.execute(
           new GetMissingReportLessonsQuery(scope.orgId, {
             teacherId: scope.teacherId,
@@ -554,11 +705,31 @@ export class AiToolGatewayService {
         )
       : [];
 
+    const leanMissing = Array.isArray(missingReports)
+      ? missingReports.slice(0, 10).map((m: any) =>
+          compactObject({
+            lessonId: m?.lessonId ?? m?.id,
+            classroomName: m?.classroomName ?? m?.classroom?.name,
+            scheduledAt: toIsoOrUndefined(m?.scheduledAt),
+          }),
+        )
+      : [];
+
     return {
-      analytics,
-      missingReports: Array.isArray(missingReports)
-        ? missingReports.slice(0, 20)
-        : missingReports,
+      analytics: analytics && typeof analytics === 'object'
+        ? compactObject({
+            activeClassrooms: analytics.activeClassrooms ?? analytics.totalClassrooms,
+            activeStudents: analytics.activeStudents ?? analytics.totalStudents,
+            scheduledLessons: analytics.scheduledLessons,
+            completedLessons: analytics.completedLessons,
+            avgScore: analytics.averageScore ?? analytics.avgScore,
+            attendanceRate: analytics.attendanceRate,
+          })
+        : analytics,
+      missingReportsCount: Array.isArray(missingReports)
+        ? missingReports.length
+        : 0,
+      missingReports: leanMissing,
     };
   }
 
@@ -582,7 +753,7 @@ export class AiToolGatewayService {
         );
       }
       return {
-        conversation: detail,
+        conversation: projectConversationDetail(detail, limit),
       };
     }
 
@@ -599,7 +770,7 @@ export class AiToolGatewayService {
 
     return {
       total: filtered.length,
-      conversations: filtered.slice(0, limit),
+      conversations: filtered.slice(0, limit).map(projectConversationListItem),
     };
   }
 
@@ -617,7 +788,7 @@ export class AiToolGatewayService {
       typeof args.toDate === 'string' && args.toDate
         ? new Date(args.toDate)
         : undefined;
-    return this.queryBus.execute(
+    const summary = await this.queryBus.execute(
       new GetClassroomPerformanceSummaryQuery(scope.orgId, classroomId, {
         teacherId: scope.teacherId,
         enforceTeacherOwnership: !this.hasOrgWideView(scope.livePermissions),
@@ -625,6 +796,7 @@ export class AiToolGatewayService {
         toDate,
       }),
     );
+    return projectPerformanceSummary(summary);
   }
 
   private async getLearningTrends(
@@ -646,9 +818,9 @@ export class AiToolGatewayService {
       await this.assertStudentInOrg(scope.orgId, studentId);
     }
     const weeks =
-      args.weeks !== undefined ? this.boundedLimit(args.weeks, 8, 26) : 8;
+      args.weeks !== undefined ? this.boundedLimit(args.weeks, 6, 12) : 6;
 
-    return this.queryBus.execute(
+    const trends = await this.queryBus.execute(
       new GetLearningTrendsQuery(scope.orgId, {
         classroomId,
         studentId,
@@ -658,6 +830,7 @@ export class AiToolGatewayService {
         weeks,
       }),
     );
+    return projectLearningTrends(trends);
   }
 
   private async draftLessonReport(
