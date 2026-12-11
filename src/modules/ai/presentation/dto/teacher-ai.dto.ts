@@ -125,7 +125,7 @@ export class AiAttachmentDto {
   textContent?: string;
 }
 
-export const AI_EFFORT_LEVELS = ['low', 'medium', 'high'] as const;
+export const AI_EFFORT_LEVELS = ['low', 'medium', 'high', 'auto'] as const;
 export type AiEffortLevel = (typeof AI_EFFORT_LEVELS)[number];
 
 export class SendTeacherAiMessageRequestDto {
@@ -140,7 +140,7 @@ export class SendTeacherAiMessageRequestDto {
   @IsEnum(AiInputMode)
   inputMode?: AiInputMode;
 
-  @ApiPropertyOptional({ enum: AI_EFFORT_LEVELS, default: 'medium' })
+  @ApiPropertyOptional({ enum: AI_EFFORT_LEVELS, default: 'low' })
   @IsOptional()
   @IsIn(AI_EFFORT_LEVELS)
   effort?: AiEffortLevel;
