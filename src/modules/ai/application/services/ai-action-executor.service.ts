@@ -166,6 +166,12 @@ export class AiActionExecutorService {
           args,
           params.correlationId,
         );
+      case 'bulk_update_lessons':
+        return this.executeBulkUpdateLessons(
+          params.scope,
+          args,
+          params.correlationId,
+        );
       case 'start_lesson':
         return this.executeStartLesson(params.scope, args, params.correlationId);
       case 'complete_lesson':
@@ -279,6 +285,27 @@ export class AiActionExecutorService {
         this.requireString(args, 'lessonId');
         this.requireDate(args, 'scheduledAt');
         return;
+      case 'bulk_update_lessons': {
+        this.requireString(args, 'classroomId');
+        const hasDuration = args.durationMins !== undefined;
+        const hasStartTime =
+          typeof args.startTime === 'string' && args.startTime.trim().length > 0;
+        if (!hasDuration && !hasStartTime) {
+          throw new BadRequestException(
+            'bulk_update_lessons requires at least durationMins or startTime.',
+          );
+        }
+        if (hasDuration) {
+          this.requirePositiveInt(args, 'durationMins');
+        }
+        if (args.fromDate) {
+          this.requireDate(args, 'fromDate');
+        }
+        if (args.toDate) {
+          this.requireDate(args, 'toDate');
+        }
+        return;
+      }
       case 'start_lesson':
       case 'complete_lesson':
         this.requireString(args, 'lessonId');
@@ -617,7 +644,13 @@ export class AiActionExecutorService {
             ? this.requirePositiveInt(args, 'maxStudents')
             : undefined,
         recurrenceDaysOfWeek: Array.isArray(args.recurrenceDaysOfWeek)
-          ? args.recurrenceDaysOfWeek.map((d: any) => Number(d))
+          ? Array.from(
+              new Set(
+                (args.recurrenceDaysOfWeek as unknown[]).map((d) =>
+                  this.parseWeekdayNumber(d),
+                ),
+              ),
+            )
           : undefined,
         recurrenceStartTime:
           typeof args.recurrenceStartTime === 'string'
@@ -791,6 +824,175 @@ export class AiActionExecutorService {
       status: 'rescheduled',
       lessonId,
       scheduledAt: scheduledAt.toISOString(),
+    };
+  }
+
+  private shiftDateToLocalTime(
+    baseUtc: Date,
+    startTime: string,
+    timezone: string,
+  ): Date {
+    const [hoursStr, minsStr] = startTime.split(':');
+    const targetHour = Number(hoursStr);
+    const targetMin = Number(minsStr);
+    if (
+      !Number.isInteger(targetHour) ||
+      !Number.isInteger(targetMin) ||
+      targetHour < 0 ||
+      targetHour > 23 ||
+      targetMin < 0 ||
+      targetMin > 59
+    ) {
+      throw new BadRequestException(
+        `Invalid startTime '${startTime}'. Expected HH:mm.`,
+      );
+    }
+
+    // Extract the local calendar date (YYYY-MM-DD) in the target IANA timezone.
+    const dateParts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(baseUtc);
+    const year = Number(dateParts.find((p) => p.type === 'year')?.value);
+    const month = Number(dateParts.find((p) => p.type === 'month')?.value);
+    const day = Number(dateParts.find((p) => p.type === 'day')?.value);
+
+    // Approximate UTC timestamp and correct by the timezone's offset at that instant.
+    const approxUtc = new Date(
+      Date.UTC(year, month - 1, day, targetHour, targetMin, 0, 0),
+    );
+    const tzParts = new Intl.DateTimeFormat('en-US', {
+      timeZone: timezone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(approxUtc);
+    const renderedHour =
+      Number(tzParts.find((p) => p.type === 'hour')?.value) % 24;
+    const renderedMin = Number(tzParts.find((p) => p.type === 'minute')?.value);
+    const renderedYear = Number(tzParts.find((p) => p.type === 'year')?.value);
+    const renderedMonth = Number(
+      tzParts.find((p) => p.type === 'month')?.value,
+    );
+    const renderedDay = Number(tzParts.find((p) => p.type === 'day')?.value);
+    const renderedAsUtc = Date.UTC(
+      renderedYear,
+      renderedMonth - 1,
+      renderedDay,
+      renderedHour,
+      renderedMin,
+      0,
+      0,
+    );
+    const offsetMs = renderedAsUtc - approxUtc.getTime();
+    return new Date(approxUtc.getTime() - offsetMs);
+  }
+
+  private async executeBulkUpdateLessons(
+    scope: AiToolExecutionScope,
+    args: Record<string, any>,
+    correlationId: string,
+  ) {
+    const classroomId = this.requireString(args, 'classroomId');
+    await this.assertClassroomOwned(scope, classroomId);
+
+    const durationMins =
+      args.durationMins !== undefined
+        ? this.requirePositiveInt(args, 'durationMins')
+        : undefined;
+    const startTime =
+      typeof args.startTime === 'string' && args.startTime.trim()
+        ? args.startTime.trim()
+        : undefined;
+    const timezone =
+      typeof args.timezone === 'string' && args.timezone.trim()
+        ? args.timezone.trim()
+        : 'UTC';
+    const fromDate = args.fromDate ? this.requireDate(args, 'fromDate') : undefined;
+    const toDate = args.toDate ? this.requireDate(args, 'toDate') : undefined;
+    const explicitIds = Array.isArray(args.lessonIds)
+      ? args.lessonIds
+          .filter((id: unknown): id is string => typeof id === 'string' && id.trim().length > 0)
+          .map((id: string) => id.trim())
+      : undefined;
+
+    if (!this.prisma) {
+      throw new BadRequestException(
+        'Bulk lesson updates require Prisma database access.',
+      );
+    }
+
+    const lessons = await this.prisma.lesson.findMany({
+      where: {
+        orgId: scope.orgId,
+        classroomId,
+        status: 'SCHEDULED',
+        ...(explicitIds && explicitIds.length > 0 ? { id: { in: explicitIds } } : {}),
+        ...(fromDate || toDate
+          ? {
+              scheduledAt: {
+                ...(fromDate ? { gte: fromDate } : {}),
+                ...(toDate ? { lte: toDate } : {}),
+              },
+            }
+          : {}),
+      },
+      select: {
+        id: true,
+        scheduledAt: true,
+        durationMins: true,
+      },
+      orderBy: { scheduledAt: 'asc' },
+    });
+
+    if (lessons.length === 0) {
+      return {
+        status: 'updated',
+        classroomId,
+        updatedCount: 0,
+      };
+    }
+
+    if (!startTime && durationMins !== undefined) {
+      const res = await this.prisma.lesson.updateMany({
+        where: { id: { in: lessons.map((l) => l.id) }, orgId: scope.orgId },
+        data: { durationMins },
+      });
+      return {
+        status: 'updated',
+        classroomId,
+        updatedCount: res.count,
+        durationMins,
+      };
+    }
+
+    await this.prisma.$transaction(
+      lessons.map((lesson) => {
+        const nextScheduledAt = startTime
+          ? this.shiftDateToLocalTime(lesson.scheduledAt, startTime, timezone)
+          : lesson.scheduledAt;
+        return this.prisma!.lesson.update({
+          where: { id: lesson.id },
+          data: {
+            scheduledAt: nextScheduledAt,
+            ...(durationMins !== undefined ? { durationMins } : {}),
+          },
+        });
+      }),
+    );
+
+    return {
+      status: 'updated',
+      classroomId,
+      updatedCount: lessons.length,
+      ...(durationMins !== undefined ? { durationMins } : {}),
+      ...(startTime ? { startTime, timezone } : {}),
+      correlationId,
     };
   }
 

@@ -41,10 +41,13 @@ export class PrismaProgressReadRepository implements IProgressReadRepository {
         ...(reportedLessonIds.length > 0
           ? { id: { notIn: reportedLessonIds } }
           : {}),
-        OR: [
-          { status: { in: ['COMPLETED', 'MARKING'] } },
-          { status: 'SCHEDULED', scheduledAt: { lt: now } },
-        ],
+        // Only lessons that actually held (never flag NOT_HELD, NO_SHOW, or unenrolled SCHEDULED lessons)
+        status: { in: ['COMPLETED', 'MARKING'] },
+        classroom: {
+          enrollments: {
+            some: { status: 'active' },
+          },
+        },
       },
       include: {
         classroom: {
@@ -267,10 +270,12 @@ export class PrismaProgressReadRepository implements IProgressReadRepository {
         this.prisma.lesson.findMany({
           where: {
             orgId,
-            OR: [
-              { status: { in: ['COMPLETED', 'MARKING'] } },
-              { status: 'SCHEDULED', scheduledAt: { lt: now } },
-            ],
+            status: { in: ['COMPLETED', 'MARKING'] },
+            classroom: {
+              enrollments: {
+                some: { status: 'active' },
+              },
+            },
           },
           select: { id: true },
         }),

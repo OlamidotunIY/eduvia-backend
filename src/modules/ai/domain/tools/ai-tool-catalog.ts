@@ -15,6 +15,7 @@ export interface AiToolDescriptor {
   category?: AiDelegationCategory;
   riskLevel?: AiActionRiskLevel;
   alwaysRequireApproval?: boolean;
+  requiresApproval?: boolean;
 }
 
 const FORBIDDEN_IDENTITY_KEYS = new Set([
@@ -140,7 +141,7 @@ export const AI_READ_TOOL_CATALOG: readonly AiToolDescriptor[] = [
   {
     name: 'get_my_lessons',
     description:
-      'List lessons taught by the teacher in the active organization with optional status, classroomId, and date range filters.',
+      'Bulk-list lean lesson rows (id, scheduledAt, durationMins, status) for the teacher, filterable by classroomId, status, and date range (up to 100 in one call).',
     mode: 'read',
     requiredPermission: OrganizationPermission.LESSONS_READ,
     parametersSchema: {
@@ -150,7 +151,7 @@ export const AI_READ_TOOL_CATALOG: readonly AiToolDescriptor[] = [
         status: { type: 'string' },
         fromDate: { type: 'string', description: 'ISO 8601 start timestamp' },
         toDate: { type: 'string', description: 'ISO 8601 end timestamp' },
-        limit: { type: 'integer', minimum: 1, maximum: 50 },
+        limit: { type: 'integer', minimum: 1, maximum: 100 },
       },
       additionalProperties: false,
     },
@@ -529,6 +530,42 @@ export const AI_WRITE_TOOL_CATALOG: readonly AiToolDescriptor[] = [
         durationMins: { type: 'integer', minimum: 15, maximum: 300 },
       },
       required: ['lessonId', 'scheduledAt'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'bulk_update_lessons',
+    description:
+      'Propose updating durationMins and/or startTime+timezone across multiple scheduled lessons in a classroom in one batch.',
+    mode: 'write',
+    category: AiDelegationCategory.LESSON_SCHEDULING,
+    riskLevel: AiActionRiskLevel.MEDIUM,
+    alwaysRequireApproval: false,
+    requiredPermission: OrganizationPermission.LESSONS_SCHEDULE,
+    parametersSchema: {
+      type: 'object',
+      properties: {
+        classroomId: { type: 'string', minLength: 1 },
+        lessonIds: {
+          type: 'array',
+          items: { type: 'string', minLength: 1 },
+          description:
+            'Optional explicit lesson IDs; omit to update all scheduled lessons in classroomId matching date range.',
+        },
+        fromDate: { type: 'string', format: 'date-time' },
+        toDate: { type: 'string', format: 'date-time' },
+        durationMins: { type: 'integer', minimum: 15, maximum: 300 },
+        startTime: {
+          type: 'string',
+          pattern: '^\\d{2}:\\d{2}$',
+          description: 'Optional new HH:mm local start time',
+        },
+        timezone: {
+          type: 'string',
+          description: 'IANA timezone (e.g. Africa/Lagos) used with startTime',
+        },
+      },
+      required: ['classroomId'],
       additionalProperties: false,
     },
   },

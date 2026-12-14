@@ -27,6 +27,18 @@ export class ParentInvitationsController {
     private readonly parentInvitationsService: ParentInvitationsService,
   ) {}
 
+  @Get('orgs/:orgId/parents')
+  @UseGuards(AuthGuard)
+  @ApiOperation({
+    summary: 'List all parents enrolled with this organization and their children',
+  })
+  async listOrgParents(
+    @Param('orgId') orgId: string,
+    @CurrentUser() user: CurrentUserPayload,
+  ) {
+    return this.parentInvitationsService.listOrgParents(orgId, user.userId);
+  }
+
   @Post('orgs/:orgId/parent-invitations')
   @UseGuards(AuthGuard)
   @ApiOperation({

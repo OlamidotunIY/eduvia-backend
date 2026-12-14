@@ -68,6 +68,7 @@
     "dotenv": "^17.4.2",
     "ioredis": "^6.0.0",
     "jsonwebtoken": "^9.0.3",
+    "livekit-server-sdk": "^2.20.1",
     "mariadb": "^3.5.4",
     "pg": "^8.23.0",
     "prisma": "^7.10.0",

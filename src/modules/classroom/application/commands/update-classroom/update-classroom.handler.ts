@@ -69,12 +69,27 @@ export class UpdateClassroomHandler implements ICommandHandler<
     ].some((value) => value !== undefined);
 
     if (hasRecurrenceUpdate) {
+      const existing = classroom.recurrence;
+      const daysOfWeek =
+        payload.recurrenceDaysOfWeek ??
+        (existing ? [...existing.daysOfWeek] : undefined);
+      const startTime = payload.recurrenceStartTime ?? existing?.startTime;
+      const timezone = payload.recurrenceTimezone ?? existing?.timezone;
+      const intervalWeeks =
+        payload.recurrenceIntervalWeeks ?? existing?.intervalWeeks;
+      const effectiveFrom =
+        payload.recurrenceEffectiveFrom ?? existing?.effectiveFrom;
+      const effectiveUntil =
+        payload.recurrenceEffectiveUntil !== undefined
+          ? payload.recurrenceEffectiveUntil
+          : (existing?.effectiveUntil ?? null);
+
       if (
-        payload.recurrenceDaysOfWeek === undefined ||
-        payload.recurrenceStartTime === undefined ||
-        payload.recurrenceTimezone === undefined ||
-        payload.recurrenceIntervalWeeks === undefined ||
-        payload.recurrenceEffectiveFrom === undefined
+        daysOfWeek === undefined ||
+        startTime === undefined ||
+        timezone === undefined ||
+        intervalWeeks === undefined ||
+        effectiveFrom === undefined
       ) {
         throw new ClassroomInvariantError(
           'A recurrence update requires a complete recurrence pattern',
@@ -82,12 +97,12 @@ export class UpdateClassroomHandler implements ICommandHandler<
       }
       classroom.updateRecurrence(
         RecurrencePattern.create({
-          daysOfWeek: payload.recurrenceDaysOfWeek,
-          startTime: payload.recurrenceStartTime,
-          timezone: payload.recurrenceTimezone,
-          intervalWeeks: payload.recurrenceIntervalWeeks,
-          effectiveFrom: payload.recurrenceEffectiveFrom,
-          effectiveUntil: payload.recurrenceEffectiveUntil,
+          daysOfWeek,
+          startTime,
+          timezone,
+          intervalWeeks,
+          effectiveFrom,
+          effectiveUntil,
         }),
         payload.correlationId,
       );
