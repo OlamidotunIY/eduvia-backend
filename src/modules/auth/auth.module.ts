@@ -1,7 +1,8 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { CqrsModule } from '@nestjs/cqrs';
 import { UserModule } from '@modules/user';
 import { OrgModule } from '../org/org.module';
+import { BillingModule } from '../billing/billing.module';
 import {
   ChangePasswordHandler,
   CompleteVerificationHandler,
@@ -109,6 +110,7 @@ import { BullModule } from '@nestjs/bullmq';
     CqrsModule,
     UserModule,
     OrgModule,
+    forwardRef(() => BillingModule),
     BullModule.registerQueue({ name: 'auth-events' }),
   ],
   controllers: [AuthController, MeController],
