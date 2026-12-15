@@ -17,7 +17,7 @@ function deterministicQuestionId(slug: string): string {
   return [
     hash.slice(0, 8),
     hash.slice(8, 12),
-    `5${hash.slice(13, 16)}`,
+    `7${hash.slice(13, 16)}`,
     `8${hash.slice(17, 20)}`,
     hash.slice(20, 32),
   ].join('-');
@@ -69,6 +69,13 @@ async function main(): Promise<void> {
     const fallbackNodeId = nodeIdByCode.get('CA-ON-MFM2P-MT2') ?? null;
 
     await connection.beginTransaction();
+
+    // Clean up any legacy non-UUIDv7 rows previously inserted by this seed
+    await connection.query(
+      `DELETE FROM questions
+       WHERE provenanceCreatedBy = 'system:mfm2p-trig-seed'
+         AND SUBSTRING(id, 15, 1) <> '7'`,
+    );
 
     let upserted = 0;
     const now = new Date();
