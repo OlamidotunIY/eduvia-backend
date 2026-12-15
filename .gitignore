@@ -83,3 +83,4 @@ infrastructure/tls/*.key
 infrastructure/tls/cloudflare.env
 *.sql
 !prisma/schema/migrations/**/migration.sql
+/uploads/

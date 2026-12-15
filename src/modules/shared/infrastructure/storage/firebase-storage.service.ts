@@ -4,6 +4,9 @@ import * as fs from 'fs';
 import { v4 as uuidv4 } from 'uuid';
 
 export type StoragePath =
+  | 'chat-attachments'
+  | 'documents'
+  | 'media'
   | 'student-responses'
   | 'org-logos'
   | 'board-images'
