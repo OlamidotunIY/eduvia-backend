@@ -7,6 +7,7 @@ model Question {
   stem                  String            @db.Text
   correctOptionKey      String?
   markScheme            String?           @db.Text
+  boardPayload          Json?             @map("board_payload")
   maxMarks              Int
   difficultyLevel       Int
   subject               String

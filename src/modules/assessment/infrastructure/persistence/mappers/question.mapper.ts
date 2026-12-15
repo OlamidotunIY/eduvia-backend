@@ -49,6 +49,10 @@ export class QuestionMapper implements IMapper<Question, PrismaQuestion> {
       options,
       correctOptionKey: record.correctOptionKey,
       markScheme: record.markScheme,
+      boardPayload:
+        record.boardPayload && typeof record.boardPayload === 'object'
+          ? (record.boardPayload as Record<string, unknown>)
+          : null,
       maxMarks: record.maxMarks,
       difficultyLevel: record.difficultyLevel,
       subject: record.subject,
@@ -75,6 +79,7 @@ export class QuestionMapper implements IMapper<Question, PrismaQuestion> {
       stem: entity.stem,
       correctOptionKey: entity.correctOptionKey,
       markScheme: entity.markScheme,
+      boardPayload: (entity.boardPayload ?? null) as any,
       maxMarks: entity.maxMarks,
       difficultyLevel: entity.difficultyLevel,
       subject: entity.subject,

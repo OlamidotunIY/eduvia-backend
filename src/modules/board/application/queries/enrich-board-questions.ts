@@ -38,6 +38,7 @@ export async function enrichBoardQuestions(
         subject: q.subject,
         difficultyLevel: q.difficultyLevel,
         maxMarks: q.maxMarks,
+        boardPayload: q.boardPayload ?? null,
         options: q.options.map((opt) => ({
           id: opt.id,
           key: opt.key,

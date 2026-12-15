@@ -4,6 +4,7 @@ export interface UpdateQuestionContentPayload {
   options?: Array<{ key: string; text: string; imageUrl?: string | null }>;
   correctOptionKey?: string | null;
   markScheme?: string | null;
+  boardPayload?: Record<string, unknown> | null;
   maxMarks?: number;
   actor?: {
     role: string;

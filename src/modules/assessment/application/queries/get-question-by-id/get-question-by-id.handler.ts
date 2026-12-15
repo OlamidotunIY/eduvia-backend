@@ -52,6 +52,11 @@ export class GetQuestionByIdHandler
       })),
       correctOptionKey: isLearner ? null : question.correctOptionKey,
       markScheme: isLearner ? null : question.markScheme,
+      boardPayload: isLearner
+        ? question.boardPayload?.diagram
+          ? { diagram: question.boardPayload.diagram }
+          : null
+        : question.boardPayload,
       maxMarks: question.maxMarks,
       difficultyLevel: question.difficultyLevel,
       subject: question.subject,

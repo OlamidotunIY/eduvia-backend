@@ -5,5 +5,6 @@ export class UpdateQuestionDto {
   options?: QuestionOptionDto[];
   correctOptionKey?: string | null;
   markScheme?: string | null;
+  boardPayload?: Record<string, unknown> | null;
   maxMarks?: number;
 }

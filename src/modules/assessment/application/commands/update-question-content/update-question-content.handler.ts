@@ -32,6 +32,7 @@ export class UpdateQuestionContentHandler
         options: payload.options,
         correctOptionKey: payload.correctOptionKey,
         markScheme: payload.markScheme,
+        boardPayload: payload.boardPayload,
         maxMarks: payload.maxMarks,
       },
       payload.actor,

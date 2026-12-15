@@ -27,6 +27,7 @@ export class CreateQuestionDto {
   options?: QuestionOptionDto[];
   correctOptionKey?: string | null;
   markScheme?: string | null;
+  boardPayload?: Record<string, unknown> | null;
   maxMarks: number;
   difficultyLevel: number;
   subject: string;

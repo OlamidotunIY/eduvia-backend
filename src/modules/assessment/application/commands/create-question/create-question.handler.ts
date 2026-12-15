@@ -48,6 +48,7 @@ export class CreateQuestionHandler
         options: payload.options,
         correctOptionKey: payload.correctOptionKey,
         markScheme: payload.markScheme,
+        boardPayload: payload.boardPayload,
         maxMarks: payload.maxMarks,
         difficultyLevel: payload.difficultyLevel,
         subject: payload.subject,
