@@ -2,70 +2,70 @@
 // Maps PlatformSubject shortCode -> persisted database UUID
 
 export const SEEDED_PLATFORM_SUBJECT_IDS = {
-  "MAT": "01a21cdf-708b-765d-9a8e-9998e95513ad", // Mathematics
-  "AMAT": "01a223cc-e88b-74c2-af37-c4bbaa64275f", // Further & Additional Mathematics
-  "STAT": "01a223cc-e8bc-71a3-a2b0-420cf97da53f", // Statistics & Probability
-  "CALC": "01a223cc-e942-72cc-ab12-0ad5becd7387", // Calculus & Mathematical Analysis
-  "ALGE": "01a223cc-e963-7090-8868-70be272ac60b", // Linear & Abstract Algebra
-  "GEOM": "01a223cc-e99a-716a-9fa8-b5ce8cdac3d3", // Geometry & Trigonometry
-  "ACTU": "01a223cc-e9c3-759a-9e35-fb9e74fb7fd8", // Financial & Business Mathematics
-  "PHY": "01a223cc-e9e8-75be-a926-c063e9d086f2", // Physics
-  "CHEM": "01a223cc-ea15-718c-b270-7740a72704a1", // Chemistry
-  "BIO": "01a223cc-ea41-7489-9bff-dfaaac5d6e7b", // Biology
-  "GSCI": "01a223cc-ea80-77b8-b9ee-784333d1dab0", // General & Integrated Science
-  "EASC": "01a223cc-eaaf-7192-92c1-75cf0c97f71e", // Earth & Environmental Science
-  "BIOC": "01a223cc-eaf8-70e6-bd58-d351eee37c3b", // Biochemistry & Molecular Biology
-  "ASTR": "01a223cc-eb95-7671-88be-334bb9c9f81f", // Astronomy & Astrophysics
-  "CSC": "01a223cc-ec00-734c-ba4c-2ee165756073", // Computer Science
-  "PYT": "01a223cc-ec5f-71ab-8854-a3472948c55b", // Python Programming
-  "WEB": "01a223cc-eccb-71d8-83d3-a3778d153b61", // Web Development
-  "HTML": "01a223cc-ed92-76f0-bb81-0174e84eff93", // HTML5 & Web Semantics
-  "CSS": "01a223cc-ede7-7131-99a9-96451af15d59", // CSS & Modern UI Styling
-  "JS": "01a223cc-ee33-75a9-ab18-73bb152f770d", // JavaScript
-  "TS": "01a223cc-ee8e-7777-b126-c7c9a1271c6e", // TypeScript
-  "CPP": "01a223cc-eecf-7324-8019-0f6cb71ed294", // C++ Programming
-  "C": "01a223cc-ef30-77d4-944f-29339a64bfe5", // C Programming
-  "CSH": "01a223cc-ef5f-77f6-a6bb-f99ed76a0cc2", // C# & .NET Programming
-  "JAV": "01a223cc-ef8e-7256-b13d-d5d9804aa005", // Java Programming
-  "SQL": "01a223cc-efb7-7579-97d0-71389fffdd6e", // Databases & SQL
-  "DSA": "01a223cc-efd9-778b-9cc3-ff51d18412b6", // Data Structures & Algorithms
-  "DAT": "01a223cc-f013-7331-ae0f-700c43f28a57", // Data Science & Machine Learning
-  "MOB": "01a223cc-f02e-70f8-ab30-9a955453ace3", // Mobile App Development
-  "ROB": "01a223cc-f059-7557-9692-02b765ee3d34", // Robotics & Embedded Systems
-  "CYB": "01a223cc-f093-7163-8b4c-41e5ebda23fc", // Cybersecurity & Networking
-  "ENG": "01a223cc-f0be-71d5-a667-1f83169f906c", // English Language
-  "LIT": "01a223cc-f0e5-7451-aec0-6a1714a46310", // Literature in English
-  "ESL": "01a223cc-f10a-749c-920f-3a9ae3750725", // English as a Second Language (ESL)
-  "WRIT": "01a223cc-f138-7154-9fc5-84bdda71a270", // Creative & Academic Writing
-  "FRE": "01a223cc-f175-7236-913b-650fb1bf543d", // French
-  "SPA": "01a223cc-f19c-76f0-a830-525e885bf7c3", // Spanish
-  "GER": "01a223cc-f1d8-74e3-b74b-0b768f6b8bda", // German
-  "ARA": "01a223cc-f200-757c-9852-953920a4ed9b", // Arabic
-  "CHI": "01a223cc-f223-7793-95b7-ae286bdef4b4", // Mandarin Chinese
-  "YOR": "01a223cc-f26a-742e-8951-13b8b8b58e55", // Yoruba
-  "IGB": "01a223cc-f29e-7573-8207-53d130c79fe3", // Igbo
-  "HAU": "01a223cc-f2c8-751c-a3bd-762f2ef453fb", // Hausa
-  "HIS": "01a223cc-f2fb-72e5-ad29-82417ae3993a", // History
-  "GEO": "01a223cc-f32d-712e-ab17-a8b4fac96af2", // Geography
-  "GOV": "01a223cc-f358-76fc-9d0e-0f75c7b465fe", // Government & Political Science
-  "CVE": "01a223cc-f380-72f5-b817-8f17e672ff49", // Civic Education
-  "CRS": "01a223cc-f3b2-7665-b36c-155ade05544d", // Christian Religious Studies
-  "IRS": "01a223cc-f3e3-73a4-8636-b0628fb6c0dd", // Islamic Religious Studies
-  "PSY": "01a223cc-f410-7515-ac42-a7adf1bf3cb2", // Psychology
-  "SOC": "01a223cc-f43d-7625-a3fa-47c51bc46a15", // Sociology
-  "PHL": "01a223cc-f468-729a-aa9e-c6a4111456a6", // Philosophy & Critical Thinking
-  "ECO": "01a223cc-f496-77ac-868a-cf3e5b339cce", // Economics
-  "ACC": "01a223cc-f4be-7542-9404-d3d94b0ff255", // Financial Accounting
-  "BUS": "01a223cc-f4e9-74be-afdb-dcb69e2bd609", // Business Studies & Management
-  "COM": "01a223cc-f510-7658-bb83-9e9d3b100c1b", // Commerce
-  "ENT": "01a223cc-f562-744f-9c78-8f699400e7f6", // Entrepreneurship & Financial Literacy
-  "AGR": "01a223cc-f580-74ec-8085-4a782cfcc487", // Agricultural Science
-  "TDR": "01a223cc-f5b2-7672-9ce0-819b7642bf38", // Technical Drawing & CAD
-  "HMN": "01a223cc-f5d4-749b-94cb-f7beb68e5b55", // Home Economics & Nutrition
-  "PHE": "01a223cc-f612-70a5-bc76-16ad9bd1620e", // Physical & Health Education
-  "ART": "01a223cc-f63d-75d0-a4ab-02f3a788b48d", // Art & Visual Design
-  "MUS": "01a223cc-f664-7451-83b3-b38d21f9cd68", // Music Theory & Performance
-  "PRI": "01a223cc-f784-73f6-b77e-55a29b2103f2", // Primary Numeracy & Literacy
+  "MAT": "01a28e1d-806c-74b3-9131-b98f423078f1", // Mathematics
+  "AMAT": "01a29096-3230-72fa-87e5-6b12ad14f78a", // Further & Additional Mathematics
+  "STAT": "01a29096-32d0-76a8-9dbf-ee05d1c86426", // Statistics & Probability
+  "CALC": "01a29096-3370-741f-aa81-f5b9522d33dc", // Calculus & Mathematical Analysis
+  "ALGE": "01a29096-3425-719f-85fd-3f16bc09149c", // Linear & Abstract Algebra
+  "GEOM": "01a29096-364a-769f-8569-dd26a49584be", // Geometry & Trigonometry
+  "ACTU": "01a29096-36fe-7748-a0f3-9002ec4698c8", // Financial & Business Mathematics
+  "PHY": "01a29096-37a8-72e2-8d91-3b025cfdfa7e", // Physics
+  "CHEM": "01a29096-3849-72f2-a127-1b4fdd26ca4e", // Chemistry
+  "BIO": "01a29096-38f2-7554-a5ef-6545bdc98a67", // Biology
+  "GSCI": "01a28e1d-80ad-7072-a0e6-086f05b80c38", // General & Integrated Science
+  "EASC": "01a29096-3a46-760f-a20c-0229272165d6", // Earth & Environmental Science
+  "BIOC": "01a29096-3baf-7283-ab08-080228f8a8a0", // Biochemistry & Molecular Biology
+  "ASTR": "01a29096-3c62-7255-af83-a43fa96d2d42", // Astronomy & Astrophysics
+  "CSC": "01a29096-3d16-74fb-8a50-2c4a76e16269", // Computer Science
+  "PYT": "01a29096-3dc0-727b-8976-717ccfa3e314", // Python Programming
+  "WEB": "01a29096-3ff0-74d0-b9fd-3dc6ed959dd1", // Web Development
+  "HTML": "01a29096-40b9-7499-8987-28c2cdd9344a", // HTML5 & Web Semantics
+  "CSS": "01a29096-416c-7175-a9ae-835e5cc9a3ed", // CSS & Modern UI Styling
+  "JS": "01a29096-4224-7078-9a90-6cec45d1d046", // JavaScript
+  "TS": "01a29096-42ca-73c0-a533-c6f50ffa03d8", // TypeScript
+  "CPP": "01a29096-4377-77ee-ba54-8ca9731cf6b0", // C++ Programming
+  "C": "01a29096-441e-7209-8838-42cfb94dc250", // C Programming
+  "CSH": "01a29096-44c8-70f7-bc3c-1c570fe48d05", // C# & .NET Programming
+  "JAV": "01a29096-46e5-76e7-b2c1-0b27fdf82f14", // Java Programming
+  "SQL": "01a29096-478e-75d4-bd21-e55e8c384cd2", // Databases & SQL
+  "DSA": "01a29096-4839-7358-a229-66414ac530f0", // Data Structures & Algorithms
+  "DAT": "01a29096-48e2-730f-80cc-3f207099893c", // Data Science & Machine Learning
+  "MOB": "01a29096-498c-7229-9700-916629580525", // Mobile App Development
+  "ROB": "01a29096-4a40-7280-98ee-175ef7560374", // Robotics & Embedded Systems
+  "CYB": "01a29096-4aea-7040-a330-9f336b8f39cf", // Cybersecurity & Networking
+  "ENG": "01a29096-4bd2-735b-b302-59bc7d0b06a8", // English Language
+  "LIT": "01a29096-4c8f-75a9-ba0f-521a7da7f02c", // Literature in English
+  "ESL": "01a29096-4d3a-732a-9e8f-287db317e92b", // English as a Second Language (ESL)
+  "WRIT": "01a29096-4de2-72db-bc9d-c0cac8f999dd", // Creative & Academic Writing
+  "FRE": "01a29096-4e8c-71af-99a4-5b87c6fee602", // French
+  "SPA": "01a29096-4f37-757c-83a9-6688e00cec4e", // Spanish
+  "GER": "01a29096-4fd6-70da-9ca4-68ea80b8fb05", // German
+  "ARA": "01a29096-5080-75f3-aea3-cae44d5de051", // Arabic
+  "CHI": "01a29096-512a-71c0-8db1-a1dc2229204a", // Mandarin Chinese
+  "YOR": "01a29096-51d5-77fb-94a9-65489ea5baef", // Yoruba
+  "IGB": "01a29096-5288-70dd-9b15-879c784c3d9f", // Igbo
+  "HAU": "01a29096-5332-740f-b6a7-fbb83b8be0f3", // Hausa
+  "HIS": "01a29096-53e7-7370-9d7f-1470e6a64134", // History
+  "GEO": "01a29096-54b8-735d-aa14-82f95334b4f9", // Geography
+  "GOV": "01a29096-55ee-77c6-965d-a85931f05d09", // Government & Political Science
+  "CVE": "01a29096-5698-76f2-a9f0-bd614b4b35a5", // Civic Education
+  "CRS": "01a29096-573a-70dd-adfd-14e977705955", // Christian Religious Studies
+  "IRS": "01a29096-595e-7016-9555-ecfa751ec70d", // Islamic Religious Studies
+  "PSY": "01a29096-5a09-74a2-b84c-9c91103b43fb", // Psychology
+  "SOC": "01a29096-5ab3-73d9-8f1f-31ef3a12833e", // Sociology
+  "PHL": "01a29096-5b69-7630-ac49-deaf4546c082", // Philosophy & Critical Thinking
+  "ECO": "01a29096-5c12-743d-b676-1eead65321b2", // Economics
+  "ACC": "01a29096-5cc8-7552-b013-6347807d897c", // Financial Accounting
+  "BUS": "01a29096-5d7d-72ba-a33f-224d4ebd5294", // Business Studies & Management
+  "COM": "01a29096-5ea6-746a-9eee-28315792da24", // Commerce
+  "ENT": "01a29096-60a3-701a-912f-d04d628f6174", // Entrepreneurship & Financial Literacy
+  "AGR": "01a29096-6171-7574-baed-3f36832e9fa4", // Agricultural Science
+  "TDR": "01a29096-628f-7311-90a0-19452690211c", // Technical Drawing & CAD
+  "HMN": "01a29096-63a4-7463-87b1-aed5c4b25d60", // Home Economics & Nutrition
+  "PHE": "01a29096-6459-729b-a6a9-119dfad5c84a", // Physical & Health Education
+  "ART": "01a29096-6516-75ab-841a-96a5aef9a2d7", // Art & Visual Design
+  "MUS": "01a29096-6682-727a-9418-973cbdafb97a", // Music Theory & Performance
+  "PRI": "01a29096-6732-7510-9dbc-e5338e186923", // Primary Numeracy & Literacy
 } as const;
 
 export type SeededPlatformSubjectCode = keyof typeof SEEDED_PLATFORM_SUBJECT_IDS;

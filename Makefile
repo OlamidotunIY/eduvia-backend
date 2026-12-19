@@ -36,7 +36,7 @@ TLS_KEY ?= infrastructure/tls/api.eduvia.name.ng.key
 LOG_TAIL ?= 200
 
 .PHONY: start stop deploy-stack build-image build-backup-image prune-runtime-images \
-        backup-db restore-db snapshot-ebs sync-dns configure-cloudflare configure-tls \
+        backup-db restore-db seed snapshot-ebs sync-dns configure-cloudflare configure-tls \
         status state ip pods ssh mysql-tunnel \
         logs logs-ai logs-mysql logs-redis logs-es logs-elasticsearch \
         logs-cron logs-backup logs-prometheus logs-tempo logs-grafana \
@@ -199,6 +199,13 @@ mysql-tunnel:
 	$(if $(strip $(MYSQL_SERVICE_IP)),,$(error Unable to resolve the Kubernetes MySQL service IP))
 	@echo "=> Forwarding local port $(MYSQL_TUNNEL_PORT) to $(MYSQL_SERVICE):$(MYSQL_SERVICE_PORT)..."
 	$(SSH) $(SSH_OPTIONS) -o ExitOnForwardFailure=yes -N -i $(SSH_KEY) -L $(MYSQL_TUNNEL_PORT):$(MYSQL_SERVICE_IP):$(MYSQL_SERVICE_PORT) ubuntu@$(VM_IP)
+
+seed:
+ifeq ($(OS),Windows_NT)
+	powershell -NoProfile -ExecutionPolicy Bypass -File infrastructure/scripts/seed-aws.ps1 -TfDir $(TF_DIR) -EnvFile $(DEPLOY_ENV_FILE) -TunnelPort $(MYSQL_TUNNEL_PORT)
+else
+	@echo "=> Use seed-aws.ps1 on Windows or open an SSH tunnel on port $(MYSQL_TUNNEL_PORT) and run pnpm seed:platform-catalog && DEPLOYED_DATABASE_TUNNEL=true pnpm seed:curriculum-tree && pnpm seed:platform-admin && pnpm seed:mfm2p-trig"
+endif
 
 logs:
 	$(call tail_app_logs,eduvia-app)
