@@ -29,6 +29,7 @@ import { MessagingModule } from './modules/messaging/messaging.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { PlatformAdminModule } from './modules/platform-admin/platform-admin.module';
 import { AiModule } from './modules/ai/ai.module';
+import { StorageModule } from './modules/storage/storage.module';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 
 @Module({
@@ -60,6 +61,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
     BillingModule,
     PlatformAdminModule,
     AiModule,
+    StorageModule,
   ],
   controllers: [AppController],
   providers: [
