@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory = $true, Position = 0)]
-    [ValidateSet("ip", "state", "start", "stop", "snapshot", "sync-dns", "region", "bucket", "instance-id")]
+    [ValidateSet("ip", "state", "status", "start", "stop", "snapshot", "sync-dns", "region", "bucket", "instance-id")]
     [string]$Action,
 
     [string]$TfDir = "infrastructure/terraform-aws",
@@ -146,6 +146,24 @@ switch ($Action) {
             exit 0
         }
         Write-Output (Get-InstanceState $id $r)
+    }
+    "status" {
+        $id = Get-TfOutput "instance_id"
+        $r = Get-TfOutput "aws_region"
+        $b = Get-TfOutput "backup_bucket_name"
+        if (-not $id -or -not $r) {
+            Write-Host "AWS State     : not-provisioned"
+            exit 0
+        }
+        $state = Get-InstanceState $id $r
+        $ip = if ($state -eq "running") { Get-LivePublicIp $id $r } else { "" }
+        Write-Host "Instance ID   : $id"
+        Write-Host "Region        : $r"
+        Write-Host "AWS State     : $state"
+        Write-Host "Public IP     : $(if ($ip) { $ip } else { 'none (instance not running)' })"
+        if ($b) {
+            Write-Host "Backup Bucket : $b"
+        }
     }
     "start" {
         $id = Get-TfOutput "instance_id"

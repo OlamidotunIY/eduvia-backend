@@ -33,10 +33,14 @@ MYSQL_SERVICE_IP = $(shell $(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "
 
 TLS_CERT ?= infrastructure/tls/api.eduvia.name.ng.pem
 TLS_KEY ?= infrastructure/tls/api.eduvia.name.ng.key
+LOG_TAIL ?= 200
 
 .PHONY: start stop deploy-stack build-image build-backup-image prune-runtime-images \
         backup-db restore-db snapshot-ebs sync-dns configure-cloudflare configure-tls \
-        ssh mysql-tunnel logs keepalive auto-shutdown-status destroy-all
+        status state ip pods ssh mysql-tunnel \
+        logs logs-ai logs-mysql logs-redis logs-es logs-elasticsearch \
+        logs-cron logs-backup logs-prometheus logs-tempo logs-grafana \
+        keepalive auto-shutdown-status destroy-all
 
 # 1. Start (or provision on first run) the AWS EC2 Spot instance and sync Cloudflare DNS
 start:
@@ -155,6 +159,38 @@ configure-tls:
 	$(SCP) -O $(SSH_OPTIONS) -i $(SSH_KEY) $(TLS_KEY) ubuntu@$(VM_IP):/tmp/api.eduvia.name.ng.key
 	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && kubectl create secret tls eduvia-api-tls --cert=/tmp/api.eduvia.name.ng.pem --key=/tmp/api.eduvia.name.ng.key --dry-run=client -o yaml | kubectl apply -f - && rm -f /tmp/api.eduvia.name.ng.pem /tmp/api.eduvia.name.ng.key"
 
+define tail_app_logs
+	$(SSH) $(SSH_OPTIONS) -t -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && POD=$$(kubectl get pods -l app=$(1) --sort-by=.metadata.creationTimestamp -o name | tail -n 1) && if [ -z \"$$POD\" ]; then echo 'No pod found for app=$(1).'; exit 1; fi && echo \"Following $$POD\" && kubectl logs \"$$POD\" --all-containers=true --prefix=true --tail=$(LOG_TAIL) --follow"
+endef
+
+status:
+ifeq ($(OS),Windows_NT)
+	@$(AWS_OPS) status
+else
+	@aws ec2 describe-instances --instance-ids $(INSTANCE_ID) --region $(AWS_REGION) --query "Reservations[0].Instances[0].{InstanceId:InstanceId,State:State.Name,PublicIp:PublicIpAddress}" --output table
+endif
+ifneq ($(strip $(VM_IP)),)
+	@$(RUN_MAKE) auto-shutdown-status
+	@$(RUN_MAKE) pods
+endif
+
+state:
+ifeq ($(OS),Windows_NT)
+	@$(AWS_OPS) state
+else
+	@aws ec2 describe-instances --instance-ids $(INSTANCE_ID) --region $(AWS_REGION) --query "Reservations[0].Instances[0].State.Name" --output text
+endif
+
+ip:
+ifeq ($(OS),Windows_NT)
+	@$(AWS_OPS) ip
+else
+	@echo "$(VM_IP)"
+endif
+
+pods:
+	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && kubectl get pods,cronjobs,jobs -o wide"
+
 ssh:
 	@echo "=> Connecting to EC2 $(VM_IP)..."
 	$(SSH) -i $(SSH_KEY) -o StrictHostKeyChecking=no ubuntu@$(VM_IP)
@@ -165,7 +201,35 @@ mysql-tunnel:
 	$(SSH) $(SSH_OPTIONS) -o ExitOnForwardFailure=yes -N -i $(SSH_KEY) -L $(MYSQL_TUNNEL_PORT):$(MYSQL_SERVICE_IP):$(MYSQL_SERVICE_PORT) ubuntu@$(VM_IP)
 
 logs:
-	$(SSH) $(SSH_OPTIONS) -t -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && POD=$$(kubectl get pods -l app=eduvia-app --sort-by=.metadata.creationTimestamp -o name | tail -n 1) && if [ -z \"$$POD\" ]; then echo 'No Eduvia application pod found.'; exit 1; fi && echo \"Following $$POD\" && kubectl logs \"$$POD\" --all-containers=true --prefix=true --tail=200 --follow"
+	$(call tail_app_logs,eduvia-app)
+
+logs-ai:
+	$(call tail_app_logs,eduvia-ai)
+
+logs-mysql:
+	$(call tail_app_logs,mysql)
+
+logs-redis:
+	$(call tail_app_logs,redis)
+
+logs-elasticsearch:
+	$(call tail_app_logs,elasticsearch)
+
+logs-es: logs-elasticsearch
+
+logs-prometheus:
+	$(call tail_app_logs,prometheus)
+
+logs-tempo:
+	$(call tail_app_logs,tempo)
+
+logs-grafana:
+	$(call tail_app_logs,grafana)
+
+logs-cron:
+	$(SSH) $(SSH_OPTIONS) -t -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && kubectl get cronjob mysql-s3-backup && kubectl get jobs --sort-by=.metadata.creationTimestamp && POD=$$(kubectl get pods --sort-by=.metadata.creationTimestamp -o name | grep '^pod/mysql-s3-backup-' | tail -n 1) && if [ -z \"$$POD\" ]; then echo 'No mysql-s3-backup job pod found yet.'; exit 1; fi && echo \"Showing logs for $$POD\" && kubectl logs \"$$POD\" --tail=$(LOG_TAIL) --follow"
+
+logs-backup: logs-cron
 
 keepalive:
 	@echo "=> Disabling auto-shutdown for current boot session..."
