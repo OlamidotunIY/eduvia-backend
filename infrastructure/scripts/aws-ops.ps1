@@ -7,7 +7,7 @@ param(
     [string]$CloudflareEnv = "infrastructure/tls/cloudflare.env"
 )
 
-$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Continue"
 
 function Require-Command($Name) {
     if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) {
@@ -78,31 +78,35 @@ function Sync-CloudflareDns($PublicIp) {
         $recordName = $rawName.Trim()
         if (-not $recordName) { continue }
 
-        $listUri = "https://api.cloudflare.com/client/v4/zones/$zoneId/dns_records?type=A&name=$recordName"
-        $resp = Invoke-RestMethod -Method Get -Uri $listUri -Headers $headers
-        $existing = $resp.result | Select-Object -First 1
+        try {
+            $listUri = "https://api.cloudflare.com/client/v4/zones/$zoneId/dns_records?type=A&name=$recordName"
+            $resp = Invoke-RestMethod -Method Get -Uri $listUri -Headers $headers -ErrorAction Stop
+            $existing = $resp.result | Select-Object -First 1
 
-        if ($existing -and $existing.content -eq $PublicIp) {
-            Write-Host "=> Cloudflare DNS $recordName already points to $PublicIp"
-            continue
-        }
+            if ($existing -and $existing.content -eq $PublicIp) {
+                Write-Host "=> Cloudflare DNS $recordName already points to $PublicIp"
+                continue
+            }
 
-        $body = @{
-            type    = "A"
-            name    = $recordName
-            content = $PublicIp
-            ttl     = 1
-            proxied = $proxied
-        } | ConvertTo-Json
+            $body = @{
+                type    = "A"
+                name    = $recordName
+                content = $PublicIp
+                ttl     = 1
+                proxied = $proxied
+            } | ConvertTo-Json
 
-        if ($existing) {
-            $updateUri = "https://api.cloudflare.com/client/v4/zones/$zoneId/dns_records/$($existing.id)"
-            Invoke-RestMethod -Method Put -Uri $updateUri -Headers $headers -Body $body | Out-Null
-            Write-Host "=> Updated Cloudflare DNS: $recordName -> $PublicIp"
-        } else {
-            $createUri = "https://api.cloudflare.com/client/v4/zones/$zoneId/dns_records"
-            Invoke-RestMethod -Method Post -Uri $createUri -Headers $headers -Body $body | Out-Null
-            Write-Host "=> Created Cloudflare DNS: $recordName -> $PublicIp"
+            if ($existing) {
+                $updateUri = "https://api.cloudflare.com/client/v4/zones/$zoneId/dns_records/$($existing.id)"
+                Invoke-RestMethod -Method Put -Uri $updateUri -Headers $headers -Body $body -ErrorAction Stop | Out-Null
+                Write-Host "=> Updated Cloudflare DNS: $recordName -> $PublicIp"
+            } else {
+                $createUri = "https://api.cloudflare.com/client/v4/zones/$zoneId/dns_records"
+                Invoke-RestMethod -Method Post -Uri $createUri -Headers $headers -Body $body -ErrorAction Stop | Out-Null
+                Write-Host "=> Created Cloudflare DNS: $recordName -> $PublicIp"
+            }
+        } catch {
+            Write-Warning "Cloudflare DNS sync failed for $recordName (verify CF_API_TOKEN has Zone -> DNS -> Edit permission for eduvia.name.ng): $($_.Exception.Message)"
         }
     }
 }
@@ -174,6 +178,7 @@ switch ($Action) {
 
         Write-Host "=> Waiting for EC2 instance $id to enter running state..."
         & aws ec2 wait instance-running --instance-ids $id --region $r
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
         $ip = ""
         for ($i = 0; $i -lt 24; $i++) {
@@ -212,6 +217,7 @@ switch ($Action) {
         & aws ec2 stop-instances --instance-ids $id --region $r | Out-Null
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         & aws ec2 wait instance-stopped --instance-ids $id --region $r
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         Write-Host "=> Instance $id stopped. Compute billing is now $0.00/hr."
     }
     "sync-dns" {

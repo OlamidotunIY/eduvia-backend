@@ -71,7 +71,7 @@ if [ ! -f "$ENV_FILE" ]; then
 fi
 
 # shellcheck disable=SC1090
-source "$ENV_FILE"
+source <(tr -d '\r' < "$ENV_FILE")
 
 if [ -z "$${CF_API_TOKEN:-}" ] || [ -z "$${CF_ZONE_ID:-}" ]; then
   echo "CF_API_TOKEN or CF_ZONE_ID missing in $ENV_FILE; skipping."
