@@ -79,6 +79,30 @@ export class PrismaSessionRepository
     await this.prisma.session.deleteMany({ where: { userId } });
   }
 
+  async deleteByUserAndDevice(
+    userId: string,
+    deviceId: string,
+    excludeSessionId?: string,
+  ): Promise<void> {
+    const normalizedDeviceId = deviceId.trim();
+    if (!normalizedDeviceId) return;
+
+    const where = {
+      userId,
+      deviceId: normalizedDeviceId,
+      ...(excludeSessionId ? { id: { not: excludeSessionId } } : {}),
+    };
+    const sessions = await this.delegate.findMany({ where });
+    if (sessions.length === 0) return;
+
+    await Promise.all(
+      sessions.map((session) =>
+        this.redis.getClient().del(this.cacheKey(session.id)),
+      ),
+    );
+    await this.prisma.session.deleteMany({ where });
+  }
+
   private cacheKey(sessionId: string): string {
     return `auth:session:${sessionId}`;
   }
@@ -108,6 +132,8 @@ export class PrismaSessionRepository
       updatedAt: entity.updatedAt,
       ipAddress: entity.ipAddress,
       userAgent: entity.userAgent,
+      deviceId: entity.deviceId,
+      deviceName: entity.deviceName,
       userId: entity.userId,
     };
   }

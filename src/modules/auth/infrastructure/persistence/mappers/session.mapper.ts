@@ -15,6 +15,8 @@ export class SessionMapper implements IMapper<Session, PrismaSession> {
       updatedAt: record.updatedAt,
       ipAddress: record.ipAddress,
       userAgent: record.userAgent,
+      deviceId: record.deviceId,
+      deviceName: record.deviceName,
       userId: record.userId,
     });
   }
@@ -27,6 +29,8 @@ export class SessionMapper implements IMapper<Session, PrismaSession> {
       updatedAt: entity.updatedAt,
       ipAddress: entity.ipAddress,
       userAgent: entity.userAgent,
+      deviceId: entity.deviceId,
+      deviceName: entity.deviceName,
       userId: entity.userId,
     };
   }

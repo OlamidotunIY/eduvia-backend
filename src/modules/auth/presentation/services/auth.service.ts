@@ -86,6 +86,8 @@ export class AuthService {
     ipAddress: string,
     userAgent: string,
     correlationId: string,
+    deviceId?: string,
+    deviceName?: string,
   ) {
     return this.commandBus.execute(
       new AuthenticateGoogleNativeCommand({
@@ -93,6 +95,8 @@ export class AuthService {
         intent: dto.intent,
         ipAddress,
         userAgent,
+        deviceId,
+        deviceName,
         correlationId,
       }),
     );
@@ -103,6 +107,8 @@ export class AuthService {
     ipAddress: string,
     userAgent: string,
     correlationId: string,
+    deviceId?: string,
+    deviceName?: string,
   ) {
     return this.commandBus.execute(
       new LoginCommand({
@@ -110,6 +116,8 @@ export class AuthService {
         passwordRaw: dto.password,
         ipAddress,
         userAgent,
+        deviceId,
+        deviceName,
         correlationId,
       }),
     );
@@ -128,13 +136,21 @@ export class AuthService {
     );
   }
 
-  async refresh(dto: RefreshTokenDto, ipAddress: string, userAgent: string) {
+  async refresh(
+    dto: RefreshTokenDto,
+    ipAddress: string,
+    userAgent: string,
+    deviceId?: string,
+    deviceName?: string,
+  ) {
     return this.commandBus.execute(
       new RefreshSessionCommand({
         sessionId: dto.sessionId,
         refreshToken: dto.refreshToken,
         ipAddress,
         userAgent,
+        deviceId,
+        deviceName,
       }),
     );
   }
@@ -154,6 +170,8 @@ export class AuthService {
     ipAddress: string,
     userAgent: string,
     correlationId: string,
+    deviceId?: string,
+    deviceName?: string,
   ) {
     return this.commandBus.execute(
       new CompleteVerificationCommand({
@@ -161,6 +179,8 @@ export class AuthService {
         code: dto.code,
         ipAddress,
         userAgent,
+        deviceId,
+        deviceName,
         correlationId,
       }),
     );
@@ -197,7 +217,59 @@ export class AuthService {
     );
   }
 
-  async listSessions(userId: string, currentSessionId?: string) {
+  async listSessions(
+    userId: string,
+    currentSessionId?: string,
+    deviceContext?: {
+      ipAddress?: string;
+      userAgent?: string;
+      deviceId?: string;
+      deviceName?: string;
+    },
+  ) {
+    const deviceId = deviceContext?.deviceId?.trim();
+    const deviceName = deviceContext?.deviceName?.trim();
+
+    if (currentSessionId && deviceId) {
+      await this.prisma.session
+        .updateMany({
+          where: { id: currentSessionId, userId },
+          data: {
+            deviceId,
+            ...(deviceName ? { deviceName } : {}),
+            ...(deviceContext?.ipAddress
+              ? { ipAddress: deviceContext.ipAddress }
+              : {}),
+            ...(deviceContext?.userAgent
+              ? { userAgent: deviceContext.userAgent }
+              : {}),
+          },
+        })
+        .catch(() => undefined);
+
+      const duplicates = await this.prisma.session.findMany({
+        where: {
+          userId,
+          deviceId,
+          id: { not: currentSessionId },
+        },
+        select: { id: true },
+      });
+      if (duplicates.length > 0) {
+        await Promise.all(
+          duplicates.map((d) =>
+            this.redis
+              .getClient()
+              .del(`auth:session:${d.id}`)
+              .catch(() => undefined),
+          ),
+        );
+        await this.prisma.session.deleteMany({
+          where: { id: { in: duplicates.map((d) => d.id) }, userId },
+        });
+      }
+    }
+
     const sessions = await this.prisma.session.findMany({
       where: {
         userId,
@@ -208,6 +280,8 @@ export class AuthService {
 
     return sessions.map((s) => ({
       id: s.id,
+      deviceId: s.deviceId,
+      deviceName: s.deviceName,
       ipAddress: s.ipAddress,
       userAgent: s.userAgent,
       createdAt: s.createdAt.toISOString(),

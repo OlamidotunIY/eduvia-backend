@@ -41,6 +41,8 @@ async function bootstrap() {
       'Content-Type',
       'X-Correlation-Id',
       'X-Organization-Id',
+      'X-Device-Id',
+      'X-Device-Name',
     ],
     exposedHeaders: ['X-Correlation-Id'],
     maxAge: 86400,

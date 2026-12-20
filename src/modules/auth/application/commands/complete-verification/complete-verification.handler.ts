@@ -61,6 +61,13 @@ export class CompleteVerificationHandler implements ICommandHandler<
     authAccount.recordEmailVerified(payload.correlationId, payload.email);
     await this.authAccountRepository.save(authAccount);
 
+    if (payload.deviceId?.trim()) {
+      await this.sessionRepository.deleteByUserAndDevice(
+        user.id,
+        payload.deviceId,
+      );
+    }
+
     const refreshTokenResult = await this.tokenPort.generateRefreshToken();
     const sessionId = SessionId.create();
     const session = Session.create({
@@ -70,6 +77,8 @@ export class CompleteVerificationHandler implements ICommandHandler<
       userId: user.id,
       ipAddress: payload.ipAddress,
       userAgent: payload.userAgent,
+      deviceId: payload.deviceId,
+      deviceName: payload.deviceName,
     });
 
     await this.sessionRepository.save(session);

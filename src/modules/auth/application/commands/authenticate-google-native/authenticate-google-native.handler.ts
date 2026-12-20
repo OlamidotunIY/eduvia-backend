@@ -37,7 +37,7 @@ export class AuthenticateGoogleNativeHandler implements ICommandHandler<
   async execute(
     command: AuthenticateGoogleNativeCommand,
   ): Promise<AuthenticateGoogleNativeResult> {
-    const { idToken, ipAddress, userAgent, correlationId } =
+    const { idToken, ipAddress, userAgent, deviceId, deviceName, correlationId } =
       command.payload;
     const identity = await this.googleOAuth.verifyIdToken(idToken);
     const linkedAccount = await this.authAccountRepository.findByProviderAccount(
@@ -98,6 +98,10 @@ export class AuthenticateGoogleNativeHandler implements ICommandHandler<
       await this.authAccountRepository.save(linkedAccount);
     }
 
+    if (deviceId?.trim()) {
+      await this.sessionRepository.deleteByUserAndDevice(user.id, deviceId);
+    }
+
     const sessionId = SessionId.create();
     const refreshToken = await this.tokenPort.generateRefreshToken();
     await this.sessionRepository.save(
@@ -108,6 +112,8 @@ export class AuthenticateGoogleNativeHandler implements ICommandHandler<
         expiresAt: refreshToken.expiresAt,
         ipAddress,
         userAgent,
+        deviceId,
+        deviceName,
       }),
     );
     const accessToken = await this.tokenPort.generateAccessToken({

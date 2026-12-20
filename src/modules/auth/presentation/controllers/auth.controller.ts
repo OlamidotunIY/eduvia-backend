@@ -51,9 +51,18 @@ export class AuthController {
     @Body() dto: LoginDto,
     @Ip() ip: string,
     @Headers('user-agent') userAgent: string,
+    @Headers('x-device-id') deviceId: string | undefined,
+    @Headers('x-device-name') deviceName: string | undefined,
     @CorrelationId() correlationId: string,
   ) {
-    return this.auth.login(dto, ip, userAgent, correlationId);
+    return this.auth.login(
+      dto,
+      ip,
+      userAgent,
+      correlationId,
+      deviceId,
+      deviceName,
+    );
   }
 
   @Get('google/config')
@@ -124,6 +133,8 @@ export class AuthController {
     @Body() dto: GoogleNativeAuthDto,
     @Ip() ip: string,
     @Headers('user-agent') userAgent: string,
+    @Headers('x-device-id') deviceId: string | undefined,
+    @Headers('x-device-name') deviceName: string | undefined,
     @CorrelationId() correlationId: string,
   ) {
     return this.auth.authenticateGoogleNative(
@@ -131,6 +142,8 @@ export class AuthController {
       ip,
       userAgent,
       correlationId,
+      deviceId,
+      deviceName,
     );
   }
 
@@ -139,8 +152,10 @@ export class AuthController {
     @Body() dto: RefreshTokenDto,
     @Ip() ip: string,
     @Headers('user-agent') userAgent: string,
+    @Headers('x-device-id') deviceId: string | undefined,
+    @Headers('x-device-name') deviceName: string | undefined,
   ) {
-    return this.auth.refresh(dto, ip, userAgent);
+    return this.auth.refresh(dto, ip, userAgent, deviceId, deviceName);
   }
 
   @Post('verify-otp')
@@ -148,9 +163,18 @@ export class AuthController {
     @Body() dto: VerifyOtpDto,
     @Ip() ip: string,
     @Headers('user-agent') userAgent: string,
+    @Headers('x-device-id') deviceId: string | undefined,
+    @Headers('x-device-name') deviceName: string | undefined,
     @CorrelationId() correlationId: string,
   ) {
-    return this.auth.verifyOtp(dto, ip, userAgent, correlationId);
+    return this.auth.verifyOtp(
+      dto,
+      ip,
+      userAgent,
+      correlationId,
+      deviceId,
+      deviceName,
+    );
   }
 
   @Post('resend-otp')
