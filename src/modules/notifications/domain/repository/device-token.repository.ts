@@ -8,6 +8,11 @@ export abstract class IDeviceTokenRepository {
 
   public abstract findByToken(token: string): Promise<DeviceToken | null>;
 
+  public abstract findByUserAndToken(
+    userId: string,
+    token: string,
+  ): Promise<DeviceToken | null>;
+
   public abstract save(deviceToken: DeviceToken): Promise<void>;
 
   public abstract deactivateToken(token: string): Promise<void>;

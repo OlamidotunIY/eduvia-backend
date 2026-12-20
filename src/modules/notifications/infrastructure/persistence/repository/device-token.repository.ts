@@ -34,6 +34,16 @@ export class PrismaDeviceTokenRepository implements IDeviceTokenRepository {
     return record ? this.deviceTokenMapper.toDomain(record) : null;
   }
 
+  public async findByUserAndToken(
+    userId: string,
+    token: string,
+  ): Promise<DeviceToken | null> {
+    const record = await this.prisma.deviceToken.findUnique({
+      where: { userId_token: { userId, token } },
+    });
+    return record ? this.deviceTokenMapper.toDomain(record) : null;
+  }
+
   public async save(deviceToken: DeviceToken): Promise<void> {
     const data = this.deviceTokenMapper.toPersistence(deviceToken);
     const id = deviceToken.id.unpack();
