@@ -16,11 +16,13 @@ FIREBASE_JSON_NAME := $(notdir $(FIREBASE_JSON))
 ifeq ($(OS),Windows_NT)
     SSH = C:\Windows\sysnative\OpenSSH\ssh.exe
     SCP = C:\Windows\sysnative\OpenSSH\scp.exe
+    RUN_MAKE = cmd /c "$(MAKE)"
     SSH_KEY ?= $(if $(wildcard $(USERPROFILE)\.ssh\id_rsa_aws),$(USERPROFILE)\.ssh\id_rsa_aws,$(USERPROFILE)\.ssh\id_rsa_azure)
     VM_IP = $(shell $(AWS_OPS) ip)
 else
     SSH = ssh
     SCP = scp
+    RUN_MAKE = $(MAKE)
     SSH_KEY ?= $(if $(wildcard ~/.ssh/id_rsa_aws),~/.ssh/id_rsa_aws,~/.ssh/id_rsa_azure)
     INSTANCE_ID = $(shell terraform -chdir=$(TF_DIR) output -raw instance_id)
     AWS_REGION = $(shell terraform -chdir=$(TF_DIR) output -raw aws_region)
@@ -31,17 +33,21 @@ MYSQL_SERVICE_IP = $(shell $(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "
 
 TLS_CERT ?= infrastructure/tls/api.eduvia.name.ng.pem
 TLS_KEY ?= infrastructure/tls/api.eduvia.name.ng.key
+LOG_TAIL ?= 200
 
 .PHONY: start stop deploy-stack build-image build-backup-image prune-runtime-images \
-        backup-db restore-db snapshot-ebs sync-dns configure-cloudflare configure-tls \
-        ssh mysql-tunnel logs keepalive auto-shutdown-status destroy-all
+        backup-db restore-db seed snapshot-ebs sync-dns configure-cloudflare configure-tls \
+        status state ip pods ssh mysql-tunnel \
+        logs logs-ai logs-mysql logs-redis logs-es logs-elasticsearch \
+        logs-cron logs-backup logs-prometheus logs-tempo logs-grafana \
+        keepalive auto-shutdown-status destroy-all
 
 # 1. Start (or provision on first run) the AWS EC2 Spot instance and sync Cloudflare DNS
 start:
 ifeq ($(OS),Windows_NT)
 	$(AWS_OPS) start
-	@powershell -NoProfile -Command "$$ip = ($(AWS_OPS) ip); & '$(SSH)' $(SSH_OPTIONS) -i '$(SSH_KEY)' ubuntu@$$ip 'while ! command -v k3s >/dev/null 2>&1; do echo Waiting for K3s cloud-init...; sleep 5; done; while ! sudo k3s kubectl get node >/dev/null 2>&1; do echo Waiting for Kubernetes node...; sleep 5; done; sudo k3s kubectl get deployment eduvia-app >/dev/null 2>&1'; if ($$LASTEXITCODE -eq 0) { Write-Host '=> Existing K3s deployment is running.' } else { exit 42 }" || $(MAKE) deploy-stack
-	@$(MAKE) auto-shutdown-status
+	@powershell -NoProfile -Command "$$ip = ($(AWS_OPS) ip); & '$(SSH)' $(SSH_OPTIONS) -i '$(SSH_KEY)' ubuntu@$$ip 'while ! command -v k3s >/dev/null 2>&1; do echo Waiting for K3s cloud-init...; sleep 5; done; while ! sudo k3s kubectl get node >/dev/null 2>&1; do echo Waiting for Kubernetes node...; sleep 5; done; sudo k3s kubectl get deployment eduvia-app >/dev/null 2>&1'; if ($$LASTEXITCODE -eq 0) { Write-Host '=> Existing K3s deployment is running.' } else { exit 42 }" || $(RUN_MAKE) deploy-stack
+	@$(RUN_MAKE) auto-shutdown-status
 else
 	@echo "=> Starting instance $(INSTANCE_ID) in $(AWS_REGION)..."
 	aws ec2 start-instances --instance-ids $(INSTANCE_ID) --region $(AWS_REGION) >/dev/null
@@ -50,9 +56,9 @@ else
 	@if $(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "sudo k3s kubectl get deployment eduvia-app >/dev/null 2>&1"; then \
 		echo "=> Existing K3s deployment is running at $(VM_IP)."; \
 	else \
-		$(MAKE) deploy-stack; \
+		$(RUN_MAKE) deploy-stack; \
 	fi
-	@$(MAKE) auto-shutdown-status
+	@$(RUN_MAKE) auto-shutdown-status
 endif
 
 # 2. Deploy/update manifests, secrets, S3 backup CronJob, and Eduvia backend image
@@ -61,7 +67,7 @@ deploy-stack:
 	@echo "=> Waiting for Docker and K3s on $(VM_IP)..."
 	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "while ! command -v docker >/dev/null 2>&1; do echo 'Waiting for Docker...'; sleep 5; done; while ! command -v k3s >/dev/null 2>&1; do echo 'Waiting for K3s...'; sleep 5; done; while ! sudo k3s kubectl get node >/dev/null 2>&1; do echo 'Waiting for Kubernetes to be ready...'; sleep 5; done; echo 'Infrastructure is Ready!'"
 ifneq ($(wildcard $(CLOUDFLARE_ENV)),)
-	$(MAKE) configure-cloudflare
+	$(RUN_MAKE) configure-cloudflare
 endif
 	@echo "=> Syncing $(DEPLOY_ENV_FILE) to EC2..."
 	@$(SCP) -O $(SSH_OPTIONS) -i $(SSH_KEY) $(DEPLOY_ENV_FILE) ubuntu@$(VM_IP):/tmp/.env.production
@@ -71,22 +77,24 @@ else
 	@echo "=> No Firebase service-account JSON found; using placeholder Kubernetes secret."
 endif
 	@echo "=> Building Eduvia Backend and S3 Backup Docker images..."
-	$(MAKE) build-image
-	$(MAKE) build-backup-image
+	$(RUN_MAKE) build-image
+	$(RUN_MAKE) build-backup-image
 	@echo "=> Applying Kubernetes Secrets and AWS Backup ConfigMap..."
-	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && trap 'rm -f /tmp/.env.production' EXIT && kubectl create secret generic eduvia-secrets --from-env-file=/tmp/.env.production --dry-run=client -o yaml | kubectl apply -f - && kubectl delete secret firebase-secrets --ignore-not-found && if [ -f '/tmp/$(FIREBASE_JSON_NAME)' ]; then kubectl create secret generic firebase-secrets --from-file=/tmp/$(FIREBASE_JSON_NAME) && rm -f /tmp/$(FIREBASE_JSON_NAME); else kubectl create secret generic firebase-secrets --from-literal=placeholder=true; fi && kubectl create configmap eduvia-aws-backup-config --from-env-file=/etc/eduvia/aws.env --dry-run=client -o yaml | kubectl apply -f -"
+	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && trap 'rm -f /tmp/.env.production' EXIT && sed -i 's/\r$$//' /tmp/.env.production && kubectl create secret generic eduvia-secrets --from-env-file=/tmp/.env.production --dry-run=client -o yaml | kubectl apply -f - && kubectl delete secret firebase-secrets --ignore-not-found && if [ -f '/tmp/$(FIREBASE_JSON_NAME)' ]; then kubectl create secret generic firebase-secrets --from-file=/tmp/$(FIREBASE_JSON_NAME) && rm -f /tmp/$(FIREBASE_JSON_NAME); else kubectl create secret generic firebase-secrets --from-literal=placeholder=true; fi && kubectl create configmap eduvia-aws-backup-config --from-env-file=/etc/eduvia/aws.env --dry-run=client -o yaml | kubectl apply -f -"
 	@echo "=> Preparing MySQL, Redis, and Elasticsearch..."
 	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "if [ ! -d 'eduvia' ]; then git clone https://github.com/OlamidotunIY/eduvia-backend.git eduvia; fi && cd eduvia && git fetch origin $(DEPLOY_BRANCH) && git checkout $(DEPLOY_BRANCH) && git pull --ff-only origin $(DEPLOY_BRANCH)"
 	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && kubectl apply -f eduvia/infrastructure/k8s/base/mysql-deployment.yaml -f eduvia/infrastructure/k8s/base/redis-deployment.yaml -f eduvia/infrastructure/k8s/base/elasticsearch-deployment.yaml"
 	@echo "=> Waiting for MySQL to boot and accept connections..."
-	@$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && while true; do POD=$$(kubectl get pod -l app=mysql -o jsonpath='{.items[0].metadata.name}' 2>/dev/null); if [ -n \"$$POD\" ]; then if kubectl exec $$POD -- mysqladmin ping -u root -proot --silent 2>/dev/null; then break; fi; fi; echo 'Waiting for MySQL container...'; sleep 5; done; echo 'MySQL is fully ready!'"
+	@$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && while true; do POD=$$(kubectl get pod -l app=mysql -o jsonpath='{.items[0].metadata.name}' 2>/dev/null); if [ -n \"$$POD\" ]; then if kubectl exec $$POD -- mysqladmin ping -h 127.0.0.1 -u root -proot --silent 2>/dev/null; then break; fi; fi; echo 'Waiting for MySQL container...'; sleep 5; done; echo 'MySQL is fully ready!'"
 	@echo "=> Restoring from S3 only if database is currently empty..."
-	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && . /etc/eduvia/aws.env && JOB=auto-restore-$$(date +%s) && kubectl run $$JOB --rm -i --restart=Never --image=eduvia/db-backup:latest --image-pull-policy=IfNotPresent --env=BACKUP_BUCKET=$$BACKUP_BUCKET --env=AWS_REGION=$$AWS_REGION --env=RESTORE_IF_EMPTY_ONLY=true --command -- /usr/local/bin/restore-mysql.sh"
+	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && . /etc/eduvia/aws.env && kubectl delete pod auto-restore --ignore-not-found && kubectl run auto-restore --rm --attach --restart=Never --image=eduvia/db-backup:latest --image-pull-policy=IfNotPresent --env=BACKUP_BUCKET=$$BACKUP_BUCKET --env=AWS_REGION=$$AWS_REGION --env=RESTORE_IF_EMPTY_ONLY=true --command -- /usr/local/bin/restore-mysql.sh"
 	@echo "=> Applying Kubernetes Manifests (including 5-minute S3 backup CronJob)..."
 	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && IMAGE=$$(cat /tmp/eduvia-image) && kubectl apply -k eduvia/infrastructure/k8s/aws && kubectl set image deployment/eduvia-app prisma-migrate=$$IMAGE eduvia-app=$$IMAGE"
 	@echo "=> Rolling out Eduvia application..."
 	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && kubectl rollout status deployment/eduvia-app --timeout=180s"
-	$(MAKE) prune-runtime-images
+	@echo "=> Running initial S3 backup job (verifies S3 access and pins eduvia/db-backup:latest in K3s)..."
+	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && kubectl delete job initial-backup --ignore-not-found && kubectl create job --from=cronjob/mysql-s3-backup initial-backup && kubectl wait --for=condition=complete job/initial-backup --timeout=180s && kubectl logs job/initial-backup"
+	$(RUN_MAKE) prune-runtime-images
 	@echo "=> Environment is up and running!"
 
 build-image:
@@ -104,9 +112,9 @@ prune-runtime-images:
 # 3. Verify S3 backup FIRST (abort if backup fails!), then stop EC2 ($0/hr compute, disk preserved)
 stop:
 	@echo "=> Running mandatory verified MySQL -> S3 backup before stopping..."
-	$(MAKE) backup-db
+	$(RUN_MAKE) backup-db
 ifeq ($(SNAPSHOT_ON_STOP),true)
-	$(MAKE) snapshot-ebs
+	$(RUN_MAKE) snapshot-ebs
 endif
 ifeq ($(OS),Windows_NT)
 	$(AWS_OPS) stop
@@ -117,12 +125,12 @@ endif
 # Trigger an immediate verified backup to S3 using the cluster CronJob
 backup-db:
 	@echo "=> Triggering verified MySQL -> S3 backup job..."
-	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && JOB=manual-backup-$$(date +%s) && kubectl create job --from=cronjob/mysql-s3-backup $$JOB && kubectl wait --for=condition=complete job/$$JOB --timeout=180s && kubectl logs job/$$JOB && kubectl delete job $$JOB --ignore-not-found"
+	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && kubectl delete job manual-backup --ignore-not-found && kubectl create job --from=cronjob/mysql-s3-backup manual-backup && kubectl wait --for=condition=complete job/manual-backup --timeout=180s && kubectl logs job/manual-backup && kubectl delete job manual-backup --ignore-not-found"
 
 # Restore MySQL directly from S3 (override RESTORE_KEY=history/eduvia-YYYYMMDD-HHMMSS.sql.gz if needed)
 restore-db:
 	@echo "=> Restoring MySQL from s3://.../$(RESTORE_KEY)..."
-	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && . /etc/eduvia/aws.env && JOB=manual-restore-$$(date +%s) && kubectl run $$JOB --rm -i --restart=Never --image=eduvia/db-backup:latest --image-pull-policy=IfNotPresent --env=BACKUP_BUCKET=$$BACKUP_BUCKET --env=AWS_REGION=$$AWS_REGION --env=RESTORE_KEY=$(RESTORE_KEY) --env=RESTORE_IF_EMPTY_ONLY=false --command -- /usr/local/bin/restore-mysql.sh"
+	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && . /etc/eduvia/aws.env && kubectl delete pod manual-restore --ignore-not-found && kubectl run manual-restore --rm --attach --restart=Never --image=eduvia/db-backup:latest --image-pull-policy=IfNotPresent --env=BACKUP_BUCKET=$$BACKUP_BUCKET --env=AWS_REGION=$$AWS_REGION --env=RESTORE_KEY=$(RESTORE_KEY) --env=RESTORE_IF_EMPTY_ONLY=false --command -- /usr/local/bin/restore-mysql.sh"
 
 # Create an EBS snapshot of the 40 GB disk (keeps 3 latest snapshots)
 snapshot-ebs:
@@ -144,12 +152,44 @@ endif
 configure-cloudflare:
 	$(if $(wildcard $(CLOUDFLARE_ENV)),,$(error Missing $(CLOUDFLARE_ENV). Copy infrastructure/tls/cloudflare.env.example first.))
 	$(SCP) -O $(SSH_OPTIONS) -i $(SSH_KEY) $(CLOUDFLARE_ENV) ubuntu@$(VM_IP):/tmp/cloudflare.env
-	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "sudo mkdir -p /etc/eduvia && sudo mv /tmp/cloudflare.env /etc/eduvia/cloudflare.env && sudo chmod 600 /etc/eduvia/cloudflare.env && sudo /usr/local/bin/eduvia-update-cloudflare-dns.sh"
+	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "sudo mkdir -p /etc/eduvia && sudo tr -d '\r' < /tmp/cloudflare.env | sudo tee /etc/eduvia/cloudflare.env >/dev/null && sudo rm -f /tmp/cloudflare.env && sudo chmod 600 /etc/eduvia/cloudflare.env && sudo /usr/local/bin/eduvia-update-cloudflare-dns.sh"
 
 configure-tls:
 	$(SCP) -O $(SSH_OPTIONS) -i $(SSH_KEY) $(TLS_CERT) ubuntu@$(VM_IP):/tmp/api.eduvia.name.ng.pem
 	$(SCP) -O $(SSH_OPTIONS) -i $(SSH_KEY) $(TLS_KEY) ubuntu@$(VM_IP):/tmp/api.eduvia.name.ng.key
 	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && kubectl create secret tls eduvia-api-tls --cert=/tmp/api.eduvia.name.ng.pem --key=/tmp/api.eduvia.name.ng.key --dry-run=client -o yaml | kubectl apply -f - && rm -f /tmp/api.eduvia.name.ng.pem /tmp/api.eduvia.name.ng.key"
+
+define tail_app_logs
+	$(SSH) $(SSH_OPTIONS) -t -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && POD=$$(kubectl get pods -l app=$(1) --sort-by=.metadata.creationTimestamp -o name | tail -n 1) && if [ -z \"$$POD\" ]; then echo 'No pod found for app=$(1).'; exit 1; fi && echo \"Following $$POD\" && kubectl logs \"$$POD\" --all-containers=true --prefix=true --tail=$(LOG_TAIL) --follow"
+endef
+
+status:
+ifeq ($(OS),Windows_NT)
+	@$(AWS_OPS) status
+else
+	@aws ec2 describe-instances --instance-ids $(INSTANCE_ID) --region $(AWS_REGION) --query "Reservations[0].Instances[0].{InstanceId:InstanceId,State:State.Name,PublicIp:PublicIpAddress}" --output table
+endif
+ifneq ($(strip $(VM_IP)),)
+	@$(RUN_MAKE) auto-shutdown-status
+	@$(RUN_MAKE) pods
+endif
+
+state:
+ifeq ($(OS),Windows_NT)
+	@$(AWS_OPS) state
+else
+	@aws ec2 describe-instances --instance-ids $(INSTANCE_ID) --region $(AWS_REGION) --query "Reservations[0].Instances[0].State.Name" --output text
+endif
+
+ip:
+ifeq ($(OS),Windows_NT)
+	@$(AWS_OPS) ip
+else
+	@echo "$(VM_IP)"
+endif
+
+pods:
+	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && kubectl get pods,cronjobs,jobs -o wide"
 
 ssh:
 	@echo "=> Connecting to EC2 $(VM_IP)..."
@@ -160,8 +200,43 @@ mysql-tunnel:
 	@echo "=> Forwarding local port $(MYSQL_TUNNEL_PORT) to $(MYSQL_SERVICE):$(MYSQL_SERVICE_PORT)..."
 	$(SSH) $(SSH_OPTIONS) -o ExitOnForwardFailure=yes -N -i $(SSH_KEY) -L $(MYSQL_TUNNEL_PORT):$(MYSQL_SERVICE_IP):$(MYSQL_SERVICE_PORT) ubuntu@$(VM_IP)
 
+seed:
+ifeq ($(OS),Windows_NT)
+	powershell -NoProfile -ExecutionPolicy Bypass -File infrastructure/scripts/seed-aws.ps1 -TfDir $(TF_DIR) -EnvFile $(DEPLOY_ENV_FILE) -TunnelPort $(MYSQL_TUNNEL_PORT)
+else
+	@echo "=> Use seed-aws.ps1 on Windows or open an SSH tunnel on port $(MYSQL_TUNNEL_PORT) and run pnpm seed:platform-catalog && DEPLOYED_DATABASE_TUNNEL=true pnpm seed:curriculum-tree && pnpm seed:platform-admin && pnpm seed:mfm2p-trig"
+endif
+
 logs:
-	$(SSH) $(SSH_OPTIONS) -t -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && POD=$$(kubectl get pods -l app=eduvia-app --sort-by=.metadata.creationTimestamp -o name | tail -n 1) && if [ -z \"$$POD\" ]; then echo 'No Eduvia application pod found.'; exit 1; fi && echo \"Following $$POD\" && kubectl logs \"$$POD\" --all-containers=true --prefix=true --tail=200 --follow"
+	$(call tail_app_logs,eduvia-app)
+
+logs-ai:
+	$(call tail_app_logs,eduvia-ai)
+
+logs-mysql:
+	$(call tail_app_logs,mysql)
+
+logs-redis:
+	$(call tail_app_logs,redis)
+
+logs-elasticsearch:
+	$(call tail_app_logs,elasticsearch)
+
+logs-es: logs-elasticsearch
+
+logs-prometheus:
+	$(call tail_app_logs,prometheus)
+
+logs-tempo:
+	$(call tail_app_logs,tempo)
+
+logs-grafana:
+	$(call tail_app_logs,grafana)
+
+logs-cron:
+	$(SSH) $(SSH_OPTIONS) -t -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && kubectl get cronjob mysql-s3-backup && kubectl get jobs --sort-by=.metadata.creationTimestamp && POD=$$(kubectl get pods --sort-by=.metadata.creationTimestamp -o name | grep '^pod/mysql-s3-backup-' | tail -n 1) && if [ -z \"$$POD\" ]; then echo 'No mysql-s3-backup job pod found yet.'; exit 1; fi && echo \"Showing logs for $$POD\" && kubectl logs \"$$POD\" --tail=$(LOG_TAIL) --follow"
+
+logs-backup: logs-cron
 
 keepalive:
 	@echo "=> Disabling auto-shutdown for current boot session..."
@@ -173,5 +248,5 @@ auto-shutdown-status:
 # Destructive teardown (only run if you want to permanently remove EC2, VPC, and EBS)
 destroy-all:
 	@echo "=> Running mandatory S3 backup before destroying infrastructure..."
-	-$(MAKE) backup-db
+	-$(RUN_MAKE) backup-db
 	cd $(TF_DIR) && terraform destroy

@@ -75,29 +75,36 @@ export class UserService {
   }
 
   async getSettings(userId: string) {
-    const [user, settings] = await Promise.all([
+    const [user, settings, activePushDeviceCount] = await Promise.all([
       this.prisma.user.findUnique({ where: { id: userId } }),
       this.prisma.userSettings.findUnique({ where: { userId } }),
+      this.prisma.deviceToken.count({ where: { userId, isActive: true } }),
     ]);
+    const hasActivePushDevice = activePushDeviceCount > 0;
 
     return {
       userId,
       timezone: user?.timezone ?? 'UTC',
       twoFactorEnabled: Boolean(user?.twoFactorEnabled),
+      hasActivePushDevice,
+      activePushDeviceCount,
       phoneNumber: settings?.phoneNumber ?? null,
       locale: settings?.locale ?? 'en-US',
       appearance: (settings?.appearance as Record<string, unknown>) ?? {
-        theme: 'light',
+        theme: 'system',
         compactMode: false,
         reducedMotion: false,
+        highContrast: false,
       },
       notifications: (settings?.notifications as Record<string, unknown>) ?? {
-        email: true,
-        push: true,
+        email: false,
+        push: hasActivePushDevice,
         sms: false,
-        lessonReminders: true,
-        messageAlerts: true,
-        weeklyDigest: true,
+        lessonReminders: false,
+        messageAlerts: false,
+        weeklyDigest: false,
+        billingNotices: false,
+        marketingNews: false,
       },
       learningBoard: (settings?.learningBoard as Record<string, unknown>) ?? {
         defaultSurface: 'whiteboard',

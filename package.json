@@ -28,6 +28,7 @@
     "seed:platform-admin": "tsx scripts/seed-platform-admin.ts",
     "seed:curriculum-tree": "tsx scripts/seed-curriculum-tree.ts",
     "seed:curriculum-catalog:reset": "tsx scripts/seed-curriculum-tree.ts",
+    "seed:mfm2p-trig": "tsx scripts/seed-mfm2p-trig-questions.ts",
     "docker:up": "docker compose -f infrastructure/docker/docker-compose.yml up -d --build",
     "docker:down": "docker compose -f infrastructure/docker/docker-compose.yml down",
     "docker:drop": "docker compose -f infrastructure/docker/docker-compose.yml down -v --remove-orphans",

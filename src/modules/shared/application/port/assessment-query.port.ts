@@ -23,6 +23,7 @@ export interface SharedQuestionDetailDto {
   subject: string;
   difficultyLevel: number;
   maxMarks: number;
+  boardPayload?: Record<string, unknown> | null;
   options: SharedQuestionOptionDto[];
 }
 

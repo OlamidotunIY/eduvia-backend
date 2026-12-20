@@ -8,6 +8,8 @@ export class LoginCommand extends Command<AuthTokensResult> {
       passwordRaw: string;
       ipAddress: string;
       userAgent: string;
+      deviceId?: string;
+      deviceName?: string;
       correlationId: string;
     },
   ) {

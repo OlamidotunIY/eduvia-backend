@@ -88,6 +88,13 @@ export class LoginHandler implements ICommandHandler<
       throw new AccountPendingVerificationError();
     }
 
+    if (payload.deviceId?.trim()) {
+      await this.sessionRepository.deleteByUserAndDevice(
+        user.id,
+        payload.deviceId,
+      );
+    }
+
     const sessionId = SessionId.create();
     const refreshTokenResult = await this.tokenPort.generateRefreshToken();
     const session = Session.create({
@@ -97,6 +104,8 @@ export class LoginHandler implements ICommandHandler<
       userId: user.id,
       ipAddress: payload.ipAddress,
       userAgent: payload.userAgent,
+      deviceId: payload.deviceId,
+      deviceName: payload.deviceName,
     });
 
     await this.sessionRepository.save(session);

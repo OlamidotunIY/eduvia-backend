@@ -13,6 +13,7 @@ export interface CreateQuestionPayload {
   options?: Array<{ key: string; text: string; imageUrl?: string | null }>;
   correctOptionKey?: string | null;
   markScheme?: string | null;
+  boardPayload?: Record<string, unknown> | null;
   maxMarks: number;
   difficultyLevel: number;
   subject: string;

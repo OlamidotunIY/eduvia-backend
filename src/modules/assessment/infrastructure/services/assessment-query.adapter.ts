@@ -40,6 +40,10 @@ export class AssessmentQueryAdapter implements IAssessmentQueryPort {
         subject: q.subject,
         difficultyLevel: q.difficultyLevel,
         maxMarks: q.maxMarks,
+        boardPayload:
+          q.boardPayload && typeof q.boardPayload === 'object'
+            ? (q.boardPayload as Record<string, unknown>)
+            : null,
         options: q.options.map((opt) => ({
           id: opt.id,
           key: opt.key,
@@ -61,6 +65,7 @@ export class AssessmentQueryAdapter implements IAssessmentQueryPort {
         subject: q.subject,
         difficultyLevel: q.difficultyLevel,
         maxMarks: q.maxMarks,
+        boardPayload: q.boardPayload ?? null,
         options: q.options.map((opt) => ({
           id: opt.id.unpack(),
           key: opt.key,

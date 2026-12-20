@@ -7,7 +7,10 @@ export class RegisterDeviceTokenHandler implements ICommandHandler<RegisterDevic
   constructor(private readonly deviceTokenRepository: IDeviceTokenRepository) {}
 
   async execute(command: RegisterDeviceTokenCommand): Promise<void> {
-    const existing = await this.deviceTokenRepository.findByToken(command.token);
+    const existing = await this.deviceTokenRepository.findByUserAndToken(
+      command.userId,
+      command.token,
+    );
 
     if (existing) {
       existing.activate(command.token);

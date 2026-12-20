@@ -9,6 +9,8 @@ export class AuthenticateGoogleNativeCommand extends Command<AuthenticateGoogleN
       intent?: GoogleOAuthIntent;
       ipAddress: string;
       userAgent: string;
+      deviceId?: string;
+      deviceName?: string;
       correlationId: string;
     },
   ) {

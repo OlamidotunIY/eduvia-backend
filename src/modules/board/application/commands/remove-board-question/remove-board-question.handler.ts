@@ -5,6 +5,8 @@ import {
   ILearningBoardRepository,
   IBoardQuestionRepository,
   LearningBoardNotFoundError,
+  BoardQuestionNotFoundError,
+  BoardLockedError,
 } from '../../../domain';
 
 @CommandHandler(RemoveBoardQuestionCommand)
@@ -18,14 +20,23 @@ export class RemoveBoardQuestionHandler
 
   async execute(command: RemoveBoardQuestionCommand): Promise<RemoveBoardQuestionResult> {
     const { payload } = command;
-    const correlationId = payload.correlationId ?? crypto.randomUUID();
 
     const board = await this.boardRepository.findById(payload.boardId);
     if (!board) {
       throw new LearningBoardNotFoundError({ boardId: payload.boardId });
     }
+    if (board.isLocked) {
+      throw new BoardLockedError();
+    }
 
-    board.removeQuestion(payload.boardQuestionId, correlationId);
+    const existing = await this.questionRepository.findById(payload.boardQuestionId);
+    if (!existing || existing.boardId !== payload.boardId) {
+      throw new BoardQuestionNotFoundError({
+        boardQuestionId: payload.boardQuestionId,
+        boardId: payload.boardId,
+      });
+    }
+
     await this.questionRepository.delete(payload.boardQuestionId);
     await this.boardRepository.save(board);
 

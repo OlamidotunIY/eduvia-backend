@@ -6,6 +6,8 @@ export interface RefreshSessionPayload {
   refreshToken: string;
   ipAddress?: string;
   userAgent?: string;
+  deviceId?: string;
+  deviceName?: string;
 }
 
 export class RefreshSessionCommand extends Command<RefreshSessionResult> {

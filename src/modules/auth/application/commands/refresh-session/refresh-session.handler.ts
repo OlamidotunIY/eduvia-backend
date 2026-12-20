@@ -56,8 +56,17 @@ export class RefreshSessionHandler implements ICommandHandler<
       expiresAt: nextRefresh.expiresAt,
       ipAddress: payload.ipAddress,
       userAgent: payload.userAgent,
+      deviceId: payload.deviceId,
+      deviceName: payload.deviceName,
     });
     await this.sessionRepository.save(session);
+    if (session.deviceId) {
+      await this.sessionRepository.deleteByUserAndDevice(
+        session.userId,
+        session.deviceId,
+        session.getId(),
+      );
+    }
 
     const access = await this.tokenPort.generateAccessToken({
       sub: authAccount.getId(),

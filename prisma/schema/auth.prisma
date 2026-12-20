@@ -18,16 +18,19 @@ model Account {
 }
 
 model Session {
-  id        String   @id @default(uuid()) @map("_id")
-  expiresAt DateTime
-  token     String
-  createdAt DateTime
-  updatedAt DateTime
-  ipAddress String?
-  userAgent String?
-  userId    String
+  id         String   @id @default(uuid()) @map("_id")
+  expiresAt  DateTime
+  token      String
+  createdAt  DateTime
+  updatedAt  DateTime
+  ipAddress  String?
+  userAgent  String?
+  deviceId   String?  @map("device_id")
+  deviceName String?  @map("device_name")
+  userId     String
 
   @@unique([token])
+  @@index([userId, deviceId])
   @@map("sessions")
 }
 
@@ -77,20 +80,20 @@ enum RegistrationStatus {
 }
 
 model RegistrationRequest {
-  id        String   @id @default(uuid()) @map("_id")
-  email String
-  firstName String
-  lastName String
-  imageUrl String?
-  emailVerified Boolean
-  timezone String
-  providerId String
+  id                String             @id @default(uuid()) @map("_id")
+  email             String
+  firstName         String
+  lastName          String
+  imageUrl          String?
+  emailVerified     Boolean
+  timezone          String
+  providerId        String
   providerAccountId String?
-  passwordHash String?
-  status RegistrationStatus
-  userId String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  passwordHash      String?
+  status            RegistrationStatus
+  userId            String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
 
   @@map("registration_requests")
 }

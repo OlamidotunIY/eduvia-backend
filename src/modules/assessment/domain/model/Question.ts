@@ -28,6 +28,7 @@ export interface QuestionProps {
   options?: QuestionOptionEntity[];
   correctOptionKey?: string | null;
   markScheme?: string | null;
+  boardPayload?: Record<string, unknown> | null;
   maxMarks: number;
   difficultyLevel: number;
   subject: string;
@@ -53,6 +54,7 @@ export class Question extends AggregateRoot<QuestionId> {
   private _options: QuestionOptionEntity[];
   private _correctOptionKey: string | null;
   private _markScheme: string | null;
+  private _boardPayload: Record<string, unknown> | null;
   private _maxMarks: number;
   private _difficultyLevel: number;
   private _subject: string;
@@ -78,6 +80,7 @@ export class Question extends AggregateRoot<QuestionId> {
     this._options = props.options ? [...props.options] : [];
     this._correctOptionKey = props.correctOptionKey ?? null;
     this._markScheme = props.markScheme ?? null;
+    this._boardPayload = props.boardPayload ?? null;
     this._maxMarks = props.maxMarks;
     this._difficultyLevel = Math.min(5, Math.max(1, props.difficultyLevel));
     this._subject = props.subject;
@@ -105,6 +108,7 @@ export class Question extends AggregateRoot<QuestionId> {
       options?: Array<{ key: string; text: string; imageUrl?: string | null }>;
       correctOptionKey?: string | null;
       markScheme?: string | null;
+      boardPayload?: Record<string, unknown> | null;
       maxMarks: number;
       difficultyLevel: number;
       subject: string;
@@ -148,6 +152,7 @@ export class Question extends AggregateRoot<QuestionId> {
       options: optionEntities,
       correctOptionKey: props.correctOptionKey ?? null,
       markScheme: props.markScheme ?? null,
+      boardPayload: props.boardPayload ?? null,
       maxMarks: props.maxMarks,
       difficultyLevel: props.difficultyLevel,
       subject: props.subject,
@@ -268,6 +273,10 @@ export class Question extends AggregateRoot<QuestionId> {
     return this._markScheme;
   }
 
+  public get boardPayload(): Record<string, unknown> | null {
+    return this._boardPayload;
+  }
+
   public get maxMarks(): number {
     return this._maxMarks;
   }
@@ -359,6 +368,7 @@ export class Question extends AggregateRoot<QuestionId> {
       options?: Array<{ key: string; text: string; imageUrl?: string | null }>;
       correctOptionKey?: string | null;
       markScheme?: string | null;
+      boardPayload?: Record<string, unknown> | null;
       maxMarks?: number;
     },
     actor?: { role: string; userId?: string; orgId?: string },
@@ -373,6 +383,9 @@ export class Question extends AggregateRoot<QuestionId> {
     }
     if (params.markScheme !== undefined) {
       this._markScheme = params.markScheme;
+    }
+    if (params.boardPayload !== undefined) {
+      this._boardPayload = params.boardPayload;
     }
     if (params.correctOptionKey !== undefined) {
       this._correctOptionKey = params.correctOptionKey;

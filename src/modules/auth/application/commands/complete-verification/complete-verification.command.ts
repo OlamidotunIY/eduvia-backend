@@ -8,6 +8,8 @@ export class CompleteVerificationCommand extends Command<CompleteVerificationRes
       code: string;
       ipAddress: string;
       userAgent: string;
+      deviceId?: string;
+      deviceName?: string;
       correlationId: string;
     },
   ) {

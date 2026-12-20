@@ -19,6 +19,7 @@ export interface BoardQuestionDetailDto {
   subject: string;
   difficultyLevel: number;
   maxMarks: number;
+  boardPayload?: Record<string, unknown> | null;
   options: Array<{
     id: string;
     key: string;
