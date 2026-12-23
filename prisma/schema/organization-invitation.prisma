@@ -1,7 +1,7 @@
 model OrganizationInvitation {
-  id             String   @id 
-  orgId          String   
-  inviterUserId  String   
+  id             String           @id
+  orgId          String
+  inviterUserId  String
   inviteeEmail   String
   role           InvitationRole
   subjects       Json
@@ -9,7 +9,8 @@ model OrganizationInvitation {
   status         InvitationStatus
   expiresAt      DateTime
   acceptedAt     DateTime?
-  createdAt      DateTime @default(now())
+  declinedAt     DateTime?
+  createdAt      DateTime         @default(now())
 
   @@map("organization_invitations")
 }
@@ -23,6 +24,7 @@ enum InvitationRole {
 enum InvitationStatus {
   pending
   accepted
+  declined
   expired
   revoked
 }
