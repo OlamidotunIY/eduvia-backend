@@ -1,4 +1,4 @@
-﻿-- CreateTable
+-- CreateTable
 CREATE TABLE `ai_jobs` (
     `id` VARCHAR(191) NOT NULL,
     `type` ENUM('report_summary', 'question_generation', 'next_lesson_suggestion') NOT NULL,
