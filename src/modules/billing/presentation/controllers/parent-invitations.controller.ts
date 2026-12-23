@@ -16,6 +16,8 @@ import {
 import {
   CompleteParentInvitationDto,
   CreateParentInvitationDto,
+  ParentInvitationBatchCheckoutDto,
+  ParentInvitationBatchCompleteDto,
   ParentInvitationCheckoutIntentDto,
 } from '../dto';
 import { ParentInvitationsService } from '../services/parent-invitations.service';
@@ -147,5 +149,49 @@ export class ParentInvitationsController {
       user.userId,
       dto,
     );
+  }
+
+  @Post('parent-invitations/:token/batch-checkout')
+  @UseGuards(AuthGuard)
+  @ApiOperation({
+    summary:
+      'Create tuition checkouts for one or more children under distinct plans for a parent invitation',
+  })
+  async batchCheckout(
+    @Param('token') token: string,
+    @CurrentUser() user: CurrentUserPayload,
+    @Body() dto: ParentInvitationBatchCheckoutDto,
+  ) {
+    return this.parentInvitationsService.createBatchCheckout(
+      token,
+      user.userId,
+      dto,
+    );
+  }
+
+  @Post('parent-invitations/:token/complete-batch')
+  @UseGuards(AuthGuard)
+  @ApiOperation({
+    summary:
+      'Finalize multi-child parent invitation acceptance and auto-enroll all selected children',
+  })
+  async completeBatchInvitation(
+    @Param('token') token: string,
+    @CurrentUser() user: CurrentUserPayload,
+    @Body() dto: ParentInvitationBatchCompleteDto,
+  ) {
+    return this.parentInvitationsService.completeBatchInvitation(
+      token,
+      user.userId,
+      dto,
+    );
+  }
+
+  @Post('parent-invitations/:token/decline')
+  @ApiOperation({
+    summary: 'Decline a pending parent enrollment invitation by token',
+  })
+  async declineInvitation(@Param('token') token: string) {
+    return this.parentInvitationsService.declineInvitation(token);
   }
 }

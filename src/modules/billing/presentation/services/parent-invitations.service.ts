@@ -15,15 +15,19 @@ import { EnrollStudentCommand } from '../../../classroom/application/commands/en
 import { IEmailNotificationPort } from '../../../notifications/domain/ports';
 import {
   BillingInterval,
+  calculateEnrollmentPrice,
   EnrollmentAcquisitionSource,
   ensureOrgBillingAccount,
   IOrgBillingAccountRepository,
   IPaymentGatewayPort,
   resolvePlatformFeeBps,
+  TuitionClassFormat,
 } from '../../domain';
 import {
   CompleteParentInvitationDto,
   CreateParentInvitationDto,
+  ParentInvitationBatchCheckoutDto,
+  ParentInvitationBatchCompleteDto,
   ParentInvitationBillingIntervalDto,
   ParentInvitationCheckoutIntentDto,
   ParentInvitationPricingModeDto,
@@ -108,9 +112,35 @@ export interface CreateParentInvitationResult {
   emailSent: boolean;
 }
 
+export interface PublicParentAvailablePlan {
+  id: string;
+  name: string;
+  description: string | null;
+  priceAmount: number;
+  currency: string;
+  billingInterval: string;
+  lessonsPerWeek: number;
+  lessonsPerInterval: number;
+  defaultFormat: string;
+  allowOneOnOneUpgrade: boolean;
+  oneOnOneUpgradeAmount: number;
+  allowExtraLessons: boolean;
+  maxExtraLessonsPerWeek: number;
+  subjectId: string | null;
+  appliesToAllSubjects: boolean;
+  subjectIds: string[];
+  discounts: Array<{
+    id: string;
+    code: string | null;
+    type: string;
+    amount: number;
+    currency: string | null;
+  }>;
+}
+
 export interface PublicParentInvitationPreview {
   id: string;
-  status: 'pending' | 'accepted' | 'expired' | 'revoked';
+  status: 'pending' | 'accepted' | 'declined' | 'expired' | 'revoked';
   expiresAt: Date;
   inviteeEmail: string;
   inviteeEmailMasked: string;
@@ -149,6 +179,7 @@ export interface PublicParentInvitationPreview {
     personalNote: string | null;
     isFree: boolean;
   };
+  availablePlans: PublicParentAvailablePlan[];
 }
 
 export interface ParentInvitationCheckoutIntentResult {
@@ -227,9 +258,10 @@ export class ParentInvitationsService {
 
   private buildInviteUrl(rawToken: string): string {
     const baseUrl = (
+      process.env.FRONTEND_APP_URL ||
       process.env.FRONTEND_URL ||
       process.env.APP_URL ||
-      'http://localhost:5173'
+      'https://app.eduvia.name.ng'
     ).replace(/\/+$/, '');
     return `${baseUrl}/invite/parent/${rawToken}`;
   }
@@ -373,6 +405,22 @@ export class ParentInvitationsService {
     }
 
     const normalizedEmail = dto.inviteeEmail.trim().toLowerCase();
+    const existingPending = await this.prisma.parentEnrollmentInvitation.findFirst({
+      where: {
+        orgId,
+        classroomId: classroom.id,
+        inviteeEmail: normalizedEmail,
+        status: 'pending',
+        expiresAt: { gt: new Date() },
+      },
+      select: { id: true },
+    });
+    if (existingPending) {
+      throw new BadRequestException(
+        'An active invitation is already pending for this parent and classroom. Use Resend instead.',
+      );
+    }
+
     const subjectId = classroom.subjectId;
     const subjectName = await this.resolveSubjectName(subjectId);
 
@@ -820,6 +868,7 @@ export class ParentInvitationsService {
       data: {
         tokenHash,
         status: 'pending',
+        declinedAt: null,
         expiresAt,
         lastResentAt: new Date(),
       },
@@ -906,7 +955,7 @@ export class ParentInvitationsService {
       status = 'expired';
     }
 
-    const [org, classroom, subjectName, existingUser, activeStudentCount] =
+    const [org, classroom, subjectName, existingUser, activeStudentCount, orgPlans] =
       await Promise.all([
         this.prisma.organization.findUnique({
           where: { id: invitation.orgId },
@@ -923,6 +972,11 @@ export class ParentInvitationsService {
         this.prisma.studentEnrollment.count({
           where: { classroomId: invitation.classroomId, status: 'active' },
         }),
+        this.prisma.subscriptionPlan.findMany({
+          where: { orgId: invitation.orgId, isActive: true },
+          include: { discounts: { where: { isActive: true } } },
+          orderBy: { priceAmount: 'asc' },
+        }),
       ]);
 
     if (!org || !classroom) {
@@ -930,6 +984,37 @@ export class ParentInvitationsService {
         'The organization or classroom for this invitation is no longer available.',
       );
     }
+
+    const nowDate = new Date();
+    const availablePlans: PublicParentAvailablePlan[] = orgPlans.map((p) => ({
+      id: p.id,
+      name: p.name,
+      description: p.description,
+      priceAmount: p.priceAmount,
+      currency: p.currency,
+      billingInterval: p.billingInterval,
+      lessonsPerWeek: p.lessonsPerWeek,
+      lessonsPerInterval: p.lessonsPerInterval,
+      defaultFormat: p.defaultFormat,
+      allowOneOnOneUpgrade: p.allowOneOnOneUpgrade,
+      oneOnOneUpgradeAmount: p.oneOnOneUpgradeAmount,
+      allowExtraLessons: p.allowExtraLessons,
+      maxExtraLessonsPerWeek: p.maxExtraLessonsPerWeek,
+      subjectId: p.subjectId,
+      appliesToAllSubjects: p.appliesToAllSubjects,
+      subjectIds: Array.isArray(p.subjectIds)
+        ? p.subjectIds.filter((s): s is string => typeof s === 'string')
+        : [],
+      discounts: p.discounts
+        .filter((d) => !d.expiresAt || d.expiresAt > nowDate)
+        .map((d) => ({
+          id: d.id,
+          code: d.code,
+          type: d.type,
+          amount: d.amount,
+          currency: d.currency,
+        })),
+    }));
 
     return {
       id: invitation.id,
@@ -977,7 +1062,38 @@ export class ParentInvitationsService {
           invitation.pricingMode === 'waived_offline' ||
           invitation.priceAmount <= 0,
       },
+      availablePlans,
     };
+  }
+
+  async declineInvitation(
+    rawToken: string,
+  ): Promise<{ id: string; status: 'declined' }> {
+    const tokenHash = ParentInvitationsService.hashToken(rawToken);
+    const invitation = await this.prisma.parentEnrollmentInvitation.findUnique({
+      where: { tokenHash },
+    });
+    if (!invitation) {
+      throw new NotFoundException('Enrollment invitation not found.');
+    }
+    if (invitation.status === 'declined') {
+      return { id: invitation.id, status: 'declined' };
+    }
+    if (invitation.status !== 'pending') {
+      throw new BadRequestException(
+        `Cannot decline an invitation with status '${invitation.status}'.`,
+      );
+    }
+
+    await this.prisma.parentEnrollmentInvitation.update({
+      where: { id: invitation.id },
+      data: {
+        status: 'declined',
+        declinedAt: new Date(),
+      },
+    });
+
+    return { id: invitation.id, status: 'declined' };
   }
 
   private async ensureParentProfileAndCustomer(
@@ -993,6 +1109,7 @@ export class ParentInvitationsService {
         lastName: true,
         userType: true,
         onboardingStatus: true,
+        stripeCustomerId: true,
       },
     });
     if (!user) {
@@ -1018,21 +1135,39 @@ export class ParentInvitationsService {
         data: {
           id: randomUUID(),
           userId: parentUserId,
+          ...(user.stripeCustomerId
+            ? { stripeCustomerId: user.stripeCustomerId }
+            : {}),
         },
       });
+    }
+
+    const existingCustomerId =
+      profile.stripeCustomerId ?? user.stripeCustomerId ?? null;
+
+    if (existingCustomerId) {
+      if (!profile.stripeCustomerId) {
+        await this.prisma.parentProfile.update({
+          where: { id: profile.id },
+          data: { stripeCustomerId: existingCustomerId },
+        });
+      }
+      if (!user.stripeCustomerId) {
+        await this.prisma.user.update({
+          where: { id: user.id },
+          data: { stripeCustomerId: existingCustomerId },
+        });
+      }
+      return {
+        parentProfileId: profile.id,
+        stripeCustomerId: existingCustomerId,
+      };
     }
 
     if (!requireStripeCustomer) {
       return {
         parentProfileId: profile.id,
-        stripeCustomerId: profile.stripeCustomerId,
-      };
-    }
-
-    if (profile.stripeCustomerId) {
-      return {
-        parentProfileId: profile.id,
-        stripeCustomerId: profile.stripeCustomerId,
+        stripeCustomerId: null,
       };
     }
 
@@ -1047,13 +1182,19 @@ export class ParentInvitationsService {
       name: `${user.firstName} ${user.lastName}`.trim() || user.email,
       userId: user.id,
       entityType: 'parent',
-      idempotencyKey: `parent_cust_${user.id}`,
+      idempotencyKey: `cust_user_${user.id}`,
     });
 
-    await this.prisma.parentProfile.update({
-      where: { id: profile.id },
-      data: { stripeCustomerId: customerId },
-    });
+    await Promise.all([
+      this.prisma.parentProfile.update({
+        where: { id: profile.id },
+        data: { stripeCustomerId: customerId },
+      }),
+      this.prisma.user.update({
+        where: { id: user.id },
+        data: { stripeCustomerId: customerId },
+      }),
+    ]);
 
     return { parentProfileId: profile.id, stripeCustomerId: customerId };
   }
@@ -1147,6 +1288,11 @@ export class ParentInvitationsService {
         'This invitation has been revoked by the organization.',
       );
     }
+    if (invitation.status === 'declined') {
+      throw new BadRequestException(
+        'This invitation has been declined. Please ask the organization to resend it.',
+      );
+    }
     if (
       invitation.status === 'expired' ||
       (invitation.status === 'pending' && invitation.expiresAt < new Date())
@@ -1227,6 +1373,7 @@ export class ParentInvitationsService {
             : null,
         baseName: plan.name,
         baseAmountMinor: invitation.priceAmount,
+        paymentMethodId: dto.paymentMethodId,
         metadata: {
           kind: 'parent_tuition',
           invitationId: invitation.id,
@@ -1241,6 +1388,8 @@ export class ParentInvitationsService {
         },
         idempotencyKey: `direct_invite_sub_${invitation.id}_${dto.studentId}_${Math.floor(Date.now() / 15000)}`,
       });
+
+    const paidImmediately = stripeIntent.paymentStatus === 'succeeded';
 
     const subRecord = await this.prisma.parentSubscription.upsert({
       where: {
@@ -1267,7 +1416,7 @@ export class ParentInvitationsService {
         selectedFormat: invitation.selectedFormat,
         totalLessonsPerWeek: invitation.lessonsPerWeek,
         totalLessonsPerInterval: invitation.lessonsPerInterval,
-        status: 'past_due',
+        status: paidImmediately ? 'active' : 'past_due',
         effectivePriceAmount: invitation.priceAmount,
         currentPeriodStart: stripeIntent.currentPeriodStart,
         currentPeriodEnd: stripeIntent.currentPeriodEnd,
@@ -1282,7 +1431,7 @@ export class ParentInvitationsService {
         selectedFormat: invitation.selectedFormat,
         totalLessonsPerWeek: invitation.lessonsPerWeek,
         totalLessonsPerInterval: invitation.lessonsPerInterval,
-        status: 'past_due',
+        status: paidImmediately ? 'active' : 'past_due',
         effectivePriceAmount: invitation.priceAmount,
         currentPeriodStart: stripeIntent.currentPeriodStart,
         currentPeriodEnd: stripeIntent.currentPeriodEnd,
@@ -1468,6 +1617,481 @@ export class ParentInvitationsService {
       enrollmentId: enrollmentResult.id,
       classroomId: invitation.classroomId,
       studentId: dto.studentId,
+      alreadyCompleted: false,
+    };
+  }
+
+  async createBatchCheckout(
+    rawToken: string,
+    parentUserId: string,
+    dto: ParentInvitationBatchCheckoutDto,
+  ) {
+    const invitation = await this.loadPendingInvitationByTokenOrThrow(rawToken);
+    if (invitation.status === 'accepted') {
+      throw new BadRequestException('This invitation has already been accepted.');
+    }
+
+    const uniqueIds = new Set(dto.items.map((item) => item.studentId));
+    if (uniqueIds.size !== dto.items.length) {
+      throw new BadRequestException(
+        'Each selected child can appear only once in a batch enrollment.',
+      );
+    }
+
+    for (const item of dto.items) {
+      await this.verifyStudentOwnedByParent(parentUserId, item.studentId);
+    }
+
+    const [orgAccount, defaultOfferPlan, activeOrgPlans] = await Promise.all([
+      ensureOrgBillingAccount(invitation.orgId, this.accountRepository),
+      this.ensureBackingPlanForInvitation(invitation),
+      this.prisma.subscriptionPlan.findMany({
+        where: { orgId: invitation.orgId, isActive: true },
+        include: { discounts: { where: { isActive: true } } },
+      }),
+    ]);
+
+    const appliedPlatformFeeBps = resolvePlatformFeeBps(
+      orgAccount.planTier,
+      EnrollmentAcquisitionSource.direct_invite,
+      {
+        customMarketplaceFeeBps: orgAccount.customMarketplaceFeeBps,
+        customDirectInviteFeeBps: orgAccount.customDirectInviteFeeBps,
+      },
+    );
+
+    const planMap = new Map(activeOrgPlans.map((p) => [p.id, p]));
+    const resolvedItems = dto.items.map((item) => {
+      const selectedOrgPlan =
+        item.planId && item.planId !== 'invite_offer'
+          ? planMap.get(item.planId)
+          : undefined;
+
+      if (item.planId && item.planId !== 'invite_offer' && !selectedOrgPlan) {
+        throw new NotFoundException(
+          `Active tuition plan '${item.planId}' not found for this academy.`,
+        );
+      }
+
+      if (!selectedOrgPlan) {
+        const isFreeOffer =
+          invitation.pricingMode === 'waived_offline' ||
+          invitation.priceAmount <= 0;
+        return {
+          studentId: item.studentId,
+          plan: defaultOfferPlan,
+          isInviteOffer: true,
+          isFree: isFreeOffer,
+          extraLessonsPerWeek: 0,
+          selectedFormat: invitation.selectedFormat as TuitionClassFormat,
+          basePriceMinor: isFreeOffer ? 0 : invitation.priceAmount,
+          extraLessonsCostMinor: 0,
+          formatUpgradeCostMinor: 0,
+          discountAmountMinor: 0,
+          totalPriceMinor: isFreeOffer ? 0 : invitation.priceAmount,
+          totalLessonsPerWeek: invitation.lessonsPerWeek,
+          totalLessonsPerInterval: invitation.lessonsPerInterval,
+          currency: invitation.currency,
+          billingInterval: invitation.billingInterval as BillingInterval,
+          stripeCouponId: null as string | null,
+          discountId: null as string | null,
+        };
+      }
+
+      const extraLessonsPerWeek = item.extraLessonsPerWeek ?? 0;
+      const selectedFormat = (item.selectedFormat ??
+        selectedOrgPlan.defaultFormat) as TuitionClassFormat;
+
+      const breakdown = calculateEnrollmentPrice({
+        basePriceMinor: selectedOrgPlan.priceAmount,
+        baseLessonsPerWeek: selectedOrgPlan.lessonsPerWeek,
+        billingInterval: selectedOrgPlan.billingInterval as BillingInterval,
+        extraLessonsPerWeek,
+        maxExtraLessonsPerWeek: selectedOrgPlan.maxExtraLessonsPerWeek,
+        allowExtraLessons: selectedOrgPlan.allowExtraLessons,
+        selectedFormat,
+        defaultFormat: selectedOrgPlan.defaultFormat as TuitionClassFormat,
+        allowOneOnOneUpgrade: selectedOrgPlan.allowOneOnOneUpgrade,
+        oneOnOneUpgradeAmountMinor: selectedOrgPlan.oneOnOneUpgradeAmount,
+      });
+
+      const matchedDiscount = item.discountCode?.trim()
+        ? selectedOrgPlan.discounts.find(
+            (d) =>
+              d.code?.toLowerCase() === item.discountCode?.trim().toLowerCase() &&
+              (!d.expiresAt || d.expiresAt > new Date()),
+          )
+        : undefined;
+
+      let discountAmountMinor = 0;
+      if (matchedDiscount) {
+        if (matchedDiscount.type === 'percentage') {
+          discountAmountMinor = Math.round(
+            (breakdown.totalPriceMinor * matchedDiscount.amount) / 100,
+          );
+        } else {
+          discountAmountMinor = Math.min(
+            breakdown.totalPriceMinor,
+            matchedDiscount.amount,
+          );
+        }
+      }
+      const finalPriceMinor = Math.max(
+        0,
+        breakdown.totalPriceMinor - discountAmountMinor,
+      );
+
+      return {
+        studentId: item.studentId,
+        plan: selectedOrgPlan,
+        isInviteOffer: false,
+        isFree: finalPriceMinor <= 0,
+        extraLessonsPerWeek,
+        selectedFormat,
+        basePriceMinor: selectedOrgPlan.priceAmount,
+        extraLessonsCostMinor: breakdown.extraLessonsCostMinor,
+        formatUpgradeCostMinor: breakdown.formatUpgradeCostMinor,
+        discountAmountMinor,
+        totalPriceMinor: finalPriceMinor,
+        totalLessonsPerWeek: breakdown.totalLessonsPerWeek,
+        totalLessonsPerInterval: breakdown.totalLessonsPerInterval,
+        currency: selectedOrgPlan.currency,
+        billingInterval: selectedOrgPlan.billingInterval as BillingInterval,
+        stripeCouponId: matchedDiscount?.stripeCouponId ?? null,
+        discountId: matchedDiscount?.id ?? null,
+      };
+    });
+
+    const anyPaid = resolvedItems.some((r) => !r.isFree);
+    if (anyPaid && !this.paymentGateway?.isConfigured()) {
+      throw new ServiceUnavailableException(
+        'Stripe is not configured on this server.',
+      );
+    }
+
+    const { stripeCustomerId } = await this.ensureParentProfileAndCustomer(
+      parentUserId,
+      anyPaid,
+    );
+    if (anyPaid && !stripeCustomerId) {
+      throw new BadRequestException(
+        'Unable to initialize Stripe customer for your parent account.',
+      );
+    }
+
+    const results = [];
+    const now = new Date();
+    for (const item of resolvedItems) {
+      if (item.isFree) {
+        const periodDays = INTERVAL_DAYS[item.billingInterval] ?? 30;
+        const periodEnd = new Date(
+          now.getTime() + periodDays * 24 * 60 * 60 * 1000,
+        );
+        const subRecord = await this.prisma.parentSubscription.upsert({
+          where: {
+            parentId_studentId_subjectId_orgId: {
+              parentId: parentUserId,
+              studentId: item.studentId,
+              subjectId: item.plan.subjectId ?? invitation.subjectId,
+              orgId: invitation.orgId,
+            },
+          },
+          create: {
+            id: randomUUID(),
+            orgId: invitation.orgId,
+            planId: item.plan.id,
+            parentId: parentUserId,
+            studentId: item.studentId,
+            subjectId: item.plan.subjectId ?? invitation.subjectId,
+            provider: 'stripe',
+            providerSubscriptionId: `direct_invite_waived_${invitation.id}_${item.studentId}`,
+            stripeCustomerId,
+            acquisitionSource: EnrollmentAcquisitionSource.direct_invite,
+            appliedPlatformFeeBps: 0,
+            extraLessonsPerWeek: item.extraLessonsPerWeek,
+            selectedFormat: item.selectedFormat,
+            totalLessonsPerWeek: item.totalLessonsPerWeek,
+            totalLessonsPerInterval: item.totalLessonsPerInterval,
+            status: 'active',
+            discountId: item.discountId,
+            effectivePriceAmount: 0,
+            currentPeriodStart: now,
+            currentPeriodEnd: periodEnd,
+            cancelAtPeriodEnd: false,
+          },
+          update: {
+            planId: item.plan.id,
+            acquisitionSource: EnrollmentAcquisitionSource.direct_invite,
+            appliedPlatformFeeBps: 0,
+            extraLessonsPerWeek: item.extraLessonsPerWeek,
+            selectedFormat: item.selectedFormat,
+            totalLessonsPerWeek: item.totalLessonsPerWeek,
+            totalLessonsPerInterval: item.totalLessonsPerInterval,
+            status: 'active',
+            discountId: item.discountId,
+            effectivePriceAmount: 0,
+            currentPeriodStart: now,
+            currentPeriodEnd: periodEnd,
+            cancelAtPeriodEnd: false,
+          },
+        });
+        results.push({
+          studentId: item.studentId,
+          planId: item.plan.id,
+          planName: item.plan.name,
+          subscriptionId: subRecord.id,
+          stripeSubscriptionId: subRecord.providerSubscriptionId,
+          basePriceMinor: item.basePriceMinor,
+          extraLessonsCostMinor: item.extraLessonsCostMinor,
+          formatUpgradeCostMinor: item.formatUpgradeCostMinor,
+          discountAmountMinor: item.discountAmountMinor,
+          totalPriceMinor: 0,
+          totalLessonsPerWeek: item.totalLessonsPerWeek,
+          totalLessonsPerInterval: item.totalLessonsPerInterval,
+          currency: item.currency,
+          status: 'succeeded',
+          requiresAction: false,
+          clientSecret: '',
+        });
+        continue;
+      }
+
+      const stripeIntent =
+        await this.paymentGateway!.createTuitionSubscriptionIntent({
+          customerId: stripeCustomerId!,
+          currency: item.currency,
+          interval: item.billingInterval,
+          basePriceId:
+            !item.isInviteOffer || invitation.pricingMode === 'existing_plan'
+              ? item.plan.stripePriceId
+              : null,
+          baseProductId:
+            !item.isInviteOffer || invitation.pricingMode === 'existing_plan'
+              ? item.plan.stripeProductId
+              : null,
+          baseName: item.plan.name,
+          baseAmountMinor: item.basePriceMinor,
+          extraLessonsAmountMinor: item.extraLessonsCostMinor,
+          extraLessonsLabel: `+${item.extraLessonsPerWeek} extra lesson(s)/week`,
+          oneOnOneAmountMinor: item.formatUpgradeCostMinor,
+          oneOnOneLabel: '1-on-1 private instruction upgrade',
+          stripeCouponId: item.stripeCouponId,
+          paymentMethodId: dto.paymentMethodId,
+          metadata: {
+            kind: 'parent_tuition',
+            invitationId: invitation.id,
+            orgId: invitation.orgId,
+            planId: item.plan.id,
+            parentId: parentUserId,
+            studentId: item.studentId,
+            subjectId: item.plan.subjectId ?? invitation.subjectId,
+            classroomId: invitation.classroomId,
+            acquisitionSource: EnrollmentAcquisitionSource.direct_invite,
+            appliedPlatformFeeBps: String(appliedPlatformFeeBps),
+          },
+          idempotencyKey: `direct_invite_batch_${invitation.id}_${item.studentId}_${item.plan.id}_${Math.floor(Date.now() / 15000)}`,
+        });
+
+      const paidImmediately = stripeIntent.paymentStatus === 'succeeded';
+      const subRecord = await this.prisma.parentSubscription.upsert({
+        where: {
+          parentId_studentId_subjectId_orgId: {
+            parentId: parentUserId,
+            studentId: item.studentId,
+            subjectId: item.plan.subjectId ?? invitation.subjectId,
+            orgId: invitation.orgId,
+          },
+        },
+        create: {
+          id: randomUUID(),
+          orgId: invitation.orgId,
+          planId: item.plan.id,
+          parentId: parentUserId,
+          studentId: item.studentId,
+          subjectId: item.plan.subjectId ?? invitation.subjectId,
+          provider: 'stripe',
+          providerSubscriptionId: stripeIntent.stripeSubscriptionId,
+          stripeCustomerId,
+          acquisitionSource: EnrollmentAcquisitionSource.direct_invite,
+          appliedPlatformFeeBps,
+          extraLessonsPerWeek: item.extraLessonsPerWeek,
+          selectedFormat: item.selectedFormat,
+          totalLessonsPerWeek: item.totalLessonsPerWeek,
+          totalLessonsPerInterval: item.totalLessonsPerInterval,
+          status: paidImmediately ? 'active' : 'past_due',
+          discountId: item.discountId,
+          effectivePriceAmount: item.totalPriceMinor,
+          currentPeriodStart: stripeIntent.currentPeriodStart,
+          currentPeriodEnd: stripeIntent.currentPeriodEnd,
+          cancelAtPeriodEnd: false,
+        },
+        update: {
+          planId: item.plan.id,
+          providerSubscriptionId: stripeIntent.stripeSubscriptionId,
+          stripeCustomerId,
+          acquisitionSource: EnrollmentAcquisitionSource.direct_invite,
+          appliedPlatformFeeBps,
+          extraLessonsPerWeek: item.extraLessonsPerWeek,
+          selectedFormat: item.selectedFormat,
+          totalLessonsPerWeek: item.totalLessonsPerWeek,
+          totalLessonsPerInterval: item.totalLessonsPerInterval,
+          status: paidImmediately ? 'active' : 'past_due',
+          discountId: item.discountId,
+          effectivePriceAmount: item.totalPriceMinor,
+          currentPeriodStart: stripeIntent.currentPeriodStart,
+          currentPeriodEnd: stripeIntent.currentPeriodEnd,
+          cancelAtPeriodEnd: false,
+        },
+      });
+
+      results.push({
+        studentId: item.studentId,
+        planId: item.plan.id,
+        planName: item.plan.name,
+        subscriptionId: subRecord.id,
+        stripeSubscriptionId: stripeIntent.stripeSubscriptionId,
+        basePriceMinor: item.basePriceMinor,
+        extraLessonsCostMinor: item.extraLessonsCostMinor,
+        formatUpgradeCostMinor: item.formatUpgradeCostMinor,
+        discountAmountMinor: item.discountAmountMinor,
+        totalPriceMinor: stripeIntent.amountDue || item.totalPriceMinor,
+        totalLessonsPerWeek: item.totalLessonsPerWeek,
+        totalLessonsPerInterval: item.totalLessonsPerInterval,
+        currency: stripeIntent.currency || item.currency,
+        status: stripeIntent.paymentStatus ?? (paidImmediately ? 'succeeded' : 'requires_action'),
+        requiresAction: Boolean(stripeIntent.requiresAction),
+        clientSecret: stripeIntent.clientSecret,
+      });
+    }
+
+    const totalAmountMinor = results.reduce(
+      (sum, r) => sum + r.totalPriceMinor,
+      0,
+    );
+    const allPaid = results.every((r) => r.status === 'succeeded');
+
+    return {
+      invitationId: invitation.id,
+      currency: results[0]?.currency ?? invitation.currency,
+      totalAmountMinor,
+      allPaid,
+      items: results,
+    };
+  }
+
+  async completeBatchInvitation(
+    rawToken: string,
+    parentUserId: string,
+    dto: ParentInvitationBatchCompleteDto,
+  ) {
+    const invitation = await this.loadPendingInvitationByTokenOrThrow(rawToken);
+    if (invitation.status === 'accepted') {
+      return {
+        invitationId: invitation.id,
+        status: 'accepted',
+        classroomId: invitation.classroomId,
+        enrolledStudentIds: invitation.enrolledStudentId
+          ? [invitation.enrolledStudentId]
+          : dto.items.map((i) => i.studentId),
+        alreadyCompleted: true,
+      };
+    }
+
+    const uniqueIds = Array.from(new Set(dto.items.map((i) => i.studentId)));
+    for (const studentId of uniqueIds) {
+      await this.verifyStudentOwnedByParent(parentUserId, studentId);
+    }
+    await this.ensureParentProfileAndCustomer(parentUserId, false);
+
+    const enrolled: Array<{
+      studentId: string;
+      subscriptionId: string;
+      enrollmentId: string;
+    }> = [];
+
+    for (const item of dto.items) {
+      const sub = item.subscriptionId
+        ? await this.prisma.parentSubscription.findFirst({
+            where: { id: item.subscriptionId, parentId: parentUserId },
+          })
+        : await this.prisma.parentSubscription.findFirst({
+            where: {
+              parentId: parentUserId,
+              studentId: item.studentId,
+              orgId: invitation.orgId,
+            },
+            orderBy: { updatedAt: 'desc' },
+          });
+
+      if (!sub) {
+        throw new BadRequestException(
+          `Subscription not initialized for student '${item.studentId}'. Run batch checkout first.`,
+        );
+      }
+
+      if (
+        sub.effectivePriceAmount > 0 &&
+        this.paymentGateway?.isConfigured() &&
+        sub.providerSubscriptionId &&
+        !sub.providerSubscriptionId.startsWith('direct_invite_')
+      ) {
+        const live = await this.paymentGateway.retrieveSubscription(
+          sub.providerSubscriptionId,
+        );
+        const paid =
+          live.status === 'active' ||
+          live.status === 'trialing' ||
+          live.latestInvoiceStatus === 'paid';
+        if (!paid) {
+          throw new BadRequestException(
+            `Payment for student '${item.studentId}' has not completed yet (${live.status}).`,
+          );
+        }
+      }
+
+      await this.prisma.parentSubscription.update({
+        where: { id: sub.id },
+        data: { status: 'active' },
+      });
+
+      const enrollmentResult = await this.commandBus.execute<
+        EnrollStudentCommand,
+        { id: string }
+      >(
+        new EnrollStudentCommand({
+          classroomId: invitation.classroomId,
+          studentId: item.studentId,
+          orgId: invitation.orgId,
+          actorUserId: parentUserId,
+          enforceTeacherOwnership: false,
+        }),
+      );
+
+      enrolled.push({
+        studentId: item.studentId,
+        subscriptionId: sub.id,
+        enrollmentId: enrollmentResult.id,
+      });
+    }
+
+    const first = enrolled[0];
+    await this.prisma.parentEnrollmentInvitation.update({
+      where: { id: invitation.id },
+      data: {
+        status: 'accepted',
+        acceptedAt: new Date(),
+        acceptedByParentUserId: parentUserId,
+        enrolledStudentId: first?.studentId ?? null,
+        subscriptionId: first?.subscriptionId ?? null,
+        enrollmentId: first?.enrollmentId ?? null,
+      },
+    });
+
+    return {
+      invitationId: invitation.id,
+      status: 'accepted',
+      classroomId: invitation.classroomId,
+      enrolled,
       alreadyCompleted: false,
     };
   }
