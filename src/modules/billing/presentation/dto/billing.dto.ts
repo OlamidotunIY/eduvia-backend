@@ -459,6 +459,9 @@ export class CreatePlatformSubscriptionIntentDto {
 
   @ApiProperty({ enum: ['monthly', 'yearly'], default: 'monthly' })
   billingCycle!: 'monthly' | 'yearly';
+
+  @ApiPropertyOptional()
+  paymentMethodId?: string;
 }
 
 export class PlatformSubscriptionIntentResponseDto {
@@ -482,6 +485,15 @@ export class PlatformSubscriptionIntentResponseDto {
 
   @ApiProperty({ enum: ['monthly', 'yearly'] })
   billingCycle!: string;
+
+  @ApiPropertyOptional()
+  paymentStatus?: string;
+
+  @ApiPropertyOptional()
+  requiresAction?: boolean;
+
+  @ApiPropertyOptional()
+  activated?: boolean;
 }
 
 export class ChangePlatformSubscriptionPlanDto {
@@ -519,6 +531,9 @@ export class BillingPortalSessionResponseDto {
 export class CreateAiTokenCheckoutIntentDto {
   @ApiProperty()
   packId!: string;
+
+  @ApiPropertyOptional()
+  paymentMethodId?: string;
 }
 
 export class AiTokenCheckoutIntentResponseDto {
@@ -539,6 +554,12 @@ export class AiTokenCheckoutIntentResponseDto {
 
   @ApiProperty()
   packId!: string;
+
+  @ApiPropertyOptional()
+  paymentStatus?: string;
+
+  @ApiPropertyOptional()
+  requiresAction?: boolean;
 }
 
 export class BillingInvoiceDto {
@@ -651,6 +672,9 @@ export class CreateTuitionCheckoutIntentDto {
 
   @ApiPropertyOptional()
   inviteToken?: string;
+
+  @ApiPropertyOptional()
+  paymentMethodId?: string;
 }
 
 export class TuitionCheckoutIntentResponseDto {
@@ -692,4 +716,105 @@ export class TuitionCheckoutIntentResponseDto {
 
   @ApiProperty()
   totalLessonsPerInterval!: number;
+
+  @ApiPropertyOptional()
+  paymentStatus?: string;
+
+  @ApiPropertyOptional()
+  requiresAction?: boolean;
+}
+
+export class SavedPaymentMethodDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  brand!: string;
+
+  @ApiProperty()
+  last4!: string;
+
+  @ApiProperty()
+  expMonth!: number;
+
+  @ApiProperty()
+  expYear!: number;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  funding!: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  country!: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  cardholderName!: string | null;
+
+  @ApiProperty()
+  isDefault!: boolean;
+}
+
+export class PaymentMethodsListResponseDto {
+  @ApiPropertyOptional({ type: String, nullable: true })
+  defaultPaymentMethodId!: string | null;
+
+  @ApiProperty({ type: () => [SavedPaymentMethodDto] })
+  paymentMethods!: SavedPaymentMethodDto[];
+}
+
+export class CreateSetupIntentResponseDto {
+  @ApiProperty()
+  setupIntentId!: string;
+
+  @ApiProperty()
+  clientSecret!: string;
+
+  @ApiProperty()
+  customerId!: string;
+}
+
+export class ConfirmPaymentMethodDto {
+  @ApiPropertyOptional({ default: true })
+  setDefault?: boolean;
+}
+
+export class BatchTuitionItemDto {
+  @ApiProperty()
+  orgId!: string;
+
+  @ApiProperty()
+  planId!: string;
+
+  @ApiProperty()
+  studentId!: string;
+
+  @ApiProperty()
+  subjectId!: string;
+
+  @ApiPropertyOptional()
+  classroomId?: string;
+
+  @ApiPropertyOptional({ default: 0 })
+  extraLessonsPerWeek?: number;
+
+  @ApiPropertyOptional({ enum: ['group', 'one_on_one'], default: 'group' })
+  selectedFormat?: TuitionClassFormat;
+
+  @ApiPropertyOptional()
+  discountCode?: string;
+
+  @ApiPropertyOptional()
+  inviteToken?: string;
+}
+
+export class BatchTuitionCheckoutDto {
+  @ApiProperty({ type: () => [BatchTuitionItemDto] })
+  items!: BatchTuitionItemDto[];
+
+  @ApiPropertyOptional()
+  paymentMethodId?: string;
+}
+
+export class BatchTuitionConfirmDto {
+  @ApiProperty({ type: [String] })
+  subscriptionIds!: string[];
 }

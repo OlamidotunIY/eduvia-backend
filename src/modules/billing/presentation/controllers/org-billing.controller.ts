@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -9,7 +10,11 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
-import { AuthGuard } from '@modules/shared';
+import {
+  AuthGuard,
+  CurrentUser,
+  type CurrentUserPayload,
+} from '@modules/shared';
 import { OrgBillingAccountDto, SubscriptionPlanDto } from '../../application/queries';
 import { BillingService } from '../services/billing.service';
 import {
@@ -18,6 +23,7 @@ import {
   BillingInvoiceDto,
   BillingPortalSessionResponseDto,
   ChangePlatformSubscriptionPlanDto,
+  ConfirmPaymentMethodDto,
   ConnectAccountSessionResponseDto,
   ConnectAccountStatusDto,
   ConnectPayPalDto,
@@ -25,17 +31,20 @@ import {
   CreateAiTokenCheckoutIntentDto,
   CreateBillingPortalSessionDto,
   CreatePlatformSubscriptionIntentDto,
+  CreateSetupIntentResponseDto,
   CreateSubscriptionPlanDto,
   CreateSubscriptionPlanResponseDto,
   DirectInviteLinkResponseDto,
   IssueRefundDto,
   OrgPayoutRecordDto,
+  PaymentMethodsListResponseDto,
   PaymentTransactionDto,
   PlatformPlanCatalogResponseDto,
   PlatformSubscriptionActionResponseDto,
   PlatformSubscriptionIntentResponseDto,
   PurchaseAiTokenPackDto,
   RefundRecordDto,
+  SavedPaymentMethodDto,
   SetupOrgBillingDto,
   UpdateSubscriptionPlanDto,
   UpgradeOrgTierDto,
@@ -191,7 +200,73 @@ export class OrgBillingController {
     @Param('orgId') orgId: string,
     @Body() dto: CreateAiTokenCheckoutIntentDto,
   ): Promise<AiTokenCheckoutIntentResponseDto> {
-    return this.billingService.createAiTokenCheckoutIntent(orgId, dto.packId);
+    return this.billingService.createAiTokenCheckoutIntent(
+      orgId,
+      dto.packId,
+      dto.paymentMethodId,
+    );
+  }
+
+  @Get('billing/payment-methods')
+  @ApiOkResponse({ type: PaymentMethodsListResponseDto })
+  async listOrgPaymentMethods(
+    @Param('orgId') orgId: string,
+    @CurrentUser() user: CurrentUserPayload,
+  ): Promise<PaymentMethodsListResponseDto> {
+    return this.billingService.listOrgPaymentMethods(orgId, user.userId);
+  }
+
+  @Post('billing/payment-methods/setup-intent')
+  @ApiCreatedResponse({ type: CreateSetupIntentResponseDto })
+  async createOrgSetupIntent(
+    @Param('orgId') orgId: string,
+    @CurrentUser() user: CurrentUserPayload,
+  ): Promise<CreateSetupIntentResponseDto> {
+    return this.billingService.createOrgSetupIntent(orgId, user.userId);
+  }
+
+  @Post('billing/payment-methods/:paymentMethodId/confirm')
+  @ApiOkResponse({ type: SavedPaymentMethodDto })
+  async confirmOrgPaymentMethod(
+    @Param('orgId') orgId: string,
+    @Param('paymentMethodId') paymentMethodId: string,
+    @CurrentUser() user: CurrentUserPayload,
+    @Body() dto?: ConfirmPaymentMethodDto,
+  ): Promise<SavedPaymentMethodDto> {
+    return this.billingService.confirmOrgPaymentMethod(
+      orgId,
+      user.userId,
+      paymentMethodId,
+      dto?.setDefault ?? true,
+    );
+  }
+
+  @Post('billing/payment-methods/:paymentMethodId/default')
+  @ApiOkResponse({ type: PaymentMethodsListResponseDto })
+  async setOrgDefaultPaymentMethod(
+    @Param('orgId') orgId: string,
+    @Param('paymentMethodId') paymentMethodId: string,
+    @CurrentUser() user: CurrentUserPayload,
+  ): Promise<PaymentMethodsListResponseDto> {
+    return this.billingService.setDefaultOrgPaymentMethod(
+      orgId,
+      user.userId,
+      paymentMethodId,
+    );
+  }
+
+  @Delete('billing/payment-methods/:paymentMethodId')
+  @ApiOkResponse({ type: PaymentMethodsListResponseDto })
+  async detachOrgPaymentMethod(
+    @Param('orgId') orgId: string,
+    @Param('paymentMethodId') paymentMethodId: string,
+    @CurrentUser() user: CurrentUserPayload,
+  ): Promise<PaymentMethodsListResponseDto> {
+    return this.billingService.detachOrgPaymentMethod(
+      orgId,
+      user.userId,
+      paymentMethodId,
+    );
   }
 
   @Get('billing/invoices')

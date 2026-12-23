@@ -1,4 +1,10 @@
-import { Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Stripe from 'stripe';
 import {
@@ -7,6 +13,8 @@ import {
   IPaymentGatewayPort,
   OneTimePaymentIntentResult,
   RefundResult,
+  SavedPaymentMethodItem,
+  SetupIntentResult,
   StripeConnectAccountStatus,
   SubscriptionPaymentIntentResult,
 } from '../../domain';
@@ -417,11 +425,20 @@ export class StripePaymentAdapter implements IPaymentGatewayPort {
       | { client_secret?: string }
       | undefined;
     const paymentIntent = latestInvoice?.payment_intent as
-      | { client_secret?: string }
+      | { client_secret?: string; status?: string }
       | undefined;
 
     const clientSecret =
       confirmationSecret?.client_secret ?? paymentIntent?.client_secret ?? '';
+
+    const piStatus = paymentIntent?.status ?? String(sub.status);
+    const requiresAction =
+      sub.status !== 'active' &&
+      sub.status !== 'trialing' &&
+      (piStatus === 'requires_action' ||
+        piStatus === 'requires_confirmation' ||
+        piStatus === 'requires_payment_method' ||
+        Boolean(clientSecret));
 
     const firstItem = sub.items?.data?.[0] as unknown as Record<string, unknown> | undefined;
     const periodStartTs =
@@ -436,21 +453,178 @@ export class StripePaymentAdapter implements IPaymentGatewayPort {
       currency: String(latestInvoice?.currency ?? sub.currency ?? 'usd').toUpperCase(),
       currentPeriodStart: new Date(periodStartTs * 1000),
       currentPeriodEnd: new Date(periodEndTs * 1000),
+      paymentStatus: sub.status === 'active' || sub.status === 'trialing' ? 'succeeded' : piStatus,
+      requiresAction,
     };
+  }
+
+  private mapPaymentMethod(
+    pm: Stripe.PaymentMethod,
+    defaultPaymentMethodId: string | null,
+  ): SavedPaymentMethodItem {
+    return {
+      id: pm.id,
+      brand: pm.card?.brand ?? 'card',
+      last4: pm.card?.last4 ?? '0000',
+      expMonth: pm.card?.exp_month ?? 1,
+      expYear: pm.card?.exp_year ?? 2030,
+      funding: pm.card?.funding ?? null,
+      country: pm.card?.country ?? null,
+      cardholderName: pm.billing_details?.name ?? null,
+      isDefault: pm.id === defaultPaymentMethodId,
+    };
+  }
+
+  public async createSetupIntent(params: {
+    customerId: string;
+    metadata?: Record<string, string>;
+    idempotencyKey?: string;
+  }): Promise<SetupIntentResult> {
+    const stripe = this.requireStripe();
+    const setupIntent = await stripe.setupIntents.create(
+      {
+        customer: params.customerId,
+        usage: 'off_session',
+        payment_method_types: ['card'],
+        metadata: params.metadata,
+      },
+      params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : undefined,
+    );
+
+    if (!setupIntent.client_secret) {
+      throw new ServiceUnavailableException('Stripe did not return a SetupIntent client secret.');
+    }
+
+    return {
+      setupIntentId: setupIntent.id,
+      clientSecret: setupIntent.client_secret,
+      customerId: params.customerId,
+    };
+  }
+
+  public async listCustomerPaymentMethods(customerId: string): Promise<{
+    defaultPaymentMethodId: string | null;
+    paymentMethods: SavedPaymentMethodItem[];
+  }> {
+    const stripe = this.requireStripe();
+    const [customer, list] = await Promise.all([
+      stripe.customers.retrieve(customerId),
+      stripe.paymentMethods.list({
+        customer: customerId,
+        type: 'card',
+      }),
+    ]);
+
+    const defaultPmRaw =
+      !customer.deleted
+        ? customer.invoice_settings?.default_payment_method
+        : null;
+    const defaultPaymentMethodId =
+      typeof defaultPmRaw === 'string'
+        ? defaultPmRaw
+        : defaultPmRaw?.id ?? null;
+
+    return {
+      defaultPaymentMethodId,
+      paymentMethods: list.data.map((pm) =>
+        this.mapPaymentMethod(pm, defaultPaymentMethodId),
+      ),
+    };
+  }
+
+  public async attachPaymentMethod(params: {
+    customerId: string;
+    paymentMethodId: string;
+    setDefault?: boolean;
+  }): Promise<SavedPaymentMethodItem> {
+    const stripe = this.requireStripe();
+    let pm = await stripe.paymentMethods.retrieve(params.paymentMethodId);
+    const attachedCustomer =
+      typeof pm.customer === 'string' ? pm.customer : pm.customer?.id ?? null;
+
+    if (attachedCustomer && attachedCustomer !== params.customerId) {
+      throw new ForbiddenException(
+        'This payment method belongs to a different billing customer.',
+      );
+    }
+    if (!attachedCustomer) {
+      pm = await stripe.paymentMethods.attach(params.paymentMethodId, {
+        customer: params.customerId,
+      });
+    }
+
+    const existingList = await this.listCustomerPaymentMethods(params.customerId);
+    const shouldMakeDefault =
+      params.setDefault === true || !existingList.defaultPaymentMethodId;
+
+    if (shouldMakeDefault) {
+      await stripe.customers.update(params.customerId, {
+        invoice_settings: { default_payment_method: pm.id },
+      });
+    }
+
+    return this.mapPaymentMethod(
+      pm,
+      shouldMakeDefault ? pm.id : existingList.defaultPaymentMethodId,
+    );
+  }
+
+  public async setDefaultPaymentMethod(
+    customerId: string,
+    paymentMethodId: string,
+  ): Promise<void> {
+    await this.attachPaymentMethod({
+      customerId,
+      paymentMethodId,
+      setDefault: true,
+    });
+  }
+
+  public async detachPaymentMethod(
+    customerId: string,
+    paymentMethodId: string,
+  ): Promise<void> {
+    const stripe = this.requireStripe();
+    const pm = await stripe.paymentMethods.retrieve(paymentMethodId);
+    const ownerId =
+      typeof pm.customer === 'string' ? pm.customer : pm.customer?.id ?? null;
+    if (ownerId && ownerId !== customerId) {
+      throw new ForbiddenException(
+        'Cannot remove a payment method belonging to another account.',
+      );
+    }
+    if (!ownerId) {
+      throw new BadRequestException('Payment method is not attached to this account.');
+    }
+    await stripe.paymentMethods.detach(paymentMethodId);
   }
 
   public async createPlatformSubscriptionIntent(params: {
     customerId: string;
     priceId: string;
+    paymentMethodId?: string;
     metadata?: Record<string, string>;
     idempotencyKey?: string;
   }): Promise<SubscriptionPaymentIntentResult> {
     const stripe = this.requireStripe();
+    if (params.paymentMethodId) {
+      await this.attachPaymentMethod({
+        customerId: params.customerId,
+        paymentMethodId: params.paymentMethodId,
+        setDefault: false,
+      });
+    }
+
     const sub = await stripe.subscriptions.create(
       {
         customer: params.customerId,
         items: [{ price: params.priceId }],
-        payment_behavior: 'default_incomplete',
+        payment_behavior: params.paymentMethodId
+          ? 'allow_incomplete'
+          : 'default_incomplete',
+        ...(params.paymentMethodId
+          ? { default_payment_method: params.paymentMethodId }
+          : {}),
         payment_settings: {
           save_default_payment_method: 'on_subscription',
         },
@@ -539,17 +713,37 @@ export class StripePaymentAdapter implements IPaymentGatewayPort {
     amountMinor: number;
     currency: string;
     description?: string;
+    paymentMethodId?: string;
     metadata?: Record<string, string>;
     idempotencyKey?: string;
   }): Promise<OneTimePaymentIntentResult> {
     const stripe = this.requireStripe();
+    if (params.paymentMethodId) {
+      await this.attachPaymentMethod({
+        customerId: params.customerId,
+        paymentMethodId: params.paymentMethodId,
+        setDefault: false,
+      });
+    }
+
     const pi = await stripe.paymentIntents.create(
       {
         customer: params.customerId,
         amount: params.amountMinor,
         currency: params.currency.toLowerCase(),
         description: params.description,
-        automatic_payment_methods: { enabled: true },
+        ...(params.paymentMethodId
+          ? {
+              payment_method: params.paymentMethodId,
+              confirm: true,
+              automatic_payment_methods: {
+                enabled: true,
+                allow_redirects: 'never',
+              },
+            }
+          : {
+              automatic_payment_methods: { enabled: true },
+            }),
         metadata: params.metadata,
       },
       params.idempotencyKey ? { idempotencyKey: params.idempotencyKey } : undefined,
@@ -560,6 +754,8 @@ export class StripePaymentAdapter implements IPaymentGatewayPort {
       clientSecret: pi.client_secret ?? '',
       amount: pi.amount,
       currency: pi.currency.toUpperCase(),
+      paymentStatus: pi.status,
+      requiresAction: pi.status === 'requires_action',
     };
   }
 
@@ -578,10 +774,18 @@ export class StripePaymentAdapter implements IPaymentGatewayPort {
     oneOnOneAmountMinor?: number;
     oneOnOneLabel?: string;
     stripeCouponId?: string | null;
+    paymentMethodId?: string;
     metadata?: Record<string, string>;
     idempotencyKey?: string;
   }): Promise<SubscriptionPaymentIntentResult> {
     const stripe = this.requireStripe();
+    if (params.paymentMethodId) {
+      await this.attachPaymentMethod({
+        customerId: params.customerId,
+        paymentMethodId: params.paymentMethodId,
+        setDefault: false,
+      });
+    }
     const recurring = this.mapInterval(params.interval);
     const currencyLower = params.currency.toLowerCase();
 
@@ -647,7 +851,12 @@ export class StripePaymentAdapter implements IPaymentGatewayPort {
     const createParams: Stripe.SubscriptionCreateParams = {
       customer: params.customerId,
       items,
-      payment_behavior: 'default_incomplete',
+      payment_behavior: params.paymentMethodId
+        ? 'allow_incomplete'
+        : 'default_incomplete',
+      ...(params.paymentMethodId
+        ? { default_payment_method: params.paymentMethodId }
+        : {}),
       payment_settings: {
         save_default_payment_method: 'on_subscription',
       },
