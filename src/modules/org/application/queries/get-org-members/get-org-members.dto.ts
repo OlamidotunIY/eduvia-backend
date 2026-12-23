@@ -74,4 +74,16 @@ export class OrganizationMemberDTO {
 
   @ApiPropertyOptional({ type: () => OrganizationMemberUserDTO, nullable: true })
   user?: OrganizationMemberUserDTO | null;
+
+  @ApiPropertyOptional()
+  isInvitation?: boolean;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  invitationId?: string | null;
+
+  @ApiPropertyOptional({ type: String, format: 'date-time', nullable: true })
+  invitedAt?: Date | null;
+
+  @ApiPropertyOptional({ type: String, format: 'date-time', nullable: true })
+  expiresAt?: Date | null;
 }
