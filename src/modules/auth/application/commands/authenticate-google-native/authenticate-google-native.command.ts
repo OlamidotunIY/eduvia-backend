@@ -7,6 +7,8 @@ export class AuthenticateGoogleNativeCommand extends Command<AuthenticateGoogleN
     public readonly payload: {
       idToken: string;
       intent?: GoogleOAuthIntent;
+      inviteToken?: string;
+      inviteKind?: 'organization' | 'parent';
       ipAddress: string;
       userAgent: string;
       deviceId?: string;

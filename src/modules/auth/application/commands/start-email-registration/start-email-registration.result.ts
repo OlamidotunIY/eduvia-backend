@@ -4,6 +4,8 @@ export interface StartEmailRegistrationPayload {
   firstName: string;
   lastName: string;
   timezone: string | undefined;
+  inviteToken?: string;
+  inviteKind?: 'organization' | 'parent';
   correlationId: string;
 }
 

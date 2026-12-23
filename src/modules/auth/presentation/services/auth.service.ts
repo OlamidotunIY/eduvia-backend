@@ -62,6 +62,8 @@ export class AuthService {
         intent: dto.intent,
         returnPath: dto.returnPath,
         loginHint: dto.loginHint,
+        inviteToken: dto.inviteToken,
+        inviteKind: dto.inviteKind,
       }),
     );
   }
@@ -93,6 +95,8 @@ export class AuthService {
       new AuthenticateGoogleNativeCommand({
         idToken: dto.idToken,
         intent: dto.intent,
+        inviteToken: dto.inviteToken,
+        inviteKind: dto.inviteKind,
         ipAddress,
         userAgent,
         deviceId,
@@ -131,6 +135,8 @@ export class AuthService {
         firstName: dto.firstName,
         lastName: dto.lastName,
         timezone: dto.timezone,
+        inviteToken: dto.inviteToken,
+        inviteKind: dto.inviteKind,
         correlationId,
       }),
     );

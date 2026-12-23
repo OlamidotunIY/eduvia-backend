@@ -1,4 +1,4 @@
-import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+import { CommandBus, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { FinalizeRegistrationCommand } from './finalize-registration.command';
 import { FinalizeRegistrationResult } from './finalize-registration.result';
 import { IRegistrationRequestRepository } from '../../../domain/repository';
@@ -18,6 +18,7 @@ import {
   SessionId,
 } from '../../../domain';
 import { IUserQueryPort, RedisService } from '@modules/shared';
+import { CompleteUserOnboardingCommand, UserType } from '@modules/user';
 
 @CommandHandler(FinalizeRegistrationCommand)
 export class FinalizeRegistrationHandler implements ICommandHandler<FinalizeRegistrationCommand, FinalizeRegistrationResult> {
@@ -30,6 +31,7 @@ export class FinalizeRegistrationHandler implements ICommandHandler<FinalizeRegi
     private readonly sessionRepository: ISessionRepository,
     private readonly tokenPort: ITokenPort,
     private readonly userQueryPort: IUserQueryPort,
+    private readonly commandBus: CommandBus,
   ) {}
 
   async execute(command: FinalizeRegistrationCommand): Promise<FinalizeRegistrationResult> {
@@ -47,20 +49,40 @@ export class FinalizeRegistrationHandler implements ICommandHandler<FinalizeRegi
       return { authAccountId: existingAccount.getId() };
     }
 
+    const invitedRole = await this.redis
+      .getClient()
+      .getdel(`auth:registration:invite:${request.getId()}`);
+    let initialScope: 'onboarding' | 'user' = 'onboarding';
+
+    if (invitedRole === 'teacher' || invitedRole === 'parent') {
+      await this.commandBus.execute(
+        new CompleteUserOnboardingCommand({
+          userId: payload.userId,
+          userType:
+            invitedRole === 'parent' ? UserType.PARENT : UserType.TEACHER,
+          firstName: request.firstName,
+          lastName: request.lastName,
+          timezone: request.timezone,
+          correlationId: payload.correlationId,
+        }),
+      );
+      initialScope = 'user';
+    }
+
     const authAccount = request.providerId === 'credentials'
       ? AuthAccount.createCredentialsAccount({
           id: AuthAccountId.create(),
           userId: payload.userId,
           email: request.email,
           passwordHash: request.passwordHash ?? '',
-          scope: 'onboarding',
+          scope: initialScope,
         })
       : AuthAccount.createOAuthAccount({
           id: AuthAccountId.create(),
           accountId: request.providerAccountId ?? '',
           providerId: request.providerId,
           userId: payload.userId,
-          scope: 'onboarding',
+          scope: initialScope,
         });
     await this.authAccountRepository.save(authAccount);
 
@@ -107,7 +129,7 @@ export class FinalizeRegistrationHandler implements ICommandHandler<FinalizeRegi
         sub: authAccount.getId(),
         userId: payload.userId,
         userType: user.userType,
-        scope: 'onboarding',
+        scope: initialScope,
         sessionId: sessionId.value,
       });
       await this.redis.getClient().set(

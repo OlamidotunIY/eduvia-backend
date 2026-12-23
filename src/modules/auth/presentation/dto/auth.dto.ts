@@ -9,6 +9,8 @@ export class RegisterEmailDto {
   firstName!: string;
   lastName!: string;
   timezone?: string;
+  inviteToken?: string;
+  inviteKind?: 'organization' | 'parent';
 }
 
 export class LogoutDto {
@@ -47,6 +49,8 @@ export class GoogleAuthorizationDto {
   returnPath?: string;
   /** Optional email hint to pre-select a Google account during OAuth. */
   loginHint?: string;
+  inviteToken?: string;
+  inviteKind?: 'organization' | 'parent';
 }
 
 export class GoogleTokenExchangeDto {
@@ -59,5 +63,7 @@ export class GoogleNativeAuthDto {
   idToken!: string;
   /** Use signup for a first-time Eduvia account, or login for an existing Google-linked account. */
   intent?: GoogleOAuthIntent;
+  inviteToken?: string;
+  inviteKind?: 'organization' | 'parent';
 }
 import { GoogleOAuthIntent } from '../../domain';

@@ -3,9 +3,10 @@ import {
   ConflictException,
   ForbiddenException,
   HttpException,
+  Optional,
   UnauthorizedException,
 } from '@nestjs/common';
-import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+import { CommandBus, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { randomBytes } from 'node:crypto';
 import {
   IAuthAccountRepository,
@@ -20,6 +21,8 @@ import {
   SessionId,
 } from '../../../domain';
 import { IUserQueryPort, RedisService } from '@modules/shared';
+import { CompleteUserOnboardingCommand, UserType } from '@modules/user';
+import { InviteRoleResolverService } from '../../services/invite-role-resolver.service';
 import { CompleteGoogleOAuthCommand } from './complete-google-oauth.command';
 import type { AuthTokensResult } from '../login/login.result';
 import type { CompleteGoogleOAuthResult } from './complete-google-oauth.result';
@@ -34,6 +37,9 @@ export class CompleteGoogleOAuthHandler implements ICommandHandler<CompleteGoogl
     private readonly userQueryPort: IUserQueryPort,
     private readonly sessionRepository: ISessionRepository,
     private readonly tokenPort: ITokenPort,
+    private readonly commandBus: CommandBus,
+    @Optional()
+    private readonly inviteRoleResolver?: InviteRoleResolverService,
   ) {}
 
   async execute(command: CompleteGoogleOAuthCommand): Promise<CompleteGoogleOAuthResult> {
@@ -63,6 +69,13 @@ export class CompleteGoogleOAuthHandler implements ICommandHandler<CompleteGoogl
       const existingUser = await this.userQueryPort.getUserByEmail(identity.email);
       if (existingUser) throw new ConflictException('An Eduvia account already uses this email. Sign in with its existing method and link Google from account settings.');
 
+      const invitedRole = storedState.inviteToken
+        ? await this.inviteRoleResolver?.resolveInvitedUserType(
+            storedState.inviteToken,
+            storedState.inviteKind,
+          )
+        : null;
+
       const request = RegistrationRequest.create({
         id: RegistrationRequestId.create(), email: identity.email, firstName: identity.firstName,
         lastName: identity.lastName, imageUrl: identity.pictureUrl, emailVerified: true,
@@ -77,14 +90,42 @@ export class CompleteGoogleOAuthHandler implements ICommandHandler<CompleteGoogl
         'EX',
         30 * 60,
       );
+      if (invitedRole) {
+        await this.redis.getClient().set(
+          `auth:registration:invite:${request.getId()}`,
+          invitedRole,
+          'EX',
+          30 * 60,
+        );
+      }
       callback.searchParams.set('registrationRequestId', request.getId());
       callback.searchParams.set('registrationContinuation', registrationContinuation);
       callback.searchParams.set('registrationStatus', 'pending');
       return { redirectUrl: callback.toString() };
     }
 
-    const user = await this.userQueryPort.getUserById(linkedAccount.userId);
+    let user = await this.userQueryPort.getUserById(linkedAccount.userId);
     if (!user || user.status === 'suspended') throw new ForbiddenException('This Eduvia account is suspended');
+    if (user.onboardingStatus !== 'completed' && storedState.inviteToken) {
+      const invitedRole = await this.inviteRoleResolver?.resolveInvitedUserType(
+        storedState.inviteToken,
+        storedState.inviteKind,
+      );
+      if (invitedRole) {
+        await this.commandBus.execute(
+          new CompleteUserOnboardingCommand({
+            userId: user.id,
+            userType: invitedRole === 'parent' ? UserType.PARENT : UserType.TEACHER,
+            firstName: user.firstName || identity.firstName || 'Eduvia',
+            lastName: user.lastName || identity.lastName || 'User',
+            timezone: user.timezone || 'UTC',
+            correlationId: state,
+          }),
+        );
+        user = await this.userQueryPort.getUserById(linkedAccount.userId);
+        if (!user || user.status === 'suspended') throw new ForbiddenException('This Eduvia account is suspended');
+      }
+    }
     const scope = user.onboardingStatus === 'completed' ? 'user' : 'onboarding';
     if (linkedAccount.scope !== scope) {
       linkedAccount.updateScope(scope);

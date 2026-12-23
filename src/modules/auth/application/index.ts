@@ -53,3 +53,8 @@ export * from './commands/finalize-registration';
 export * from './commands/create-credentials-account';
 
 export * from './queries';
+export {
+  InviteRoleResolverService,
+  type InviteKind,
+  type ResolvedInvitedUserType,
+} from './services/invite-role-resolver.service';

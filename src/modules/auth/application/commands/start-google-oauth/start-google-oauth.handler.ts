@@ -32,6 +32,8 @@ export class StartGoogleOAuthHandler implements ICommandHandler<
       codeVerifier,
       intent,
       returnPath: this.returnPath(command.payload.returnPath),
+      inviteToken: command.payload.inviteToken,
+      inviteKind: command.payload.inviteKind,
     });
     await this.redis
       .getClient()

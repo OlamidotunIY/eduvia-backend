@@ -1,10 +1,13 @@
 import {
   ConflictException,
   ForbiddenException,
+  Optional,
 } from '@nestjs/common';
-import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+import { CommandBus, CommandHandler, ICommandHandler } from '@nestjs/cqrs';
 import { randomBytes } from 'node:crypto';
 import { IUserQueryPort, RedisService } from '@modules/shared';
+import { CompleteUserOnboardingCommand, UserType } from '@modules/user';
+import { InviteRoleResolverService } from '../../services/invite-role-resolver.service';
 import {
   IAuthAccountRepository,
   IGoogleOAuthPort,
@@ -32,13 +35,24 @@ export class AuthenticateGoogleNativeHandler implements ICommandHandler<
     private readonly userQueryPort: IUserQueryPort,
     private readonly sessionRepository: ISessionRepository,
     private readonly tokenPort: ITokenPort,
+    private readonly commandBus: CommandBus,
+    @Optional()
+    private readonly inviteRoleResolver?: InviteRoleResolverService,
   ) {}
 
   async execute(
     command: AuthenticateGoogleNativeCommand,
   ): Promise<AuthenticateGoogleNativeResult> {
-    const { idToken, ipAddress, userAgent, deviceId, deviceName, correlationId } =
-      command.payload;
+    const {
+      idToken,
+      inviteToken,
+      inviteKind,
+      ipAddress,
+      userAgent,
+      deviceId,
+      deviceName,
+      correlationId,
+    } = command.payload;
     const identity = await this.googleOAuth.verifyIdToken(idToken);
     const linkedAccount = await this.authAccountRepository.findByProviderAccount(
       'google',
@@ -54,6 +68,13 @@ export class AuthenticateGoogleNativeHandler implements ICommandHandler<
           'An Eduvia account already uses this email. Sign in with its existing method and link Google from account settings.',
         );
       }
+
+      const invitedRole = inviteToken
+        ? await this.inviteRoleResolver?.resolveInvitedUserType(
+            inviteToken,
+            inviteKind,
+          )
+        : null;
 
       const request = RegistrationRequest.create({
         id: RegistrationRequestId.create(),
@@ -79,6 +100,16 @@ export class AuthenticateGoogleNativeHandler implements ICommandHandler<
           'EX',
           30 * 60,
         );
+      if (invitedRole) {
+        await this.redis
+          .getClient()
+          .set(
+            `auth:registration:invite:${request.getId()}`,
+            invitedRole,
+            'EX',
+            30 * 60,
+          );
+      }
 
       return {
         registrationStatus: 'pending',
@@ -87,9 +118,33 @@ export class AuthenticateGoogleNativeHandler implements ICommandHandler<
       };
     }
 
-    const user = await this.userQueryPort.getUserById(linkedAccount.userId);
+    let user = await this.userQueryPort.getUserById(linkedAccount.userId);
     if (!user || user.status === 'suspended') {
       throw new ForbiddenException('This Eduvia account is suspended');
+    }
+
+    if (user.onboardingStatus !== 'completed' && inviteToken) {
+      const invitedRole = await this.inviteRoleResolver?.resolveInvitedUserType(
+        inviteToken,
+        inviteKind,
+      );
+      if (invitedRole) {
+        await this.commandBus.execute(
+          new CompleteUserOnboardingCommand({
+            userId: user.id,
+            userType:
+              invitedRole === 'parent' ? UserType.PARENT : UserType.TEACHER,
+            firstName: user.firstName || identity.firstName || 'Eduvia',
+            lastName: user.lastName || identity.lastName || 'User',
+            timezone: user.timezone || 'UTC',
+            correlationId,
+          }),
+        );
+        user = await this.userQueryPort.getUserById(linkedAccount.userId);
+        if (!user || user.status === 'suspended') {
+          throw new ForbiddenException('This Eduvia account is suspended');
+        }
+      }
     }
 
     const scope = user.onboardingStatus === 'completed' ? 'user' : 'onboarding';

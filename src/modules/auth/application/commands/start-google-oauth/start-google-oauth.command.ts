@@ -8,6 +8,8 @@ export class StartGoogleOAuthCommand extends Command<StartGoogleOAuthResult> {
       intent?: GoogleOAuthIntent;
       returnPath?: string;
       loginHint?: string;
+      inviteToken?: string;
+      inviteKind?: 'organization' | 'parent';
     },
   ) {
     super();

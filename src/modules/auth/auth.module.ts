@@ -22,6 +22,7 @@ import {
   CreateCredentialsAccountHandler,
   StartEmailRegistrationHandler,
   GetRegistrationStatusHandler,
+  InviteRoleResolverService,
 } from './application';
 import {
   AuthRegistrationEventProcessor,
@@ -117,6 +118,7 @@ import { BullModule } from '@nestjs/bullmq';
   providers: [
     AuthGuard,
     AuthService,
+    InviteRoleResolverService,
     RegistrationGateway,
     ...Mappers,
     ...PortBindings,

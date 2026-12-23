@@ -8,17 +8,23 @@ export class GoogleOAuthState {
     public readonly codeVerifier: string,
     public readonly intent: GoogleOAuthIntent,
     public readonly returnPath: string,
+    public readonly inviteToken?: string,
+    public readonly inviteKind?: 'organization' | 'parent',
   ) {}
 
   static create(params: {
     codeVerifier: string;
     intent: GoogleOAuthIntent;
     returnPath: string;
+    inviteToken?: string;
+    inviteKind?: 'organization' | 'parent';
   }): GoogleOAuthState {
     return new GoogleOAuthState(
       params.codeVerifier,
       params.intent,
       params.returnPath,
+      params.inviteToken,
+      params.inviteKind,
     );
   }
 
@@ -37,6 +43,15 @@ export class GoogleOAuthState {
         codeVerifier: parsed.codeVerifier,
         intent: parsed.intent,
         returnPath: parsed.returnPath,
+        inviteToken:
+          typeof parsed.inviteToken === 'string'
+            ? parsed.inviteToken
+            : undefined,
+        inviteKind:
+          parsed.inviteKind === 'organization' ||
+          parsed.inviteKind === 'parent'
+            ? parsed.inviteKind
+            : undefined,
       });
     } catch {
       return null;
@@ -48,6 +63,8 @@ export class GoogleOAuthState {
       codeVerifier: this.codeVerifier,
       intent: this.intent,
       returnPath: this.returnPath,
+      ...(this.inviteToken ? { inviteToken: this.inviteToken } : {}),
+      ...(this.inviteKind ? { inviteKind: this.inviteKind } : {}),
     });
   }
 }
