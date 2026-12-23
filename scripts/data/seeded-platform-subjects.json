@@ -1,450 +1,450 @@
 {
-  "generatedAt": "2026-12-19T23:18:06.083Z",
+  "generatedAt": "2026-12-23T22:04:09.446Z",
   "count": 64,
   "byShortCode": {
     "MAT": {
-      "id": "01a28e1d-806c-74b3-9131-b98f423078f1",
+      "id": "01a2a4e5-fcd9-71a6-8dce-8da2d488be3f",
       "shortCode": "MAT",
       "slug": "mathematics",
       "name": "Mathematics",
       "category": "Mathematics & Quantitative"
     },
     "AMAT": {
-      "id": "01a29096-3230-72fa-87e5-6b12ad14f78a",
+      "id": "01a2a4ee-aab0-73a1-94ec-c4c3c5944ff7",
       "shortCode": "AMAT",
       "slug": "further-mathematics",
       "name": "Further & Additional Mathematics",
       "category": "Mathematics & Quantitative"
     },
     "STAT": {
-      "id": "01a29096-32d0-76a8-9dbf-ee05d1c86426",
+      "id": "01a2a4ee-ab86-7085-b5e1-540878ad342f",
       "shortCode": "STAT",
       "slug": "statistics-and-probability",
       "name": "Statistics & Probability",
       "category": "Mathematics & Quantitative"
     },
     "CALC": {
-      "id": "01a29096-3370-741f-aa81-f5b9522d33dc",
+      "id": "01a2a4ee-ac5f-7198-ba2d-376b503ba448",
       "shortCode": "CALC",
       "slug": "calculus",
       "name": "Calculus & Mathematical Analysis",
       "category": "Mathematics & Quantitative"
     },
     "ALGE": {
-      "id": "01a29096-3425-719f-85fd-3f16bc09149c",
+      "id": "01a2a4ee-ad4e-7726-bd35-4f1e12461d5f",
       "shortCode": "ALGE",
       "slug": "linear-and-abstract-algebra",
       "name": "Linear & Abstract Algebra",
       "category": "Mathematics & Quantitative"
     },
     "GEOM": {
-      "id": "01a29096-364a-769f-8569-dd26a49584be",
+      "id": "01a2a4ee-ae98-74f1-8b0a-da315d058d5b",
       "shortCode": "GEOM",
       "slug": "geometry-and-trigonometry",
       "name": "Geometry & Trigonometry",
       "category": "Mathematics & Quantitative"
     },
     "ACTU": {
-      "id": "01a29096-36fe-7748-a0f3-9002ec4698c8",
+      "id": "01a2a4ee-aff7-7358-a60e-0d94829f7937",
       "shortCode": "ACTU",
       "slug": "financial-mathematics",
       "name": "Financial & Business Mathematics",
       "category": "Mathematics & Quantitative"
     },
     "PHY": {
-      "id": "01a29096-37a8-72e2-8d91-3b025cfdfa7e",
+      "id": "01a2a4ee-b0ab-77b5-a405-fafc62e985da",
       "shortCode": "PHY",
       "slug": "physics",
       "name": "Physics",
       "category": "Sciences"
     },
     "CHEM": {
-      "id": "01a29096-3849-72f2-a127-1b4fdd26ca4e",
+      "id": "01a2a4ee-b176-76ac-a14e-5e47ffd838ec",
       "shortCode": "CHEM",
       "slug": "chemistry",
       "name": "Chemistry",
       "category": "Sciences"
     },
     "BIO": {
-      "id": "01a29096-38f2-7554-a5ef-6545bdc98a67",
+      "id": "01a2a4ee-b243-7750-b4fb-2a8916836d21",
       "shortCode": "BIO",
       "slug": "biology",
       "name": "Biology",
       "category": "Sciences"
     },
     "GSCI": {
-      "id": "01a28e1d-80ad-7072-a0e6-086f05b80c38",
+      "id": "01a2a4e5-fd22-7125-bd34-c3641b1406e8",
       "shortCode": "GSCI",
       "slug": "general-science",
       "name": "General & Integrated Science",
       "category": "Sciences"
     },
     "EASC": {
-      "id": "01a29096-3a46-760f-a20c-0229272165d6",
+      "id": "01a2a4ee-b3c0-72c9-a024-46d44cc388fe",
       "shortCode": "EASC",
       "slug": "environmental-science",
       "name": "Earth & Environmental Science",
       "category": "Sciences"
     },
     "BIOC": {
-      "id": "01a29096-3baf-7283-ab08-080228f8a8a0",
+      "id": "01a2a4ee-b483-7738-b6f5-7d526ebbafc7",
       "shortCode": "BIOC",
       "slug": "biochemistry",
       "name": "Biochemistry & Molecular Biology",
       "category": "Sciences"
     },
     "ASTR": {
-      "id": "01a29096-3c62-7255-af83-a43fa96d2d42",
+      "id": "01a2a4ee-b58f-70ec-a42d-658433ff5fba",
       "shortCode": "ASTR",
       "slug": "astronomy-and-astrophysics",
       "name": "Astronomy & Astrophysics",
       "category": "Sciences"
     },
     "CSC": {
-      "id": "01a29096-3d16-74fb-8a50-2c4a76e16269",
+      "id": "01a2a4ee-b668-7652-a0fa-9a87f95a59ec",
       "shortCode": "CSC",
       "slug": "computer-science",
       "name": "Computer Science",
       "category": "Computing & Programming"
     },
     "PYT": {
-      "id": "01a29096-3dc0-727b-8976-717ccfa3e314",
+      "id": "01a2a4ee-b71b-7053-8626-f2809a39022a",
       "shortCode": "PYT",
       "slug": "python-programming",
       "name": "Python Programming",
       "category": "Computing & Programming"
     },
     "WEB": {
-      "id": "01a29096-3ff0-74d0-b9fd-3dc6ed959dd1",
+      "id": "01a2a4ee-b7d0-74c6-a588-0d69077cb9d2",
       "shortCode": "WEB",
       "slug": "web-development",
       "name": "Web Development",
       "category": "Computing & Programming"
     },
     "HTML": {
-      "id": "01a29096-40b9-7499-8987-28c2cdd9344a",
+      "id": "01a2a4ee-b884-7232-b32b-bd9124e61b68",
       "shortCode": "HTML",
       "slug": "html-and-web-structure",
       "name": "HTML5 & Web Semantics",
       "category": "Computing & Programming"
     },
     "CSS": {
-      "id": "01a29096-416c-7175-a9ae-835e5cc9a3ed",
+      "id": "01a2a4ee-b965-756c-b159-32f29b071559",
       "shortCode": "CSS",
       "slug": "css-and-ui-styling",
       "name": "CSS & Modern UI Styling",
       "category": "Computing & Programming"
     },
     "JS": {
-      "id": "01a29096-4224-7078-9a90-6cec45d1d046",
+      "id": "01a2a4ee-ba56-736b-b478-bb939e1090a1",
       "shortCode": "JS",
       "slug": "javascript-programming",
       "name": "JavaScript",
       "category": "Computing & Programming"
     },
     "TS": {
-      "id": "01a29096-42ca-73c0-a533-c6f50ffa03d8",
+      "id": "01a2a4ee-bb0e-77b2-a47d-88593a6aa4b0",
       "shortCode": "TS",
       "slug": "typescript-programming",
       "name": "TypeScript",
       "category": "Computing & Programming"
     },
     "CPP": {
-      "id": "01a29096-4377-77ee-ba54-8ca9731cf6b0",
+      "id": "01a2a4ee-bbd8-7696-aacb-2face7dc7e75",
       "shortCode": "CPP",
       "slug": "cpp-programming",
       "name": "C++ Programming",
       "category": "Computing & Programming"
     },
     "C": {
-      "id": "01a29096-441e-7209-8838-42cfb94dc250",
+      "id": "01a2a4ee-bc9a-7636-bf5b-3d375168e269",
       "shortCode": "C",
       "slug": "c-programming",
       "name": "C Programming",
       "category": "Computing & Programming"
     },
     "CSH": {
-      "id": "01a29096-44c8-70f7-bc3c-1c570fe48d05",
+      "id": "01a2a4ee-bd70-771c-9ebb-6a154d1f971a",
       "shortCode": "CSH",
       "slug": "csharp-programming",
       "name": "C# & .NET Programming",
       "category": "Computing & Programming"
     },
     "JAV": {
-      "id": "01a29096-46e5-76e7-b2c1-0b27fdf82f14",
+      "id": "01a2a4ee-be2e-7324-a101-1a78eb451f41",
       "shortCode": "JAV",
       "slug": "java-programming",
       "name": "Java Programming",
       "category": "Computing & Programming"
     },
     "SQL": {
-      "id": "01a29096-478e-75d4-bd21-e55e8c384cd2",
+      "id": "01a2a4ee-bee7-747e-b98f-0244a7c653d6",
       "shortCode": "SQL",
       "slug": "databases-and-sql",
       "name": "Databases & SQL",
       "category": "Computing & Programming"
     },
     "DSA": {
-      "id": "01a29096-4839-7358-a229-66414ac530f0",
+      "id": "01a2a4ee-bfa9-74e8-ae60-1a77dc0676e0",
       "shortCode": "DSA",
       "slug": "data-structures-and-algorithms",
       "name": "Data Structures & Algorithms",
       "category": "Computing & Programming"
     },
     "DAT": {
-      "id": "01a29096-48e2-730f-80cc-3f207099893c",
+      "id": "01a2a4ee-c07c-705c-a327-7c75175b6fa1",
       "shortCode": "DAT",
       "slug": "data-science-and-machine-learning",
       "name": "Data Science & Machine Learning",
       "category": "Computing & Programming"
     },
     "MOB": {
-      "id": "01a29096-498c-7229-9700-916629580525",
+      "id": "01a2a4ee-c136-72e3-a5f3-b749e41cdd37",
       "shortCode": "MOB",
       "slug": "mobile-app-development",
       "name": "Mobile App Development",
       "category": "Computing & Programming"
     },
     "ROB": {
-      "id": "01a29096-4a40-7280-98ee-175ef7560374",
+      "id": "01a2a4ee-c20c-7354-95a2-5b3eaeccf9ad",
       "shortCode": "ROB",
       "slug": "robotics-and-embedded-systems",
       "name": "Robotics & Embedded Systems",
       "category": "Computing & Programming"
     },
     "CYB": {
-      "id": "01a29096-4aea-7040-a330-9f336b8f39cf",
+      "id": "01a2a4ee-c2d5-76cf-80d1-f745a40b4856",
       "shortCode": "CYB",
       "slug": "cybersecurity-and-networking",
       "name": "Cybersecurity & Networking",
       "category": "Computing & Programming"
     },
     "ENG": {
-      "id": "01a29096-4bd2-735b-b302-59bc7d0b06a8",
+      "id": "01a2a4ee-c39a-75f9-b490-bfb4ef2b4b1c",
       "shortCode": "ENG",
       "slug": "english-language",
       "name": "English Language",
       "category": "Languages & Literature"
     },
     "LIT": {
-      "id": "01a29096-4c8f-75a9-ba0f-521a7da7f02c",
+      "id": "01a2a4ee-c469-74c0-9609-6b59128f531b",
       "shortCode": "LIT",
       "slug": "literature-in-english",
       "name": "Literature in English",
       "category": "Languages & Literature"
     },
     "ESL": {
-      "id": "01a29096-4d3a-732a-9e8f-287db317e92b",
+      "id": "01a2a4ee-c524-75d6-832e-8238d8f5608f",
       "shortCode": "ESL",
       "slug": "esl-english-fluency",
       "name": "English as a Second Language (ESL)",
       "category": "Languages & Literature"
     },
     "WRIT": {
-      "id": "01a29096-4de2-72db-bc9d-c0cac8f999dd",
+      "id": "01a2a4ee-c5e0-705d-9d9e-22301746c6b2",
       "shortCode": "WRIT",
       "slug": "creative-and-academic-writing",
       "name": "Creative & Academic Writing",
       "category": "Languages & Literature"
     },
     "FRE": {
-      "id": "01a29096-4e8c-71af-99a4-5b87c6fee602",
+      "id": "01a2a4ee-c6fc-738b-9aa8-3900c31007e3",
       "shortCode": "FRE",
       "slug": "french",
       "name": "French",
       "category": "Languages & Literature"
     },
     "SPA": {
-      "id": "01a29096-4f37-757c-83a9-6688e00cec4e",
+      "id": "01a2a4ee-c7d4-73ff-afbb-ff7bd7bab275",
       "shortCode": "SPA",
       "slug": "spanish",
       "name": "Spanish",
       "category": "Languages & Literature"
     },
     "GER": {
-      "id": "01a29096-4fd6-70da-9ca4-68ea80b8fb05",
+      "id": "01a2a4ee-c8a5-7633-b570-44f8c46f5cc5",
       "shortCode": "GER",
       "slug": "german",
       "name": "German",
       "category": "Languages & Literature"
     },
     "ARA": {
-      "id": "01a29096-5080-75f3-aea3-cae44d5de051",
+      "id": "01a2a4ee-c978-7085-b021-cb7d5cecf3ef",
       "shortCode": "ARA",
       "slug": "arabic",
       "name": "Arabic",
       "category": "Languages & Literature"
     },
     "CHI": {
-      "id": "01a29096-512a-71c0-8db1-a1dc2229204a",
+      "id": "01a2a4ee-ca55-736e-97fe-5dd77121134f",
       "shortCode": "CHI",
       "slug": "mandarin-chinese",
       "name": "Mandarin Chinese",
       "category": "Languages & Literature"
     },
     "YOR": {
-      "id": "01a29096-51d5-77fb-94a9-65489ea5baef",
+      "id": "01a2a4ee-cb1c-76f8-bf16-ca3508731c55",
       "shortCode": "YOR",
       "slug": "yoruba",
       "name": "Yoruba",
       "category": "Languages & Literature"
     },
     "IGB": {
-      "id": "01a29096-5288-70dd-9b15-879c784c3d9f",
+      "id": "01a2a4ee-cbd0-73bf-80a0-0ed1075022fc",
       "shortCode": "IGB",
       "slug": "igbo",
       "name": "Igbo",
       "category": "Languages & Literature"
     },
     "HAU": {
-      "id": "01a29096-5332-740f-b6a7-fbb83b8be0f3",
+      "id": "01a2a4ee-cc97-75fd-8e03-dff3e5f384cd",
       "shortCode": "HAU",
       "slug": "hausa",
       "name": "Hausa",
       "category": "Languages & Literature"
     },
     "HIS": {
-      "id": "01a29096-53e7-7370-9d7f-1470e6a64134",
+      "id": "01a2a4ee-cd57-71c6-8b3c-53bf5bcd551b",
       "shortCode": "HIS",
       "slug": "history",
       "name": "History",
       "category": "Humanities & Social Sciences"
     },
     "GEO": {
-      "id": "01a29096-54b8-735d-aa14-82f95334b4f9",
+      "id": "01a2a4ee-ce1f-72b1-a5af-ed174f19b07a",
       "shortCode": "GEO",
       "slug": "geography",
       "name": "Geography",
       "category": "Humanities & Social Sciences"
     },
     "GOV": {
-      "id": "01a29096-55ee-77c6-965d-a85931f05d09",
+      "id": "01a2a4ee-ced4-72ff-8631-27d66eeb7607",
       "shortCode": "GOV",
       "slug": "government-and-politics",
       "name": "Government & Political Science",
       "category": "Humanities & Social Sciences"
     },
     "CVE": {
-      "id": "01a29096-5698-76f2-a9f0-bd614b4b35a5",
+      "id": "01a2a4ee-cf86-7630-8db5-2ad5de4a3c37",
       "shortCode": "CVE",
       "slug": "civic-education",
       "name": "Civic Education",
       "category": "Humanities & Social Sciences"
     },
     "CRS": {
-      "id": "01a29096-573a-70dd-adfd-14e977705955",
+      "id": "01a2a4ee-d1c0-701f-a004-7279354279cc",
       "shortCode": "CRS",
       "slug": "christian-religious-studies",
       "name": "Christian Religious Studies",
       "category": "Humanities & Social Sciences"
     },
     "IRS": {
-      "id": "01a29096-595e-7016-9555-ecfa751ec70d",
+      "id": "01a2a4ee-d291-7280-8af8-23dd6a1f0d1a",
       "shortCode": "IRS",
       "slug": "islamic-religious-studies",
       "name": "Islamic Religious Studies",
       "category": "Humanities & Social Sciences"
     },
     "PSY": {
-      "id": "01a29096-5a09-74a2-b84c-9c91103b43fb",
+      "id": "01a2a4ee-d388-7385-8f9f-c7258143fc81",
       "shortCode": "PSY",
       "slug": "psychology",
       "name": "Psychology",
       "category": "Humanities & Social Sciences"
     },
     "SOC": {
-      "id": "01a29096-5ab3-73d9-8f1f-31ef3a12833e",
+      "id": "01a2a4ee-d460-76c3-8d02-028d0bca8226",
       "shortCode": "SOC",
       "slug": "sociology",
       "name": "Sociology",
       "category": "Humanities & Social Sciences"
     },
     "PHL": {
-      "id": "01a29096-5b69-7630-ac49-deaf4546c082",
+      "id": "01a2a4ee-d5f8-7514-8fc5-b8335255bedb",
       "shortCode": "PHL",
       "slug": "philosophy-and-logic",
       "name": "Philosophy & Critical Thinking",
       "category": "Humanities & Social Sciences"
     },
     "ECO": {
-      "id": "01a29096-5c12-743d-b676-1eead65321b2",
+      "id": "01a2a4ee-d72e-74bf-a2a9-0f25c8513e10",
       "shortCode": "ECO",
       "slug": "economics",
       "name": "Economics",
       "category": "Business & Economics"
     },
     "ACC": {
-      "id": "01a29096-5cc8-7552-b013-6347807d897c",
+      "id": "01a2a4ee-d846-75f5-92a2-210f1655f630",
       "shortCode": "ACC",
       "slug": "financial-accounting",
       "name": "Financial Accounting",
       "category": "Business & Economics"
     },
     "BUS": {
-      "id": "01a29096-5d7d-72ba-a33f-224d4ebd5294",
+      "id": "01a2a4ee-d907-7030-89aa-13da09962185",
       "shortCode": "BUS",
       "slug": "business-studies",
       "name": "Business Studies & Management",
       "category": "Business & Economics"
     },
     "COM": {
-      "id": "01a29096-5ea6-746a-9eee-28315792da24",
+      "id": "01a2a4ee-d9ce-7091-ae81-74fb1b8238d3",
       "shortCode": "COM",
       "slug": "commerce",
       "name": "Commerce",
       "category": "Business & Economics"
     },
     "ENT": {
-      "id": "01a29096-60a3-701a-912f-d04d628f6174",
+      "id": "01a2a4ee-da8e-72a1-824d-98f53ba7bb28",
       "shortCode": "ENT",
       "slug": "entrepreneurship-and-finance",
       "name": "Entrepreneurship & Financial Literacy",
       "category": "Business & Economics"
     },
     "AGR": {
-      "id": "01a29096-6171-7574-baed-3f36832e9fa4",
+      "id": "01a2a4ee-db5c-74fa-9022-9c400deaa515",
       "shortCode": "AGR",
       "slug": "agricultural-science",
       "name": "Agricultural Science",
       "category": "Applied Sciences & Arts"
     },
     "TDR": {
-      "id": "01a29096-628f-7311-90a0-19452690211c",
+      "id": "01a2a4ee-dc37-72e6-a7ce-57423810e8ad",
       "shortCode": "TDR",
       "slug": "technical-drawing-and-cad",
       "name": "Technical Drawing & CAD",
       "category": "Applied Sciences & Arts"
     },
     "HMN": {
-      "id": "01a29096-63a4-7463-87b1-aed5c4b25d60",
+      "id": "01a2a4ee-dd00-77fd-b5b4-b552cdd672d1",
       "shortCode": "HMN",
       "slug": "home-economics-and-nutrition",
       "name": "Home Economics & Nutrition",
       "category": "Applied Sciences & Arts"
     },
     "PHE": {
-      "id": "01a29096-6459-729b-a6a9-119dfad5c84a",
+      "id": "01a2a4ee-ddd1-7195-9cbc-b993a30b7920",
       "shortCode": "PHE",
       "slug": "physical-and-health-education",
       "name": "Physical & Health Education",
       "category": "Applied Sciences & Arts"
     },
     "ART": {
-      "id": "01a29096-6516-75ab-841a-96a5aef9a2d7",
+      "id": "01a2a4ee-ded5-75cc-9baa-06df81de2c2f",
       "shortCode": "ART",
       "slug": "art-and-visual-design",
       "name": "Art & Visual Design",
       "category": "Applied Sciences & Arts"
     },
     "MUS": {
-      "id": "01a29096-6682-727a-9418-973cbdafb97a",
+      "id": "01a2a4ee-e05b-76d6-842f-2f127327783b",
       "shortCode": "MUS",
       "slug": "music-theory-and-performance",
       "name": "Music Theory & Performance",
       "category": "Applied Sciences & Arts"
     },
     "PRI": {
-      "id": "01a29096-6732-7510-9dbc-e5338e186923",
+      "id": "01a2a4ee-e206-7482-9dc3-b79269e6d98c",
       "shortCode": "PRI",
       "slug": "primary-foundations",
       "name": "Primary Numeracy & Literacy",
@@ -453,7 +453,7 @@
   },
   "subjects": [
     {
-      "id": "01a28e1d-806c-74b3-9131-b98f423078f1",
+      "id": "01a2a4e5-fcd9-71a6-8dce-8da2d488be3f",
       "shortCode": "MAT",
       "slug": "mathematics",
       "name": "Mathematics",
@@ -463,7 +463,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-3230-72fa-87e5-6b12ad14f78a",
+      "id": "01a2a4ee-aab0-73a1-94ec-c4c3c5944ff7",
       "shortCode": "AMAT",
       "slug": "further-mathematics",
       "name": "Further & Additional Mathematics",
@@ -473,7 +473,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-32d0-76a8-9dbf-ee05d1c86426",
+      "id": "01a2a4ee-ab86-7085-b5e1-540878ad342f",
       "shortCode": "STAT",
       "slug": "statistics-and-probability",
       "name": "Statistics & Probability",
@@ -483,7 +483,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-3370-741f-aa81-f5b9522d33dc",
+      "id": "01a2a4ee-ac5f-7198-ba2d-376b503ba448",
       "shortCode": "CALC",
       "slug": "calculus",
       "name": "Calculus & Mathematical Analysis",
@@ -493,7 +493,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-3425-719f-85fd-3f16bc09149c",
+      "id": "01a2a4ee-ad4e-7726-bd35-4f1e12461d5f",
       "shortCode": "ALGE",
       "slug": "linear-and-abstract-algebra",
       "name": "Linear & Abstract Algebra",
@@ -503,7 +503,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-364a-769f-8569-dd26a49584be",
+      "id": "01a2a4ee-ae98-74f1-8b0a-da315d058d5b",
       "shortCode": "GEOM",
       "slug": "geometry-and-trigonometry",
       "name": "Geometry & Trigonometry",
@@ -513,7 +513,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-36fe-7748-a0f3-9002ec4698c8",
+      "id": "01a2a4ee-aff7-7358-a60e-0d94829f7937",
       "shortCode": "ACTU",
       "slug": "financial-mathematics",
       "name": "Financial & Business Mathematics",
@@ -523,7 +523,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-37a8-72e2-8d91-3b025cfdfa7e",
+      "id": "01a2a4ee-b0ab-77b5-a405-fafc62e985da",
       "shortCode": "PHY",
       "slug": "physics",
       "name": "Physics",
@@ -533,7 +533,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-3849-72f2-a127-1b4fdd26ca4e",
+      "id": "01a2a4ee-b176-76ac-a14e-5e47ffd838ec",
       "shortCode": "CHEM",
       "slug": "chemistry",
       "name": "Chemistry",
@@ -543,7 +543,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-38f2-7554-a5ef-6545bdc98a67",
+      "id": "01a2a4ee-b243-7750-b4fb-2a8916836d21",
       "shortCode": "BIO",
       "slug": "biology",
       "name": "Biology",
@@ -553,7 +553,7 @@
       "isActive": true
     },
     {
-      "id": "01a28e1d-80ad-7072-a0e6-086f05b80c38",
+      "id": "01a2a4e5-fd22-7125-bd34-c3641b1406e8",
       "shortCode": "GSCI",
       "slug": "general-science",
       "name": "General & Integrated Science",
@@ -563,7 +563,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-3a46-760f-a20c-0229272165d6",
+      "id": "01a2a4ee-b3c0-72c9-a024-46d44cc388fe",
       "shortCode": "EASC",
       "slug": "environmental-science",
       "name": "Earth & Environmental Science",
@@ -573,7 +573,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-3baf-7283-ab08-080228f8a8a0",
+      "id": "01a2a4ee-b483-7738-b6f5-7d526ebbafc7",
       "shortCode": "BIOC",
       "slug": "biochemistry",
       "name": "Biochemistry & Molecular Biology",
@@ -583,7 +583,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-3c62-7255-af83-a43fa96d2d42",
+      "id": "01a2a4ee-b58f-70ec-a42d-658433ff5fba",
       "shortCode": "ASTR",
       "slug": "astronomy-and-astrophysics",
       "name": "Astronomy & Astrophysics",
@@ -593,7 +593,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-3d16-74fb-8a50-2c4a76e16269",
+      "id": "01a2a4ee-b668-7652-a0fa-9a87f95a59ec",
       "shortCode": "CSC",
       "slug": "computer-science",
       "name": "Computer Science",
@@ -603,7 +603,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-3dc0-727b-8976-717ccfa3e314",
+      "id": "01a2a4ee-b71b-7053-8626-f2809a39022a",
       "shortCode": "PYT",
       "slug": "python-programming",
       "name": "Python Programming",
@@ -613,7 +613,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-3ff0-74d0-b9fd-3dc6ed959dd1",
+      "id": "01a2a4ee-b7d0-74c6-a588-0d69077cb9d2",
       "shortCode": "WEB",
       "slug": "web-development",
       "name": "Web Development",
@@ -623,7 +623,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-40b9-7499-8987-28c2cdd9344a",
+      "id": "01a2a4ee-b884-7232-b32b-bd9124e61b68",
       "shortCode": "HTML",
       "slug": "html-and-web-structure",
       "name": "HTML5 & Web Semantics",
@@ -633,7 +633,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-416c-7175-a9ae-835e5cc9a3ed",
+      "id": "01a2a4ee-b965-756c-b159-32f29b071559",
       "shortCode": "CSS",
       "slug": "css-and-ui-styling",
       "name": "CSS & Modern UI Styling",
@@ -643,7 +643,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-4224-7078-9a90-6cec45d1d046",
+      "id": "01a2a4ee-ba56-736b-b478-bb939e1090a1",
       "shortCode": "JS",
       "slug": "javascript-programming",
       "name": "JavaScript",
@@ -653,7 +653,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-42ca-73c0-a533-c6f50ffa03d8",
+      "id": "01a2a4ee-bb0e-77b2-a47d-88593a6aa4b0",
       "shortCode": "TS",
       "slug": "typescript-programming",
       "name": "TypeScript",
@@ -663,7 +663,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-4377-77ee-ba54-8ca9731cf6b0",
+      "id": "01a2a4ee-bbd8-7696-aacb-2face7dc7e75",
       "shortCode": "CPP",
       "slug": "cpp-programming",
       "name": "C++ Programming",
@@ -673,7 +673,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-441e-7209-8838-42cfb94dc250",
+      "id": "01a2a4ee-bc9a-7636-bf5b-3d375168e269",
       "shortCode": "C",
       "slug": "c-programming",
       "name": "C Programming",
@@ -683,7 +683,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-44c8-70f7-bc3c-1c570fe48d05",
+      "id": "01a2a4ee-bd70-771c-9ebb-6a154d1f971a",
       "shortCode": "CSH",
       "slug": "csharp-programming",
       "name": "C# & .NET Programming",
@@ -693,7 +693,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-46e5-76e7-b2c1-0b27fdf82f14",
+      "id": "01a2a4ee-be2e-7324-a101-1a78eb451f41",
       "shortCode": "JAV",
       "slug": "java-programming",
       "name": "Java Programming",
@@ -703,7 +703,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-478e-75d4-bd21-e55e8c384cd2",
+      "id": "01a2a4ee-bee7-747e-b98f-0244a7c653d6",
       "shortCode": "SQL",
       "slug": "databases-and-sql",
       "name": "Databases & SQL",
@@ -713,7 +713,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-4839-7358-a229-66414ac530f0",
+      "id": "01a2a4ee-bfa9-74e8-ae60-1a77dc0676e0",
       "shortCode": "DSA",
       "slug": "data-structures-and-algorithms",
       "name": "Data Structures & Algorithms",
@@ -723,7 +723,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-48e2-730f-80cc-3f207099893c",
+      "id": "01a2a4ee-c07c-705c-a327-7c75175b6fa1",
       "shortCode": "DAT",
       "slug": "data-science-and-machine-learning",
       "name": "Data Science & Machine Learning",
@@ -733,7 +733,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-498c-7229-9700-916629580525",
+      "id": "01a2a4ee-c136-72e3-a5f3-b749e41cdd37",
       "shortCode": "MOB",
       "slug": "mobile-app-development",
       "name": "Mobile App Development",
@@ -743,7 +743,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-4a40-7280-98ee-175ef7560374",
+      "id": "01a2a4ee-c20c-7354-95a2-5b3eaeccf9ad",
       "shortCode": "ROB",
       "slug": "robotics-and-embedded-systems",
       "name": "Robotics & Embedded Systems",
@@ -753,7 +753,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-4aea-7040-a330-9f336b8f39cf",
+      "id": "01a2a4ee-c2d5-76cf-80d1-f745a40b4856",
       "shortCode": "CYB",
       "slug": "cybersecurity-and-networking",
       "name": "Cybersecurity & Networking",
@@ -763,7 +763,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-4bd2-735b-b302-59bc7d0b06a8",
+      "id": "01a2a4ee-c39a-75f9-b490-bfb4ef2b4b1c",
       "shortCode": "ENG",
       "slug": "english-language",
       "name": "English Language",
@@ -773,7 +773,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-4c8f-75a9-ba0f-521a7da7f02c",
+      "id": "01a2a4ee-c469-74c0-9609-6b59128f531b",
       "shortCode": "LIT",
       "slug": "literature-in-english",
       "name": "Literature in English",
@@ -783,7 +783,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-4d3a-732a-9e8f-287db317e92b",
+      "id": "01a2a4ee-c524-75d6-832e-8238d8f5608f",
       "shortCode": "ESL",
       "slug": "esl-english-fluency",
       "name": "English as a Second Language (ESL)",
@@ -793,7 +793,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-4de2-72db-bc9d-c0cac8f999dd",
+      "id": "01a2a4ee-c5e0-705d-9d9e-22301746c6b2",
       "shortCode": "WRIT",
       "slug": "creative-and-academic-writing",
       "name": "Creative & Academic Writing",
@@ -803,7 +803,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-4e8c-71af-99a4-5b87c6fee602",
+      "id": "01a2a4ee-c6fc-738b-9aa8-3900c31007e3",
       "shortCode": "FRE",
       "slug": "french",
       "name": "French",
@@ -813,7 +813,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-4f37-757c-83a9-6688e00cec4e",
+      "id": "01a2a4ee-c7d4-73ff-afbb-ff7bd7bab275",
       "shortCode": "SPA",
       "slug": "spanish",
       "name": "Spanish",
@@ -823,7 +823,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-4fd6-70da-9ca4-68ea80b8fb05",
+      "id": "01a2a4ee-c8a5-7633-b570-44f8c46f5cc5",
       "shortCode": "GER",
       "slug": "german",
       "name": "German",
@@ -833,7 +833,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-5080-75f3-aea3-cae44d5de051",
+      "id": "01a2a4ee-c978-7085-b021-cb7d5cecf3ef",
       "shortCode": "ARA",
       "slug": "arabic",
       "name": "Arabic",
@@ -843,7 +843,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-512a-71c0-8db1-a1dc2229204a",
+      "id": "01a2a4ee-ca55-736e-97fe-5dd77121134f",
       "shortCode": "CHI",
       "slug": "mandarin-chinese",
       "name": "Mandarin Chinese",
@@ -853,7 +853,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-51d5-77fb-94a9-65489ea5baef",
+      "id": "01a2a4ee-cb1c-76f8-bf16-ca3508731c55",
       "shortCode": "YOR",
       "slug": "yoruba",
       "name": "Yoruba",
@@ -863,7 +863,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-5288-70dd-9b15-879c784c3d9f",
+      "id": "01a2a4ee-cbd0-73bf-80a0-0ed1075022fc",
       "shortCode": "IGB",
       "slug": "igbo",
       "name": "Igbo",
@@ -873,7 +873,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-5332-740f-b6a7-fbb83b8be0f3",
+      "id": "01a2a4ee-cc97-75fd-8e03-dff3e5f384cd",
       "shortCode": "HAU",
       "slug": "hausa",
       "name": "Hausa",
@@ -883,7 +883,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-53e7-7370-9d7f-1470e6a64134",
+      "id": "01a2a4ee-cd57-71c6-8b3c-53bf5bcd551b",
       "shortCode": "HIS",
       "slug": "history",
       "name": "History",
@@ -893,7 +893,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-54b8-735d-aa14-82f95334b4f9",
+      "id": "01a2a4ee-ce1f-72b1-a5af-ed174f19b07a",
       "shortCode": "GEO",
       "slug": "geography",
       "name": "Geography",
@@ -903,7 +903,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-55ee-77c6-965d-a85931f05d09",
+      "id": "01a2a4ee-ced4-72ff-8631-27d66eeb7607",
       "shortCode": "GOV",
       "slug": "government-and-politics",
       "name": "Government & Political Science",
@@ -913,7 +913,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-5698-76f2-a9f0-bd614b4b35a5",
+      "id": "01a2a4ee-cf86-7630-8db5-2ad5de4a3c37",
       "shortCode": "CVE",
       "slug": "civic-education",
       "name": "Civic Education",
@@ -923,7 +923,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-573a-70dd-adfd-14e977705955",
+      "id": "01a2a4ee-d1c0-701f-a004-7279354279cc",
       "shortCode": "CRS",
       "slug": "christian-religious-studies",
       "name": "Christian Religious Studies",
@@ -933,7 +933,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-595e-7016-9555-ecfa751ec70d",
+      "id": "01a2a4ee-d291-7280-8af8-23dd6a1f0d1a",
       "shortCode": "IRS",
       "slug": "islamic-religious-studies",
       "name": "Islamic Religious Studies",
@@ -943,7 +943,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-5a09-74a2-b84c-9c91103b43fb",
+      "id": "01a2a4ee-d388-7385-8f9f-c7258143fc81",
       "shortCode": "PSY",
       "slug": "psychology",
       "name": "Psychology",
@@ -953,7 +953,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-5ab3-73d9-8f1f-31ef3a12833e",
+      "id": "01a2a4ee-d460-76c3-8d02-028d0bca8226",
       "shortCode": "SOC",
       "slug": "sociology",
       "name": "Sociology",
@@ -963,7 +963,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-5b69-7630-ac49-deaf4546c082",
+      "id": "01a2a4ee-d5f8-7514-8fc5-b8335255bedb",
       "shortCode": "PHL",
       "slug": "philosophy-and-logic",
       "name": "Philosophy & Critical Thinking",
@@ -973,7 +973,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-5c12-743d-b676-1eead65321b2",
+      "id": "01a2a4ee-d72e-74bf-a2a9-0f25c8513e10",
       "shortCode": "ECO",
       "slug": "economics",
       "name": "Economics",
@@ -983,7 +983,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-5cc8-7552-b013-6347807d897c",
+      "id": "01a2a4ee-d846-75f5-92a2-210f1655f630",
       "shortCode": "ACC",
       "slug": "financial-accounting",
       "name": "Financial Accounting",
@@ -993,7 +993,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-5d7d-72ba-a33f-224d4ebd5294",
+      "id": "01a2a4ee-d907-7030-89aa-13da09962185",
       "shortCode": "BUS",
       "slug": "business-studies",
       "name": "Business Studies & Management",
@@ -1003,7 +1003,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-5ea6-746a-9eee-28315792da24",
+      "id": "01a2a4ee-d9ce-7091-ae81-74fb1b8238d3",
       "shortCode": "COM",
       "slug": "commerce",
       "name": "Commerce",
@@ -1013,7 +1013,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-60a3-701a-912f-d04d628f6174",
+      "id": "01a2a4ee-da8e-72a1-824d-98f53ba7bb28",
       "shortCode": "ENT",
       "slug": "entrepreneurship-and-finance",
       "name": "Entrepreneurship & Financial Literacy",
@@ -1023,7 +1023,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-6171-7574-baed-3f36832e9fa4",
+      "id": "01a2a4ee-db5c-74fa-9022-9c400deaa515",
       "shortCode": "AGR",
       "slug": "agricultural-science",
       "name": "Agricultural Science",
@@ -1033,7 +1033,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-628f-7311-90a0-19452690211c",
+      "id": "01a2a4ee-dc37-72e6-a7ce-57423810e8ad",
       "shortCode": "TDR",
       "slug": "technical-drawing-and-cad",
       "name": "Technical Drawing & CAD",
@@ -1043,7 +1043,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-63a4-7463-87b1-aed5c4b25d60",
+      "id": "01a2a4ee-dd00-77fd-b5b4-b552cdd672d1",
       "shortCode": "HMN",
       "slug": "home-economics-and-nutrition",
       "name": "Home Economics & Nutrition",
@@ -1053,7 +1053,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-6459-729b-a6a9-119dfad5c84a",
+      "id": "01a2a4ee-ddd1-7195-9cbc-b993a30b7920",
       "shortCode": "PHE",
       "slug": "physical-and-health-education",
       "name": "Physical & Health Education",
@@ -1063,7 +1063,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-6516-75ab-841a-96a5aef9a2d7",
+      "id": "01a2a4ee-ded5-75cc-9baa-06df81de2c2f",
       "shortCode": "ART",
       "slug": "art-and-visual-design",
       "name": "Art & Visual Design",
@@ -1073,7 +1073,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-6682-727a-9418-973cbdafb97a",
+      "id": "01a2a4ee-e05b-76d6-842f-2f127327783b",
       "shortCode": "MUS",
       "slug": "music-theory-and-performance",
       "name": "Music Theory & Performance",
@@ -1083,7 +1083,7 @@
       "isActive": true
     },
     {
-      "id": "01a29096-6732-7510-9dbc-e5338e186923",
+      "id": "01a2a4ee-e206-7482-9dc3-b79269e6d98c",
       "shortCode": "PRI",
       "slug": "primary-foundations",
       "name": "Primary Numeracy & Literacy",
