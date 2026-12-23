@@ -127,6 +127,52 @@ export class DispatchNotificationHandler
           break;
         }
 
+        case 'OrganizationInvitationSentEvent': {
+          const recipientEmail =
+            typeof data.inviteeEmail === 'string'
+              ? data.inviteeEmail
+              : typeof data.email === 'string'
+                ? data.email
+                : null;
+          if (recipientEmail) {
+            const frontendUrl = (
+              process.env['FRONTEND_APP_URL'] ||
+              process.env['FRONTEND_URL'] ||
+              process.env['APP_URL'] ||
+              'https://app.eduvia.name.ng'
+            ).replace(/\/+$/, '');
+            const inviteUrl = data.rawToken
+              ? `${frontendUrl}/invite/organization/${encodeURIComponent(String(data.rawToken))}`
+              : frontendUrl;
+            const orgName = String(data.orgName ?? 'an academy on Eduvia');
+            const roleLabel =
+              data.role === 'TeachingAssistant'
+                ? 'Teaching Assistant'
+                : String(data.role ?? 'Member');
+            const expiresDate = data.expiresAt
+              ? new Date(data.expiresAt).toLocaleDateString('en-US', {
+                  year: 'numeric',
+                  month: 'short',
+                  day: 'numeric',
+                })
+              : '';
+
+            await this.emailPort.sendEmail({
+              to: recipientEmail,
+              subject: `You're invited to join ${orgName} on Eduvia`,
+              template: 'org-member-invite',
+              context: {
+                orgName,
+                inviterName: data.inviterName,
+                role: roleLabel,
+                inviteUrl,
+                expiresDate,
+              },
+            });
+          }
+          break;
+        }
+
         default:
           this.logger.debug(`Unhandled dispatch notification event type: ${payload.type}`);
       }

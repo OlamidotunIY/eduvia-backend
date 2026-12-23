@@ -8,6 +8,7 @@ import {
   LessonReportSubmittedEvent,
   LessonScheduledEvent,
   NotificationCreatedEvent,
+  OrganizationInvitationSentEvent,
   ReportAiDraftReadyEvent,
   SubscriptionPaymentFailedEvent,
   TeacherApplicationOutcomeNotificationRequestedEvent,
@@ -56,6 +57,7 @@ export class NotificationEventProcessor extends WorkerHost {
       case AuthVerificationCreatedEvent.eventName:
       case TeacherApplicationReceivedEvent.eventName:
       case TeacherApplicationOutcomeNotificationRequestedEvent.eventName:
+      case OrganizationInvitationSentEvent.eventName:
       case LessonReportSubmittedEvent.eventName:
       case ReportAiDraftReadyEvent.eventName:
       case LessonScheduledEvent.eventName:

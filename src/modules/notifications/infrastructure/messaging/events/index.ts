@@ -1,4 +1,5 @@
 export * from './notification-created.event';
+export * from './org-invitation-sent.event';
 export * from './auth-verification-created.event';
 export * from './teacher-application-received.event';
 export * from './teacher-application-outcome-notification-requested.event';

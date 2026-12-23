@@ -17,6 +17,7 @@ const OUTBOX_EVENT_ROUTES = new Map<string, string | readonly string[]>([
   ['TeacherApplicationRejectedEvent', 'org-events'],
   ['TeacherApplicationOutcomeNotificationRequestedEvent', 'notification-events'],
   ['OrganizationInvitationAcceptedEvent', 'org-events'],
+  ['OrganizationInvitationSentEvent', 'notification-events'],
   ['InitialActiveOrganizationRequestedEvent', 'user-events'],
   ['UserActiveOrganizationChangedEvent', 'user-events'],
   ['ClassroomCreatedEvent', ['classroom-events', 'messaging-events']],
