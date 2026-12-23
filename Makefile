@@ -36,7 +36,7 @@ TLS_KEY ?= infrastructure/tls/api.eduvia.name.ng.key
 LOG_TAIL ?= 200
 
 .PHONY: start stop deploy-stack build-image build-backup-image prune-runtime-images \
-        backup-db restore-db seed snapshot-ebs sync-dns configure-cloudflare configure-tls \
+        backup-db restore-db reset-db seed snapshot-ebs sync-dns configure-cloudflare configure-tls \
         status state ip pods ssh mysql-tunnel \
         logs logs-ai logs-mysql logs-redis logs-es logs-elasticsearch \
         logs-cron logs-backup logs-prometheus logs-tempo logs-grafana \
@@ -64,6 +64,7 @@ endif
 # 2. Deploy/update manifests, secrets, S3 backup CronJob, and Eduvia backend image
 deploy-stack:
 	$(if $(wildcard $(DEPLOY_ENV_FILE)),,$(error Missing deployment environment file: $(DEPLOY_ENV_FILE)))
+	$(call require_vm_ip)
 	@echo "=> Waiting for Docker and K3s on $(VM_IP)..."
 	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "while ! command -v docker >/dev/null 2>&1; do echo 'Waiting for Docker...'; sleep 5; done; while ! command -v k3s >/dev/null 2>&1; do echo 'Waiting for K3s...'; sleep 5; done; while ! sudo k3s kubectl get node >/dev/null 2>&1; do echo 'Waiting for Kubernetes to be ready...'; sleep 5; done; echo 'Infrastructure is Ready!'"
 ifneq ($(wildcard $(CLOUDFLARE_ENV)),)
@@ -124,13 +125,29 @@ endif
 
 # Trigger an immediate verified backup to S3 using the cluster CronJob
 backup-db:
+	$(call require_vm_ip)
 	@echo "=> Triggering verified MySQL -> S3 backup job..."
 	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && kubectl delete job manual-backup --ignore-not-found && kubectl create job --from=cronjob/mysql-s3-backup manual-backup && kubectl wait --for=condition=complete job/manual-backup --timeout=180s && kubectl logs job/manual-backup && kubectl delete job manual-backup --ignore-not-found"
 
 # Restore MySQL directly from S3 (override RESTORE_KEY=history/eduvia-YYYYMMDD-HHMMSS.sql.gz if needed)
 restore-db:
+	$(call require_vm_ip)
 	@echo "=> Restoring MySQL from s3://.../$(RESTORE_KEY)..."
 	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && . /etc/eduvia/aws.env && kubectl delete pod manual-restore --ignore-not-found && kubectl run manual-restore --rm --attach --restart=Never --image=eduvia/db-backup:latest --image-pull-policy=IfNotPresent --env=BACKUP_BUCKET=$$BACKUP_BUCKET --env=AWS_REGION=$$AWS_REGION --env=RESTORE_KEY=$(RESTORE_KEY) --env=RESTORE_IF_EMPTY_ONLY=false --command -- /usr/local/bin/restore-mysql.sh"
+
+# Reset pre-launch MySQL database cleanly (drops tables, clears stale S3 backup, applies single 0_init migration, re-seeds)
+reset-db:
+	$(call require_vm_ip)
+	@echo "=> Dropping and recreating MySQL database 'eduvia' on $(VM_IP)..."
+	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && POD=$$(kubectl get pod -l app=mysql -o jsonpath='{.items[0].metadata.name}') && kubectl exec $$POD -- mysql -uroot -proot -e 'DROP DATABASE IF EXISTS eduvia; CREATE DATABASE eduvia CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;'"
+	@echo "=> Clearing stale S3 database backups so auto-restore does not replay old schemas..."
+	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && . /etc/eduvia/aws.env && kubectl delete pod clear-s3-backups --ignore-not-found && kubectl run clear-s3-backups --rm --attach --restart=Never --image=eduvia/db-backup:latest --image-pull-policy=IfNotPresent --env=BACKUP_BUCKET=$$BACKUP_BUCKET --env=AWS_REGION=$$AWS_REGION --command -- sh -c 'aws s3 rm s3://'\"$$BACKUP_BUCKET\"'/latest.sql.gz --region '\"$$AWS_REGION\"' || true; aws s3 rm s3://'\"$$BACKUP_BUCKET\"'/history --recursive --region '\"$$AWS_REGION\"' || true'"
+	@echo "=> Rolling out eduvia-app to apply clean Prisma schema from 0_init..."
+	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && kubectl rollout restart deployment/eduvia-app && kubectl rollout status deployment/eduvia-app --timeout=180s"
+	$(RUN_MAKE) seed
+	@echo "=> Taking fresh baseline S3 backup..."
+	$(RUN_MAKE) backup-db
+	@echo "=> Database reset, migrated, seeded, and backed up cleanly!"
 
 # Create an EBS snapshot of the 40 GB disk (keeps 3 latest snapshots)
 snapshot-ebs:
@@ -160,7 +177,12 @@ configure-tls:
 	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && kubectl create secret tls eduvia-api-tls --cert=/tmp/api.eduvia.name.ng.pem --key=/tmp/api.eduvia.name.ng.key --dry-run=client -o yaml | kubectl apply -f - && rm -f /tmp/api.eduvia.name.ng.pem /tmp/api.eduvia.name.ng.key"
 
 define tail_app_logs
+	$(call require_vm_ip)
 	$(SSH) $(SSH_OPTIONS) -t -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && POD=$$(kubectl get pods -l app=$(1) --sort-by=.metadata.creationTimestamp -o name | tail -n 1) && if [ -z \"$$POD\" ]; then echo 'No pod found for app=$(1).'; exit 1; fi && echo \"Following $$POD\" && kubectl logs \"$$POD\" --all-containers=true --prefix=true --tail=$(LOG_TAIL) --follow"
+endef
+
+define require_vm_ip
+	$(if $(strip $(VM_IP)),,$(error EC2 instance has no active public IP (it is stopped or not provisioned). Run 'make start' first))
 endef
 
 status:
@@ -189,9 +211,11 @@ else
 endif
 
 pods:
+	$(call require_vm_ip)
 	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && kubectl get pods,cronjobs,jobs -o wide"
 
 ssh:
+	$(call require_vm_ip)
 	@echo "=> Connecting to EC2 $(VM_IP)..."
 	$(SSH) -i $(SSH_KEY) -o StrictHostKeyChecking=no ubuntu@$(VM_IP)
 
@@ -234,15 +258,18 @@ logs-grafana:
 	$(call tail_app_logs,grafana)
 
 logs-cron:
+	$(call require_vm_ip)
 	$(SSH) $(SSH_OPTIONS) -t -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && kubectl get cronjob mysql-s3-backup && kubectl get jobs --sort-by=.metadata.creationTimestamp && POD=$$(kubectl get pods --sort-by=.metadata.creationTimestamp -o name | grep '^pod/mysql-s3-backup-' | tail -n 1) && if [ -z \"$$POD\" ]; then echo 'No mysql-s3-backup job pod found yet.'; exit 1; fi && echo \"Showing logs for $$POD\" && kubectl logs \"$$POD\" --tail=$(LOG_TAIL) --follow"
 
 logs-backup: logs-cron
 
 keepalive:
+	$(call require_vm_ip)
 	@echo "=> Disabling auto-shutdown for current boot session..."
 	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "touch /tmp/eduvia-no-autoshutdown && echo 'Auto-shutdown paused until next reboot/stop.'"
 
 auto-shutdown-status:
+	$(call require_vm_ip)
 	@$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "UP=$$(awk '{print int($$1/60)}' /proc/uptime); . /etc/eduvia/autoshutdown.conf 2>/dev/null || true; LIMIT=$${AUTO_SHUTDOWN_MINUTES:-360}; if [ -f /tmp/eduvia-no-autoshutdown ]; then echo \"Auto-shutdown: PAUSED for this session (uptime $${UP}m)\"; else echo \"Auto-shutdown: $${UP}m / $${LIMIT}m elapsed\"; fi"
 
 # Destructive teardown (only run if you want to permanently remove EC2, VPC, and EBS)
