@@ -1,7 +1,7 @@
 export class CreateClassroomDto {
   name: string;
   subjectId: string;
-  primaryTeacherId: string;
+  primaryTeacherId?: string;
   lessonDurationMins: number;
   maxStudents?: number;
   recurrenceDaysOfWeek?: number[];

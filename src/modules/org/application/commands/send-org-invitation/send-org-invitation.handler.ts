@@ -13,6 +13,7 @@ import {
   IOrganizationRepository,
 } from '../../../domain/repository';
 import {
+  InvitationRole,
   OrganizationId,
   OrganizationInvariantError,
   OrganizationInvitation,
@@ -38,6 +39,15 @@ export class SendOrganizationInvitationHandler
     command: SendOrganizationInvitationCommand,
   ): Promise<SendOrganizationInvitationResult> {
     const { payload } = command;
+
+    if (
+      payload.role !== InvitationRole.TEACHER &&
+      payload.role !== InvitationRole.PARENT
+    ) {
+      throw new OrganizationInvariantError(
+        'Invitations can only be sent with the Teacher or Parent role. Additional workspace roles can be assigned after joining.',
+      );
+    }
 
     const authorization = await this.authorizationQuery.getEffectiveAuthorization(
       payload.orgId,

@@ -1,5 +1,6 @@
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Optional } from '@nestjs/common';
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
+import { PrismaService } from '@modules/shared';
 import { CreateClassroomCommand } from './create-classroom.command';
 import { CreateClassroomResult } from './create-classroom.result';
 import {
@@ -17,6 +18,8 @@ export class CreateClassroomHandler implements ICommandHandler<
   constructor(
     private readonly classroomRepository: IClassroomRepository,
     private readonly materializer: ClassroomLessonMaterializer,
+    @Optional()
+    private readonly prisma?: PrismaService,
   ) {}
 
   async execute(
@@ -24,14 +27,7 @@ export class CreateClassroomHandler implements ICommandHandler<
   ): Promise<CreateClassroomResult> {
     const { payload } = command;
 
-    if (
-      payload.enforceTeacherOwnership &&
-      (!payload.actorUserId || payload.primaryTeacherId !== payload.actorUserId)
-    ) {
-      throw new ForbiddenException(
-        'You can only create classrooms where you are the primary teacher',
-      );
-    }
+    const resolvedTeacherId = await this.resolvePrimaryTeacherId(payload);
 
     const recurrence = RecurrencePattern.create({
       daysOfWeek: payload.recurrenceDaysOfWeek,
@@ -46,7 +42,7 @@ export class CreateClassroomHandler implements ICommandHandler<
       orgId: payload.orgId,
       name: payload.name,
       subjectId: payload.subjectId,
-      primaryTeacherId: payload.primaryTeacherId,
+      primaryTeacherId: resolvedTeacherId,
       lessonDurationMins: payload.lessonDurationMins,
       maxStudents: payload.maxStudents ?? 1,
       recurrence,
@@ -63,5 +59,73 @@ export class CreateClassroomHandler implements ICommandHandler<
     return {
       id: classroom.id.value,
     };
+  }
+
+  private async resolvePrimaryTeacherId(
+    payload: CreateClassroomCommand['payload'],
+  ): Promise<string> {
+    const requestedTeacherId = payload.primaryTeacherId?.trim();
+
+    if (payload.enforceTeacherOwnership) {
+      if (!payload.actorUserId) {
+        throw new ForbiddenException(
+          'You can only create classrooms where you are the primary teacher',
+        );
+      }
+      if (requestedTeacherId && requestedTeacherId !== payload.actorUserId) {
+        throw new ForbiddenException(
+          'You can only create classrooms where you are the primary teacher',
+        );
+      }
+      return payload.actorUserId;
+    }
+
+    if (requestedTeacherId) {
+      if (this.prisma) {
+        const member = await this.prisma.organizationMembership.findFirst({
+          where: {
+            orgId: payload.orgId,
+            userId: requestedTeacherId,
+            status: 'active',
+          },
+          select: { userId: true },
+        });
+        if (!member) {
+          throw new BadRequestException(
+            'Selected primary teacher must be an active member of this organization',
+          );
+        }
+      }
+      return requestedTeacherId;
+    }
+
+    if (this.prisma) {
+      const ownerMembership =
+        await this.prisma.organizationMembership.findFirst({
+          where: {
+            orgId: payload.orgId,
+            status: 'active',
+            role: 'owner',
+          },
+          select: { userId: true },
+        });
+      if (ownerMembership?.userId) {
+        return ownerMembership.userId;
+      }
+
+      const org = await this.prisma.organization.findUnique({
+        where: { id: payload.orgId },
+        select: { ownerId: true },
+      });
+      if (org?.ownerId) {
+        return org.ownerId;
+      }
+    }
+
+    if (payload.actorUserId) {
+      return payload.actorUserId;
+    }
+
+    throw new BadRequestException('Primary teacher ID is required');
   }
 }
