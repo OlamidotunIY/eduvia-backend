@@ -54,6 +54,7 @@ import {
   OrgBillingController,
   OrgPayoutsController,
   ParentInvitationsController,
+  PaymentMethodsController,
   SubscriptionsController,
   WebhooksController,
 } from './presentation/controllers';
@@ -77,6 +78,7 @@ import {
     OrgBillingController,
     OrgPayoutsController,
     ParentInvitationsController,
+    PaymentMethodsController,
     SubscriptionsController,
     WebhooksController,
   ],

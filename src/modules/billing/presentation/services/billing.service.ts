@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Inject,
   Injectable,
   NotFoundException,
@@ -9,6 +10,7 @@ import {
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { PrismaService } from '@modules/shared';
+import { EnrollStudentCommand } from '../../../classroom/application/commands/enroll-student/enroll-student.command';
 import {
   AddPlanDiscountCommand,
   CancelParentSubscriptionCommand,
@@ -42,6 +44,8 @@ import {
 import {
   AddPlanDiscountDto,
   AiTokenCheckoutIntentResponseDto,
+  BatchTuitionCheckoutDto,
+  BatchTuitionConfirmDto,
   BillingInvoiceDto,
   BillingPortalSessionResponseDto,
   ChangePlatformSubscriptionPlanDto,
@@ -50,17 +54,20 @@ import {
   ConnectPayPalDto,
   ConnectStripeDto,
   CreatePlatformSubscriptionIntentDto,
+  CreateSetupIntentResponseDto,
   CreateSubscriptionPlanDto,
   CreateTuitionCheckoutIntentDto,
   DirectInviteLinkResponseDto,
   IssueRefundDto,
   OrgPayoutRecordDto,
+  PaymentMethodsListResponseDto,
   PaymentTransactionDto,
   PlatformPlanCatalogResponseDto,
   PlatformSubscriptionActionResponseDto,
   PlatformSubscriptionIntentResponseDto,
   PurchaseAiTokenPackDto,
   RefundRecordDto,
+  SavedPaymentMethodDto,
   SetupOrgBillingDto,
   SubscribeParentDto,
   TuitionCheckoutIntentResponseDto,
@@ -218,38 +225,260 @@ export class BillingService {
     return customerId;
   }
 
-  async ensureParentStripeCustomer(userId: string): Promise<string | null> {
-    const profile = await this.prisma.parentProfile.findUnique({
-      where: { userId },
-    });
-    if (!profile) return null;
-    if (profile.stripeCustomerId) return profile.stripeCustomerId;
-    if (!this.paymentGateway?.isConfigured()) return null;
+  async ensureUserStripeCustomer(userId: string): Promise<string | null> {
+    const [user, parentProfile] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          email: true,
+          firstName: true,
+          lastName: true,
+          stripeCustomerId: true,
+        },
+      }),
+      this.prisma.parentProfile.findUnique({
+        where: { userId },
+        select: { id: true, stripeCustomerId: true },
+      }),
+    ]);
 
-    const user = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { email: true, firstName: true, lastName: true },
-    });
     if (!user) return null;
 
+    const existingCustomerId =
+      user.stripeCustomerId ?? parentProfile?.stripeCustomerId ?? null;
+    if (existingCustomerId) {
+      if (!user.stripeCustomerId) {
+        await this.prisma.user.update({
+          where: { id: userId },
+          data: { stripeCustomerId: existingCustomerId },
+        });
+      }
+      if (parentProfile && !parentProfile.stripeCustomerId) {
+        await this.prisma.parentProfile.update({
+          where: { id: parentProfile.id },
+          data: { stripeCustomerId: existingCustomerId },
+        });
+      }
+      return existingCustomerId;
+    }
+
+    if (!this.paymentGateway?.isConfigured()) return null;
+
     const fullName =
-      [user.firstName, user.lastName].filter(Boolean).join(' ').trim() || user.email;
+      [user.firstName, user.lastName].filter(Boolean).join(' ').trim() ||
+      user.email;
 
     const customerId = await this.paymentGateway.createCustomer({
       email: user.email,
       name: fullName,
       userId,
-      entityType: 'parent',
-      metadata: { parentProfileId: profile.id },
-      idempotencyKey: `cust_parent_${userId}`,
+      entityType: parentProfile ? 'parent' : undefined,
+      metadata: parentProfile ? { parentProfileId: parentProfile.id } : undefined,
+      idempotencyKey: `cust_user_${userId}`,
     });
 
-    await this.prisma.parentProfile.update({
-      where: { id: profile.id },
+    await this.prisma.user.update({
+      where: { id: userId },
       data: { stripeCustomerId: customerId },
     });
+    if (parentProfile) {
+      await this.prisma.parentProfile.update({
+        where: { id: parentProfile.id },
+        data: { stripeCustomerId: customerId },
+      });
+    }
 
     return customerId;
+  }
+
+  async ensureParentStripeCustomer(userId: string): Promise<string | null> {
+    let profile = await this.prisma.parentProfile.findUnique({
+      where: { userId },
+    });
+    if (!profile) {
+      profile = await this.prisma.parentProfile.create({
+        data: {
+          id: randomUUID(),
+          userId,
+        },
+      });
+    }
+    return this.ensureUserStripeCustomer(userId);
+  }
+
+  private async assertOrgBillingAccess(orgId: string, userId: string): Promise<void> {
+    const membership = await this.prisma.organizationMembership.findFirst({
+      where: { orgId, userId, status: 'active' },
+      select: { id: true },
+    });
+    if (!membership) {
+      throw new ForbiddenException(
+        'Active organization membership is required to manage organization billing.',
+      );
+    }
+  }
+
+  async listUserPaymentMethods(userId: string): Promise<PaymentMethodsListResponseDto> {
+    if (!this.paymentGateway?.isConfigured()) {
+      return { defaultPaymentMethodId: null, paymentMethods: [] };
+    }
+    const customerId = await this.ensureUserStripeCustomer(userId);
+    if (!customerId) {
+      return { defaultPaymentMethodId: null, paymentMethods: [] };
+    }
+    return this.paymentGateway.listCustomerPaymentMethods(customerId);
+  }
+
+  async createUserSetupIntent(userId: string): Promise<CreateSetupIntentResponseDto> {
+    if (!this.paymentGateway?.isConfigured()) {
+      throw new ServiceUnavailableException('Stripe is not configured on this server.');
+    }
+    const customerId = await this.ensureUserStripeCustomer(userId);
+    if (!customerId) {
+      throw new BadRequestException('Could not initialize billing customer for your account.');
+    }
+    return this.paymentGateway.createSetupIntent({
+      customerId,
+      metadata: { scope: 'user', userId },
+    });
+  }
+
+  async confirmUserPaymentMethod(
+    userId: string,
+    paymentMethodId: string,
+    setDefault = true,
+  ): Promise<SavedPaymentMethodDto> {
+    if (!this.paymentGateway?.isConfigured()) {
+      throw new ServiceUnavailableException('Stripe is not configured on this server.');
+    }
+    const customerId = await this.ensureUserStripeCustomer(userId);
+    if (!customerId) {
+      throw new BadRequestException('Could not initialize billing customer for your account.');
+    }
+    return this.paymentGateway.attachPaymentMethod({
+      customerId,
+      paymentMethodId,
+      setDefault,
+    });
+  }
+
+  async setDefaultUserPaymentMethod(
+    userId: string,
+    paymentMethodId: string,
+  ): Promise<PaymentMethodsListResponseDto> {
+    if (!this.paymentGateway?.isConfigured()) {
+      throw new ServiceUnavailableException('Stripe is not configured on this server.');
+    }
+    const customerId = await this.ensureUserStripeCustomer(userId);
+    if (!customerId) {
+      throw new BadRequestException('Could not initialize billing customer for your account.');
+    }
+    await this.paymentGateway.setDefaultPaymentMethod(customerId, paymentMethodId);
+    return this.paymentGateway.listCustomerPaymentMethods(customerId);
+  }
+
+  async detachUserPaymentMethod(
+    userId: string,
+    paymentMethodId: string,
+  ): Promise<PaymentMethodsListResponseDto> {
+    if (!this.paymentGateway?.isConfigured()) {
+      throw new ServiceUnavailableException('Stripe is not configured on this server.');
+    }
+    const customerId = await this.ensureUserStripeCustomer(userId);
+    if (!customerId) {
+      throw new BadRequestException('Could not initialize billing customer for your account.');
+    }
+    await this.paymentGateway.detachPaymentMethod(customerId, paymentMethodId);
+    return this.paymentGateway.listCustomerPaymentMethods(customerId);
+  }
+
+  async listOrgPaymentMethods(
+    orgId: string,
+    userId: string,
+  ): Promise<PaymentMethodsListResponseDto> {
+    await this.assertOrgBillingAccess(orgId, userId);
+    if (!this.paymentGateway?.isConfigured()) {
+      return { defaultPaymentMethodId: null, paymentMethods: [] };
+    }
+    const customerId = await this.ensureOrgStripeCustomer(orgId);
+    if (!customerId) {
+      return { defaultPaymentMethodId: null, paymentMethods: [] };
+    }
+    return this.paymentGateway.listCustomerPaymentMethods(customerId);
+  }
+
+  async createOrgSetupIntent(
+    orgId: string,
+    userId: string,
+  ): Promise<CreateSetupIntentResponseDto> {
+    await this.assertOrgBillingAccess(orgId, userId);
+    if (!this.paymentGateway?.isConfigured()) {
+      throw new ServiceUnavailableException('Stripe is not configured on this server.');
+    }
+    const customerId = await this.ensureOrgStripeCustomer(orgId);
+    if (!customerId) {
+      throw new BadRequestException('Could not provision Stripe customer for organization.');
+    }
+    return this.paymentGateway.createSetupIntent({
+      customerId,
+      metadata: { scope: 'organization', orgId, userId },
+    });
+  }
+
+  async confirmOrgPaymentMethod(
+    orgId: string,
+    userId: string,
+    paymentMethodId: string,
+    setDefault = true,
+  ): Promise<SavedPaymentMethodDto> {
+    await this.assertOrgBillingAccess(orgId, userId);
+    if (!this.paymentGateway?.isConfigured()) {
+      throw new ServiceUnavailableException('Stripe is not configured on this server.');
+    }
+    const customerId = await this.ensureOrgStripeCustomer(orgId);
+    if (!customerId) {
+      throw new BadRequestException('Could not provision Stripe customer for organization.');
+    }
+    return this.paymentGateway.attachPaymentMethod({
+      customerId,
+      paymentMethodId,
+      setDefault,
+    });
+  }
+
+  async setDefaultOrgPaymentMethod(
+    orgId: string,
+    userId: string,
+    paymentMethodId: string,
+  ): Promise<PaymentMethodsListResponseDto> {
+    await this.assertOrgBillingAccess(orgId, userId);
+    if (!this.paymentGateway?.isConfigured()) {
+      throw new ServiceUnavailableException('Stripe is not configured on this server.');
+    }
+    const customerId = await this.ensureOrgStripeCustomer(orgId);
+    if (!customerId) {
+      throw new BadRequestException('Could not provision Stripe customer for organization.');
+    }
+    await this.paymentGateway.setDefaultPaymentMethod(customerId, paymentMethodId);
+    return this.paymentGateway.listCustomerPaymentMethods(customerId);
+  }
+
+  async detachOrgPaymentMethod(
+    orgId: string,
+    userId: string,
+    paymentMethodId: string,
+  ): Promise<PaymentMethodsListResponseDto> {
+    await this.assertOrgBillingAccess(orgId, userId);
+    if (!this.paymentGateway?.isConfigured()) {
+      throw new ServiceUnavailableException('Stripe is not configured on this server.');
+    }
+    const customerId = await this.ensureOrgStripeCustomer(orgId);
+    if (!customerId) {
+      throw new BadRequestException('Could not provision Stripe customer for organization.');
+    }
+    await this.paymentGateway.detachPaymentMethod(customerId, paymentMethodId);
+    return this.paymentGateway.listCustomerPaymentMethods(customerId);
   }
 
   async getConnectStatus(orgId: string): Promise<ConnectAccountStatusDto> {
@@ -864,6 +1093,7 @@ export class BillingService {
     const result = await this.paymentGateway.createPlatformSubscriptionIntent({
       customerId,
       priceId,
+      paymentMethodId: dto.paymentMethodId,
       metadata: {
         kind: 'org_platform_subscription',
         orgId,
@@ -874,12 +1104,13 @@ export class BillingService {
       idempotencyKey: `org_sub_intent_${orgId}_${dto.tier}_${dto.billingCycle}_${Math.floor(Date.now() / 15000)}`,
     });
 
+    const isPaidNow = result.paymentStatus === 'succeeded';
     const subData = {
       platformPlanId: plan.id,
       billingCycle: dto.billingCycle,
       stripeSubscriptionId: result.stripeSubscriptionId,
       stripeCustomerId: customerId,
-      status: 'past_due' as const,
+      status: (isPaidNow ? 'active' : 'past_due') as 'active' | 'past_due',
       cancelAtPeriodEnd: false,
       currentPeriodStart: result.currentPeriodStart,
       currentPeriodEnd: result.currentPeriodEnd,
@@ -908,6 +1139,10 @@ export class BillingService {
       }
     }
 
+    if (isPaidNow) {
+      await this.reconcilePendingPlatformSubscription(orgId);
+    }
+
     return {
       subscriptionId: subRecord.id,
       stripeSubscriptionId: result.stripeSubscriptionId,
@@ -916,6 +1151,9 @@ export class BillingService {
       currency: result.currency,
       tier: dto.tier,
       billingCycle: dto.billingCycle,
+      paymentStatus: result.paymentStatus,
+      requiresAction: result.requiresAction,
+      activated: isPaidNow,
     };
   }
 
@@ -1031,7 +1269,7 @@ export class BillingService {
 
     const resolvedReturnUrl =
       returnUrl?.trim() ||
-      `${process.env.FRONTEND_URL || 'http://localhost:5173'}/`;
+      `${process.env.FRONTEND_APP_URL || process.env.FRONTEND_URL || 'https://app.eduvia.name.ng'}/`;
 
     return this.paymentGateway.createBillingPortalSession({
       customerId,
@@ -1042,6 +1280,7 @@ export class BillingService {
   async createAiTokenCheckoutIntent(
     orgId: string,
     packId: string,
+    paymentMethodId?: string,
   ): Promise<AiTokenCheckoutIntentResponseDto> {
     if (!this.paymentGateway?.isConfigured()) {
       throw new ServiceUnavailableException('Stripe is not configured on this server.');
@@ -1064,6 +1303,7 @@ export class BillingService {
       amountMinor: pack.priceUsdCents,
       currency: 'USD',
       description: `Eduvia ${pack.label} (${pack.tokens.toLocaleString()} tokens)`,
+      paymentMethodId,
       metadata: {
         kind: 'ai_token_top_up',
         orgId,
@@ -1080,6 +1320,8 @@ export class BillingService {
       currency: result.currency,
       tokens: pack.tokens,
       packId: pack.id,
+      paymentStatus: result.paymentStatus,
+      requiresAction: result.requiresAction,
     };
   }
 
@@ -1231,12 +1473,13 @@ export class BillingService {
       basePriceId: plan.stripePriceId,
       baseProductId: plan.stripeProductId,
       baseName: plan.name,
-      baseAmountMinor: breakdown.basePriceMinor,
+      baseAmountMinor: plan.priceAmount,
       extraLessonsAmountMinor: breakdown.extraLessonsCostMinor,
       extraLessonsLabel: `+${extraLessonsPerWeek} extra lesson(s)/week`,
-      oneOnOneAmountMinor: breakdown.oneOnOneCostMinor,
+      oneOnOneAmountMinor: breakdown.formatUpgradeCostMinor,
       oneOnOneLabel: '1-on-1 private instruction upgrade',
       stripeCouponId: matchedDiscount?.stripeCouponId ?? null,
+      paymentMethodId: dto.paymentMethodId,
       metadata: {
         kind: 'parent_tuition',
         orgId: dto.orgId,
@@ -1249,6 +1492,9 @@ export class BillingService {
       },
       idempotencyKey: `tuition_sub_${parentUserId}_${dto.studentId}_${dto.subjectId}_${Math.floor(Date.now() / 15000)}`,
     });
+
+    const isPaidNow = result.paymentStatus === 'succeeded';
+    const subStatus = (isPaidNow ? 'active' : 'past_due') as 'active' | 'past_due';
 
     const subRecord = await this.prisma.parentSubscription.upsert({
       where: {
@@ -1268,13 +1514,14 @@ export class BillingService {
         subjectId: dto.subjectId,
         provider: 'stripe',
         providerSubscriptionId: result.stripeSubscriptionId,
+        stripeCustomerId: parentCustomerId,
         acquisitionSource,
         appliedPlatformFeeBps,
         extraLessonsPerWeek,
         selectedFormat,
         totalLessonsPerWeek: breakdown.totalLessonsPerWeek,
         totalLessonsPerInterval: breakdown.totalLessonsPerInterval,
-        status: 'past_due',
+        status: subStatus,
         discountId: matchedDiscount?.id ?? null,
         effectivePriceAmount: breakdown.totalPriceMinor,
         currentPeriodStart: result.currentPeriodStart,
@@ -1284,13 +1531,14 @@ export class BillingService {
       update: {
         planId: plan.id,
         providerSubscriptionId: result.stripeSubscriptionId,
+        stripeCustomerId: parentCustomerId,
         acquisitionSource,
         appliedPlatformFeeBps,
         extraLessonsPerWeek,
         selectedFormat,
         totalLessonsPerWeek: breakdown.totalLessonsPerWeek,
         totalLessonsPerInterval: breakdown.totalLessonsPerInterval,
-        status: 'past_due',
+        status: subStatus,
         discountId: matchedDiscount?.id ?? null,
         effectivePriceAmount: breakdown.totalPriceMinor,
         currentPeriodStart: result.currentPeriodStart,
@@ -1307,12 +1555,127 @@ export class BillingService {
       currency: result.currency || plan.currency,
       acquisitionSource,
       appliedPlatformFeeBps,
-      basePriceMinor: breakdown.basePriceMinor,
+      basePriceMinor: plan.priceAmount,
       extraLessonsCostMinor: breakdown.extraLessonsCostMinor,
-      oneOnOneCostMinor: breakdown.oneOnOneCostMinor,
+      oneOnOneCostMinor: breakdown.formatUpgradeCostMinor,
       totalPriceMinor: breakdown.totalPriceMinor,
       totalLessonsPerWeek: breakdown.totalLessonsPerWeek,
       totalLessonsPerInterval: breakdown.totalLessonsPerInterval,
+      paymentStatus: result.paymentStatus,
+      requiresAction: result.requiresAction,
+    };
+  }
+
+  async createBatchTuitionCheckout(
+    parentUserId: string,
+    dto: BatchTuitionCheckoutDto,
+  ) {
+    if (!dto.items || dto.items.length === 0) {
+      throw new BadRequestException('Select at least one child enrollment to check out.');
+    }
+
+    const ownedChildren = await this.prisma.studentProfile.findMany({
+      where: {
+        parentId: parentUserId,
+        id: { in: dto.items.map((i) => i.studentId) },
+      },
+      select: { id: true },
+    });
+    const ownedSet = new Set(ownedChildren.map((c) => c.id));
+    for (const item of dto.items) {
+      if (!ownedSet.has(item.studentId)) {
+        throw new ForbiddenException(
+          `Student profile '${item.studentId}' does not belong to your parent account.`,
+        );
+      }
+    }
+
+    const results = [];
+    for (const item of dto.items) {
+      const checkout = await this.createTuitionCheckoutIntent(parentUserId, {
+        ...item,
+        paymentMethodId: dto.paymentMethodId,
+      });
+      if (checkout.paymentStatus === 'succeeded' && item.classroomId) {
+        await this.commandBus.execute(
+          new EnrollStudentCommand({
+            classroomId: item.classroomId,
+            studentId: item.studentId,
+            orgId: item.orgId,
+            actorUserId: parentUserId,
+            enforceTeacherOwnership: false,
+          }),
+        );
+      }
+      results.push({
+        ...checkout,
+        studentId: item.studentId,
+        orgId: item.orgId,
+        planId: item.planId,
+        subjectId: item.subjectId,
+        classroomId: item.classroomId ?? null,
+      });
+    }
+
+    const totalAmountMinor = results.reduce(
+      (sum, item) => sum + (item.amountDue || item.totalPriceMinor),
+      0,
+    );
+    const currency = results[0]?.currency ?? 'USD';
+    const allPaid = results.every((r) => r.paymentStatus === 'succeeded');
+
+    return {
+      currency,
+      totalAmountMinor,
+      allPaid,
+      items: results,
+    };
+  }
+
+  async confirmBatchTuitionCheckout(
+    parentUserId: string,
+    dto: BatchTuitionConfirmDto,
+  ) {
+    if (!dto.subscriptionIds || dto.subscriptionIds.length === 0) {
+      return { confirmed: 0, subscriptions: [] };
+    }
+
+    const subs = await this.prisma.parentSubscription.findMany({
+      where: {
+        id: { in: dto.subscriptionIds },
+        parentId: parentUserId,
+      },
+    });
+
+    const updated = [];
+    for (const sub of subs) {
+      if (
+        this.paymentGateway?.isConfigured() &&
+        sub.providerSubscriptionId
+      ) {
+        const live = await this.paymentGateway.retrieveSubscription(
+          sub.providerSubscriptionId,
+        );
+        const paid =
+          live.status === 'active' ||
+          live.status === 'trialing' ||
+          live.latestInvoiceStatus === 'paid';
+        if (!paid) {
+          throw new BadRequestException(
+            `Tuition payment for subscription '${sub.id}' has not completed yet (${live.status}).`,
+          );
+        }
+      }
+      const next = await this.prisma.parentSubscription.update({
+        where: { id: sub.id },
+        data: { status: 'active' },
+      });
+      updated.push(next.id);
+    }
+
+    return {
+      confirmed: updated.length,
+      subscriptionIds: updated,
     };
   }
 

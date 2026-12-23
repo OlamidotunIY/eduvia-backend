@@ -1,6 +1,7 @@
 enum ParentInvitationStatus {
   pending
   accepted
+  declined
   expired
   revoked
 }
@@ -41,6 +42,7 @@ model ParentEnrollmentInvitation {
   sentAt                 DateTime                    @default(now()) @map("sent_at")
   lastResentAt           DateTime?                   @map("last_resent_at")
   acceptedAt             DateTime?                   @map("accepted_at")
+  declinedAt             DateTime?                   @map("declined_at")
   revokedAt              DateTime?                   @map("revoked_at")
 
   // Conversion references

@@ -15,6 +15,8 @@ import {
 } from '@modules/shared';
 import { BillingService } from '../services/billing.service';
 import {
+  BatchTuitionCheckoutDto,
+  BatchTuitionConfirmDto,
   CancelSubscriptionDto,
   CreateTuitionCheckoutIntentDto,
   SubscribeParentDto,
@@ -33,6 +35,22 @@ export class SubscriptionsController {
     @Body() dto: CreateTuitionCheckoutIntentDto,
   ): Promise<TuitionCheckoutIntentResponseDto> {
     return this.billingService.createTuitionCheckoutIntent(user.userId, dto);
+  }
+
+  @Post('subscriptions/batch-checkout')
+  async createBatchTuitionCheckout(
+    @CurrentUser() user: CurrentUserPayload,
+    @Body() dto: BatchTuitionCheckoutDto,
+  ) {
+    return this.billingService.createBatchTuitionCheckout(user.userId, dto);
+  }
+
+  @Post('subscriptions/batch-confirm')
+  async confirmBatchTuitionCheckout(
+    @CurrentUser() user: CurrentUserPayload,
+    @Body() dto: BatchTuitionConfirmDto,
+  ) {
+    return this.billingService.confirmBatchTuitionCheckout(user.userId, dto);
   }
 
   @Post('subscriptions')

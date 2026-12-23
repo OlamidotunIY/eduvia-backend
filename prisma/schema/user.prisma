@@ -13,6 +13,7 @@ model User {
   status       UserStatus
   onboardingStatus OnboardingStatus @default(pending)
   activeOrganizationId String?
+  stripeCustomerId String? @unique @map("stripe_customer_id")
   timezone    String
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt

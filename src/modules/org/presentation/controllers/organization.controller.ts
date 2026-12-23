@@ -41,6 +41,7 @@ import {
 import { OrganizationService } from '../services';
 import { ApplicationStatus, OrganizationPermission } from '../../domain';
 import {
+  OrganizationInvitationPreviewDTO,
   OrganizationMemberDTO,
   OrganizationPublicProfileDTO,
   TeacherApplicationDTO,
@@ -78,6 +79,14 @@ export class OrganizationController {
     );
   }
 
+  @Get('invitations/:token')
+  @ApiOkResponse({ type: OrganizationInvitationPreviewDTO })
+  async getInvitationPreview(
+    @Param('token') token: string,
+  ): Promise<OrganizationInvitationPreviewDTO> {
+    return this.organizationService.getInvitationPreview(token);
+  }
+
   @UseGuards(AuthGuard)
   @Post('invitations/:token/accept')
   async acceptInvitation(
@@ -90,6 +99,11 @@ export class OrganizationController {
       currentUser.userId,
       correlationId,
     );
+  }
+
+  @Post('invitations/:token/decline')
+  async declineInvitation(@Param('token') token: string) {
+    return this.organizationService.declineInvitation(token);
   }
 
   @Get(':slug')
@@ -339,6 +353,38 @@ export class OrganizationController {
       currentUser.userId,
       dto,
       correlationId,
+    );
+  }
+
+  @UseGuards(AuthGuard, OrganizationPermissionGuard)
+  @RequireOrganizationPermissions(OrganizationPermission.MEMBERS_INVITE)
+  @Post(':organizationId/invitations/:invitationId/resend')
+  async resendInvitation(
+    @CurrentUser() currentUser: CurrentUserPayload,
+    @Param('organizationId') organizationId: string,
+    @Param('invitationId') invitationId: string,
+    @CorrelationId() correlationId: string,
+  ) {
+    return this.organizationService.resendInvitation(
+      organizationId,
+      invitationId,
+      currentUser.userId,
+      correlationId,
+    );
+  }
+
+  @UseGuards(AuthGuard, OrganizationPermissionGuard)
+  @RequireOrganizationPermissions(OrganizationPermission.MEMBERS_INVITE)
+  @Post(':organizationId/invitations/:invitationId/revoke')
+  async revokeInvitation(
+    @CurrentUser() currentUser: CurrentUserPayload,
+    @Param('organizationId') organizationId: string,
+    @Param('invitationId') invitationId: string,
+  ) {
+    return this.organizationService.revokeInvitation(
+      organizationId,
+      invitationId,
+      currentUser.userId,
     );
   }
 

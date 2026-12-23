@@ -1,5 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { Type } from 'class-transformer';
 import {
+  ArrayMinSize,
+  IsArray,
   IsEmail,
   IsEnum,
   IsInt,
@@ -9,6 +12,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 
 export enum ParentInvitationPricingModeDto {
@@ -106,6 +110,11 @@ export class ParentInvitationCheckoutIntentDto {
   @IsString()
   @MinLength(1)
   studentId!: string;
+
+  @ApiPropertyOptional({ description: 'Optional saved Stripe PaymentMethod ID' })
+  @IsOptional()
+  @IsString()
+  paymentMethodId?: string;
 }
 
 export class CompleteParentInvitationDto {
@@ -120,4 +129,73 @@ export class CompleteParentInvitationDto {
   @IsOptional()
   @IsString()
   paymentIntentId?: string;
+}
+
+export class ParentInvitationBatchChildDto {
+  @ApiProperty()
+  @IsString()
+  @MinLength(1)
+  studentId!: string;
+
+  @ApiPropertyOptional({ description: 'Selected SubscriptionPlan ID or invite_offer' })
+  @IsOptional()
+  @IsString()
+  planId?: string;
+
+  @ApiPropertyOptional({ default: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(14)
+  extraLessonsPerWeek?: number;
+
+  @ApiPropertyOptional({ enum: ['group', 'one_on_one'] })
+  @IsOptional()
+  @IsString()
+  selectedFormat?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  discountCode?: string;
+}
+
+export class ParentInvitationBatchCheckoutDto {
+  @ApiProperty({ type: () => [ParentInvitationBatchChildDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => ParentInvitationBatchChildDto)
+  items!: ParentInvitationBatchChildDto[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  paymentMethodId?: string;
+}
+
+export class ParentInvitationBatchCompleteItemDto {
+  @ApiProperty()
+  @IsString()
+  @MinLength(1)
+  studentId!: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  subscriptionId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  planId?: string;
+}
+
+export class ParentInvitationBatchCompleteDto {
+  @ApiProperty({ type: () => [ParentInvitationBatchCompleteItemDto] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => ParentInvitationBatchCompleteItemDto)
+  items!: ParentInvitationBatchCompleteItemDto[];
 }

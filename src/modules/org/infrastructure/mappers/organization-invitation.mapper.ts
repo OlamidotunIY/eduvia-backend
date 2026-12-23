@@ -22,6 +22,7 @@ export class OrganizationInvitationMapper {
       status: record.status as InvitationStatus,
       expiresAt: record.expiresAt,
       acceptedAt: record.acceptedAt,
+      declinedAt: record.declinedAt,
       createdAt: record.createdAt,
     });
   }
@@ -39,6 +40,7 @@ export class OrganizationInvitationMapper {
       status: entity.status as InvitationStatus,
       expiresAt: entity.expiresAt,
       acceptedAt: entity.acceptedAt,
+      declinedAt: entity.declinedAt,
       createdAt: entity.createdAt,
     };
   }

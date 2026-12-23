@@ -25,6 +25,8 @@ export interface SubscriptionPaymentIntentResult {
   currency: string;
   currentPeriodStart: Date;
   currentPeriodEnd: Date;
+  paymentStatus?: string;
+  requiresAction?: boolean;
 }
 
 export interface OneTimePaymentIntentResult {
@@ -32,6 +34,26 @@ export interface OneTimePaymentIntentResult {
   clientSecret: string;
   amount: number;
   currency: string;
+  paymentStatus?: string;
+  requiresAction?: boolean;
+}
+
+export interface SetupIntentResult {
+  setupIntentId: string;
+  clientSecret: string;
+  customerId: string;
+}
+
+export interface SavedPaymentMethodItem {
+  id: string;
+  brand: string;
+  last4: string;
+  expMonth: number;
+  expYear: number;
+  funding: string | null;
+  country: string | null;
+  cardholderName: string | null;
+  isDefault: boolean;
 }
 
 export interface RefundResult {
@@ -138,9 +160,37 @@ export abstract class IPaymentGatewayPort {
   public abstract createPlatformSubscriptionIntent(params: {
     customerId: string;
     priceId: string;
+    paymentMethodId?: string;
     metadata?: Record<string, string>;
     idempotencyKey?: string;
   }): Promise<SubscriptionPaymentIntentResult>;
+
+  public abstract createSetupIntent(params: {
+    customerId: string;
+    metadata?: Record<string, string>;
+    idempotencyKey?: string;
+  }): Promise<SetupIntentResult>;
+
+  public abstract listCustomerPaymentMethods(customerId: string): Promise<{
+    defaultPaymentMethodId: string | null;
+    paymentMethods: SavedPaymentMethodItem[];
+  }>;
+
+  public abstract attachPaymentMethod(params: {
+    customerId: string;
+    paymentMethodId: string;
+    setDefault?: boolean;
+  }): Promise<SavedPaymentMethodItem>;
+
+  public abstract setDefaultPaymentMethod(
+    customerId: string,
+    paymentMethodId: string,
+  ): Promise<void>;
+
+  public abstract detachPaymentMethod(
+    customerId: string,
+    paymentMethodId: string,
+  ): Promise<void>;
 
   public abstract updateSubscriptionPlan(params: {
     stripeSubscriptionId: string;
@@ -171,6 +221,7 @@ export abstract class IPaymentGatewayPort {
     amountMinor: number;
     currency: string;
     description?: string;
+    paymentMethodId?: string;
     metadata?: Record<string, string>;
     idempotencyKey?: string;
   }): Promise<OneTimePaymentIntentResult>;
@@ -190,6 +241,7 @@ export abstract class IPaymentGatewayPort {
     oneOnOneAmountMinor?: number;
     oneOnOneLabel?: string;
     stripeCouponId?: string | null;
+    paymentMethodId?: string;
     metadata?: Record<string, string>;
     idempotencyKey?: string;
   }): Promise<SubscriptionPaymentIntentResult>;

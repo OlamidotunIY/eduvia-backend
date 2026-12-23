@@ -28,11 +28,14 @@ import {
   CreateOrganizationCommand,
   CreateOrganizationSubjectCommand,
   CreateOrganizationRoleCommand,
+  DeclineOrganizationInvitationCommand,
   DelistOrganizationFromMarketplaceCommand,
   ListOrganizationOnMarketplaceCommand,
   ReceiveTeacherApplicationCommand,
   ProvisionDefaultOrganizationRolesCommand,
   RejectTeacherApplicationCommand,
+  ResendOrganizationInvitationCommand,
+  RevokeOrganizationInvitationCommand,
   SendOrganizationInvitationCommand,
   SuspendMemberCommand,
   SelectActiveOrganizationCommand,
@@ -46,6 +49,7 @@ import {
   GetMarketplaceOrganizationDetailQuery,
   GetMyTeacherApplicationsQuery,
   GetOrganizationBySlugQuery,
+  GetOrganizationInvitationPreviewQuery,
   GetOrganizationMembersQuery,
   GetOrganizationRolesQuery,
   GetOrganizationPermissionsQuery,
@@ -363,6 +367,48 @@ export class OrganizationService {
         rawToken,
         acceptedByUserId: userId,
         correlationId,
+      }),
+    );
+  }
+
+  async getInvitationPreview(rawToken: string) {
+    return this.queryBus.execute(
+      new GetOrganizationInvitationPreviewQuery(rawToken),
+    );
+  }
+
+  async declineInvitation(rawToken: string) {
+    return this.commandBus.execute(
+      new DeclineOrganizationInvitationCommand({ rawToken }),
+    );
+  }
+
+  async resendInvitation(
+    orgId: string,
+    invitationId: string,
+    callerUserId: string,
+    correlationId: string,
+  ) {
+    return this.commandBus.execute(
+      new ResendOrganizationInvitationCommand({
+        orgId,
+        invitationId,
+        callerUserId,
+        correlationId,
+      }),
+    );
+  }
+
+  async revokeInvitation(
+    orgId: string,
+    invitationId: string,
+    callerUserId: string,
+  ) {
+    return this.commandBus.execute(
+      new RevokeOrganizationInvitationCommand({
+        orgId,
+        invitationId,
+        callerUserId,
       }),
     );
   }
