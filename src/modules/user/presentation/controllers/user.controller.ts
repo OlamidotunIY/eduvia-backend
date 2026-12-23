@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Headers, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import {
   AuthGuard,
   CorrelationId,
@@ -55,8 +55,13 @@ export class UserController {
 
   @UseGuards(AuthGuard)
   @Get('me/settings')
-  async getMySettings(@CurrentUser() currentUser: CurrentUserPayload) {
-    return this.userService.getSettings(currentUser.userId);
+  async getMySettings(
+    @CurrentUser() currentUser: CurrentUserPayload,
+    @Headers('x-push-token') pushTokenHeader?: string,
+    @Query('pushToken') pushTokenQuery?: string,
+  ) {
+    const deviceToken = pushTokenHeader?.trim() || pushTokenQuery?.trim();
+    return this.userService.getSettings(currentUser.userId, deviceToken);
   }
 
   @UseGuards(AuthGuard)

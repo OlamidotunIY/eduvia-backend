@@ -74,19 +74,32 @@ export class UserService {
     );
   }
 
-  async getSettings(userId: string) {
-    const [user, settings, activePushDeviceCount] = await Promise.all([
-      this.prisma.user.findUnique({ where: { id: userId } }),
-      this.prisma.userSettings.findUnique({ where: { userId } }),
-      this.prisma.deviceToken.count({ where: { userId, isActive: true } }),
-    ]);
+  async getSettings(userId: string, deviceToken?: string) {
+    const [user, settings, activePushDeviceCount, currentDeviceTokenCount] =
+      await Promise.all([
+        this.prisma.user.findUnique({ where: { id: userId } }),
+        this.prisma.userSettings.findUnique({ where: { userId } }),
+        this.prisma.deviceToken.count({ where: { userId, isActive: true } }),
+        deviceToken
+          ? this.prisma.deviceToken.count({
+              where: { userId, token: deviceToken, isActive: true },
+            })
+          : Promise.resolve(0),
+      ]);
     const hasActivePushDevice = activePushDeviceCount > 0;
+    const currentDeviceRegistered = deviceToken
+      ? currentDeviceTokenCount > 0
+      : hasActivePushDevice;
+    const storedNotifs = settings?.notifications as
+      | Record<string, unknown>
+      | undefined;
 
     return {
       userId,
       timezone: user?.timezone ?? 'UTC',
       twoFactorEnabled: Boolean(user?.twoFactorEnabled),
       hasActivePushDevice,
+      currentDeviceRegistered,
       activePushDeviceCount,
       phoneNumber: settings?.phoneNumber ?? null,
       locale: settings?.locale ?? 'en-US',
@@ -96,16 +109,21 @@ export class UserService {
         reducedMotion: false,
         highContrast: false,
       },
-      notifications: (settings?.notifications as Record<string, unknown>) ?? {
-        email: false,
-        push: hasActivePushDevice,
-        sms: false,
-        lessonReminders: false,
-        messageAlerts: false,
-        weeklyDigest: false,
-        billingNotices: false,
-        marketingNews: false,
-      },
+      notifications: storedNotifs
+        ? {
+            ...storedNotifs,
+            push: hasActivePushDevice ? Boolean(storedNotifs.push) : false,
+          }
+        : {
+            email: false,
+            push: false,
+            sms: false,
+            lessonReminders: false,
+            messageAlerts: false,
+            weeklyDigest: false,
+            billingNotices: false,
+            marketingNews: false,
+          },
       learningBoard: (settings?.learningBoard as Record<string, unknown>) ?? {
         defaultSurface: 'whiteboard',
         showGrid: true,

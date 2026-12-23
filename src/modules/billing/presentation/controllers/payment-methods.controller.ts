@@ -27,6 +27,13 @@ import {
 export class PaymentMethodsController {
   constructor(private readonly billingService: BillingService) {}
 
+  @Get('config')
+  getStripeConfig() {
+    return {
+      publishableKey: process.env['STRIPE_PUBLISHABLE_KEY']?.trim() || '',
+    };
+  }
+
   @Get()
   @ApiOkResponse({ type: PaymentMethodsListResponseDto })
   async listMyPaymentMethods(
