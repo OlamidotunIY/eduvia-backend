@@ -91,6 +91,7 @@ try {
     $requiredSeeds = @(
         @("seed:platform-catalog", "Platform subjects & marketplace categories"),
         @("seed:curriculum-tree", "Official curriculum jurisdictions & trees"),
+        @("seed:curriculum-regional", "Regional curricula (CA-ON K-9, NG-BEC, NG-SSS, GB-NC)"),
         @("seed:platform-admin", "Platform super admin account")
     )
 
@@ -108,6 +109,12 @@ try {
     & pnpm run seed:mfm2p-trig
     if ($LASTEXITCODE -ne 0) {
         Write-Warning "seed:mfm2p-trig skipped/failed (if 'board_payload' is unknown, merge 'dev' into 'main' and run 'make deploy-stack' first)."
+    }
+
+    Write-Host "=> Running seed:question-bank (Platform multi-subject Question Bank)..."
+    & pnpm run seed:question-bank
+    if ($LASTEXITCODE -ne 0) {
+        throw "Seed script 'seed:question-bank' failed with exit code $LASTEXITCODE."
     }
 
     if ($env:STRIPE_SECRET_KEY) {

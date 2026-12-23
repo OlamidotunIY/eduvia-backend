@@ -228,7 +228,7 @@ seed:
 ifeq ($(OS),Windows_NT)
 	powershell -NoProfile -ExecutionPolicy Bypass -File infrastructure/scripts/seed-aws.ps1 -TfDir $(TF_DIR) -EnvFile $(DEPLOY_ENV_FILE) -TunnelPort $(MYSQL_TUNNEL_PORT)
 else
-	@echo "=> Use seed-aws.ps1 on Windows or open an SSH tunnel on port $(MYSQL_TUNNEL_PORT) and run pnpm seed:platform-catalog && DEPLOYED_DATABASE_TUNNEL=true pnpm seed:curriculum-tree && pnpm seed:platform-admin && pnpm seed:mfm2p-trig"
+	@echo "=> Use seed-aws.ps1 on Windows or open an SSH tunnel on port $(MYSQL_TUNNEL_PORT) and run DEPLOYED_DATABASE_TUNNEL=true pnpm run seed"
 endif
 
 logs:
