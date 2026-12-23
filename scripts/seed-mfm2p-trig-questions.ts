@@ -5,6 +5,13 @@ import { MFM2P_TRIG_PART_1 } from './data/mfm2p-trig-part1';
 import { MFM2P_TRIG_PART_2 } from './data/mfm2p-trig-part2';
 import { MFM2P_TRIG_PART_3 } from './data/mfm2p-trig-part3';
 import type { SeedTrigQuestion } from './data/mfm2p-trig-types';
+import {
+  hasSeedRun,
+  isForceSeedEnabled,
+  recordSeedRun,
+} from './lib/seed-run-tracker';
+
+const MFM2P_TRIG_SEED_KEY = 'mfm2p-trig-question-bank-v1';
 
 const ALL_QUESTIONS: SeedTrigQuestion[] = [
   ...MFM2P_TRIG_PART_1,
@@ -41,6 +48,27 @@ async function main(): Promise<void> {
   });
 
   try {
+    const force = isForceSeedEnabled();
+    if (!force && (await hasSeedRun(connection, MFM2P_TRIG_SEED_KEY))) {
+      console.log(
+        `MFM2P Trigonometry seed "${MFM2P_TRIG_SEED_KEY}" already recorded; skipping (set SEED_FORCE=true to re-run).`,
+      );
+      return;
+    }
+
+    if (!force) {
+      const existing = await connection.query<{ cnt: number }[]>(
+        `SELECT COUNT(*) AS cnt FROM questions WHERE provenanceCreatedBy = 'system:mfm2p-trig-seed'`,
+      );
+      if (Number(existing[0]?.cnt ?? 0) >= ALL_QUESTIONS.length) {
+        await recordSeedRun(connection, MFM2P_TRIG_SEED_KEY);
+        console.log(
+          `MFM2P Trigonometry question bank already has ${existing[0].cnt}/${ALL_QUESTIONS.length} questions; recorded "${MFM2P_TRIG_SEED_KEY}" and skipping.`,
+        );
+        return;
+      }
+    }
+
     const [dbRow] = await connection.query<{ dbName: string }[]>(
       'SELECT DATABASE() AS dbName',
     );
@@ -156,6 +184,7 @@ async function main(): Promise<void> {
       upserted++;
     }
 
+    await recordSeedRun(connection, MFM2P_TRIG_SEED_KEY);
     await connection.commit();
     console.log(`Successfully upserted ${upserted} MFM2P Trigonometry questions.`);
   } catch (err) {

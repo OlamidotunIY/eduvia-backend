@@ -10,6 +10,11 @@ import {
   PLATFORM_SUBJECT_DEFAULTS,
 } from '../src/modules/curriculum/infrastructure/seeding/catalog/seed-helpers';
 import { officialCurriculumCatalog } from '../src/modules/curriculum/infrastructure/seeding/official-mathematics-catalog.seed.data';
+import {
+  hasSeedRun,
+  isForceSeedEnabled,
+  recordSeedRun,
+} from './lib/seed-run-tracker';
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error('DATABASE_URL is missing');
@@ -42,6 +47,14 @@ async function main(): Promise<void> {
   });
 
   try {
+    const force = isForceSeedEnabled();
+    if (!isResetMode && !force && (await hasSeedRun(connection, OFFICIAL_CURRICULUM_SEED_KEY))) {
+      console.log(
+        `Official curriculum catalog "${OFFICIAL_CURRICULUM_SEED_KEY}" already seeded; skipping (set SEED_FORCE=true or CURRICULUM_RESET_CONFIRM=RESET_PLATFORM_CURRICULUM to re-run).`,
+      );
+      return;
+    }
+
     const [target] = await connection.query<{ dbName: string }[]>(
       'SELECT DATABASE() AS dbName',
     );
@@ -239,12 +252,7 @@ async function main(): Promise<void> {
       }
     }
 
-    await connection.query(
-      `INSERT INTO platform_seed_runs (_id, \`key\`, completedAt, createdAt, updatedAt)
-       VALUES (?, ?, NOW(), NOW(), NOW())
-       ON DUPLICATE KEY UPDATE completedAt = NOW(), updatedAt = NOW()`,
-      [uuidv7(), OFFICIAL_CURRICULUM_SEED_KEY],
-    );
+    await recordSeedRun(connection, OFFICIAL_CURRICULUM_SEED_KEY);
 
     await connection.commit();
     console.log(

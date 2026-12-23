@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import Stripe from 'stripe';
+import { v7 as uuidv7 } from 'uuid';
 import { PrismaClient, OrgPlanTier, Prisma } from '../src/generated/prisma/client';
 import { PrismaMariaDb } from '@prisma/adapter-mariadb';
 import {
@@ -8,6 +9,9 @@ import {
   ORG_PLAN_CATALOG,
   PLATFORM_FEATURE_DEFINITIONS,
 } from '../src/modules/billing/domain/value-objects/org-plan-entitlements.vo';
+import { isForceSeedEnabled } from './lib/seed-run-tracker';
+
+const PLATFORM_PLANS_SEED_KEY = 'platform-plans-sync-v1';
 
 async function ensureStripeEntitlementFeatures(
   stripe: Stripe,
@@ -82,6 +86,44 @@ async function main() {
   const stripe = secretKey ? new Stripe(secretKey) : null;
 
   try {
+    const force = isForceSeedEnabled();
+    if (!force) {
+      const existingRun = await prisma.platformSeedRun.findUnique({
+        where: { key: PLATFORM_PLANS_SEED_KEY },
+      });
+      if (existingRun) {
+        console.log(
+          `Platform plans seed "${PLATFORM_PLANS_SEED_KEY}" already recorded; skipping (set SEED_FORCE=true to re-run).`,
+        );
+        return;
+      }
+
+      const expectedPlans = Object.values(ORG_PLAN_CATALOG).length;
+      const expectedPacks = Object.values(AI_TOKEN_TOP_UP_PACKS).length;
+      const [planCount, packCount] = await Promise.all([
+        prisma.platformPlan.count(),
+        prisma.aiTokenPack.count(),
+      ]);
+      const paidTiersWithoutStripe = secretKey
+        ? Object.values(ORG_PLAN_CATALOG).filter((p) => (p.monthlyPriceUsd ?? 0) > 0).length -
+          (await prisma.platformPlan.count({
+            where: { monthlyPriceAmount: { gt: 0 }, stripeMonthlyPriceId: { not: null } },
+          }))
+        : 0;
+
+      if (planCount >= expectedPlans && packCount >= expectedPacks && paidTiersWithoutStripe <= 0) {
+        await prisma.platformSeedRun.upsert({
+          where: { key: PLATFORM_PLANS_SEED_KEY },
+          create: { id: uuidv7(), key: PLATFORM_PLANS_SEED_KEY },
+          update: { completedAt: new Date() },
+        });
+        console.log(
+          `Platform plans (${planCount}) and AI token packs (${packCount}) already synced; recorded "${PLATFORM_PLANS_SEED_KEY}" and skipping.`,
+        );
+        return;
+      }
+    }
+
     const featureIdByKey = stripe
       ? await ensureStripeEntitlementFeatures(stripe)
       : new Map<string, string>();
@@ -295,6 +337,13 @@ async function main() {
 
       console.log(`Synced AI token pack: ${pack.id}`);
     }
+
+    await prisma.platformSeedRun.upsert({
+      where: { key: PLATFORM_PLANS_SEED_KEY },
+      create: { id: uuidv7(), key: PLATFORM_PLANS_SEED_KEY },
+      update: { completedAt: new Date() },
+    });
+    console.log(`Recorded seed run "${PLATFORM_PLANS_SEED_KEY}".`);
   } finally {
     await prisma.$disconnect();
   }

@@ -3,6 +3,13 @@ import { inspect } from 'node:util';
 import * as bcrypt from 'bcrypt';
 import mariadb from 'mariadb';
 import { v7 as uuidv7 } from 'uuid';
+import {
+  hasSeedRun,
+  isForceSeedEnabled,
+  recordSeedRun,
+} from './lib/seed-run-tracker';
+
+const PLATFORM_ADMIN_SEED_KEY = 'platform-super-admin-v1';
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) throw new Error('DATABASE_URL is missing');
@@ -30,6 +37,32 @@ async function main(): Promise<void> {
   });
 
   try {
+    const force = isForceSeedEnabled();
+    if (!force && (await hasSeedRun(connection, PLATFORM_ADMIN_SEED_KEY))) {
+      console.log(
+        `Platform admin seed "${PLATFORM_ADMIN_SEED_KEY}" already recorded; skipping (set SEED_FORCE=true to re-run).`,
+      );
+      return;
+    }
+
+    if (!force) {
+      const existingAdmin = await connection.query<{ id: string }[]>(
+        `SELECT pa.id
+         FROM platform_admins pa
+         INNER JOIN users u ON u.id = pa.user_id
+         WHERE u.email = ?
+         LIMIT 1`,
+        [ADMIN_EMAIL],
+      );
+      if (existingAdmin[0]?.id) {
+        await recordSeedRun(connection, PLATFORM_ADMIN_SEED_KEY);
+        console.log(
+          `Platform admin "${ADMIN_EMAIL}" already exists; recorded "${PLATFORM_ADMIN_SEED_KEY}" and skipping.`,
+        );
+        return;
+      }
+    }
+
     const passwordHash = await bcrypt.hash(ADMIN_PASSWORD, SALT_ROUNDS);
     await connection.beginTransaction();
 
@@ -101,6 +134,7 @@ async function main(): Promise<void> {
       );
     }
 
+    await recordSeedRun(connection, PLATFORM_ADMIN_SEED_KEY);
     await connection.commit();
     console.log(
       `Platform admin ready:\n  userId: ${userId}\n  email: ${ADMIN_EMAIL}\n  role: ${ADMIN_ROLE}`,

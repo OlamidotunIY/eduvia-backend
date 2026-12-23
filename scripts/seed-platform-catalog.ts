@@ -5,6 +5,13 @@ import { inspect } from 'node:util';
 import mariadb from 'mariadb';
 import { v7 as uuidv7 } from 'uuid';
 import { PLATFORM_SUBJECTS_CATALOG } from './data/platform-subjects.catalog';
+import {
+  hasSeedRun,
+  isForceSeedEnabled,
+  recordSeedRun,
+} from './lib/seed-run-tracker';
+
+const PLATFORM_SUBJECTS_SEED_KEY = 'platform-subjects-catalog-v1';
 
 /**
  * Seeds the complete PlatformSubject catalog cleanly (idempotent by `shortCode`)
@@ -48,6 +55,30 @@ async function main(): Promise<void> {
   const connection = await mariadb.createConnection(connectionOptions);
 
   try {
+    const force = isForceSeedEnabled();
+    if (!force && (await hasSeedRun(connection, PLATFORM_SUBJECTS_SEED_KEY))) {
+      console.log(
+        `Platform subject catalog seed "${PLATFORM_SUBJECTS_SEED_KEY}" already recorded; skipping (set SEED_FORCE=true to re-run).`,
+      );
+      return;
+    }
+
+    if (!force) {
+      const codes = PLATFORM_SUBJECTS_CATALOG.map((s) => s.shortCode);
+      const placeholders = codes.map(() => '?').join(', ');
+      const existing = await connection.query<{ cnt: number }[]>(
+        `SELECT COUNT(*) AS cnt FROM platform_subjects WHERE shortCode IN (${placeholders})`,
+        codes,
+      );
+      if (Number(existing[0]?.cnt ?? 0) >= PLATFORM_SUBJECTS_CATALOG.length) {
+        await recordSeedRun(connection, PLATFORM_SUBJECTS_SEED_KEY);
+        console.log(
+          `Platform subject catalog already present (${existing[0].cnt}/${PLATFORM_SUBJECTS_CATALOG.length}); recorded "${PLATFORM_SUBJECTS_SEED_KEY}" and skipping.`,
+        );
+        return;
+      }
+    }
+
     // Clean up any legacy exam-prep rows previously seeded into platform_subjects
     await connection.query(
       `DELETE FROM platform_subjects WHERE shortCode IN (?, ?, ?, ?, ?)`,
@@ -150,6 +181,8 @@ async function main(): Promise<void> {
         `export type SeededPlatformSubjectCode = keyof typeof SEEDED_PLATFORM_SUBJECT_IDS;\n`,
       'utf8',
     );
+
+    await recordSeedRun(connection, PLATFORM_SUBJECTS_SEED_KEY);
 
     console.log(
       `Platform subject catalog ready: ${PLATFORM_SUBJECTS_CATALOG.length} seeded (${rows.length} total in DB).\n` +
