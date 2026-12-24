@@ -11,8 +11,12 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
   AuthGuard,
   CurrentUser,
+  OrganizationPermissionGuard,
+  RequireAnyOrganizationPermissions,
+  RequireOrganizationPermissions,
   type CurrentUserPayload,
 } from '@modules/shared';
+import { OrganizationPermission } from '../../../org/domain';
 import {
   CompleteParentInvitationDto,
   CreateParentInvitationDto,
@@ -30,7 +34,11 @@ export class ParentInvitationsController {
   ) {}
 
   @Get('orgs/:orgId/parents')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, OrganizationPermissionGuard)
+  @RequireAnyOrganizationPermissions(
+    OrganizationPermission.PARENTS_READ,
+    OrganizationPermission.PARENTS_MANAGE,
+  )
   @ApiOperation({
     summary: 'List all parents enrolled with this organization and their children',
   })
@@ -42,7 +50,8 @@ export class ParentInvitationsController {
   }
 
   @Post('orgs/:orgId/parent-invitations')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, OrganizationPermissionGuard)
+  @RequireOrganizationPermissions(OrganizationPermission.PARENTS_MANAGE)
   @ApiOperation({
     summary: 'Create and email a direct enrollment invitation to a parent',
   })
@@ -59,7 +68,11 @@ export class ParentInvitationsController {
   }
 
   @Get('orgs/:orgId/parent-invitations')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, OrganizationPermissionGuard)
+  @RequireAnyOrganizationPermissions(
+    OrganizationPermission.PARENTS_READ,
+    OrganizationPermission.PARENTS_MANAGE,
+  )
   @ApiOperation({
     summary: 'List parent enrollment invitations for an organization',
   })
@@ -77,7 +90,8 @@ export class ParentInvitationsController {
   }
 
   @Post('orgs/:orgId/parent-invitations/:invitationId/resend')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, OrganizationPermissionGuard)
+  @RequireOrganizationPermissions(OrganizationPermission.PARENTS_MANAGE)
   @ApiOperation({
     summary: 'Rotate token, extend expiry, and resend a parent invitation email',
   })
@@ -94,7 +108,8 @@ export class ParentInvitationsController {
   }
 
   @Post('orgs/:orgId/parent-invitations/:invitationId/revoke')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, OrganizationPermissionGuard)
+  @RequireOrganizationPermissions(OrganizationPermission.PARENTS_MANAGE)
   @ApiOperation({ summary: 'Revoke a pending parent enrollment invitation' })
   async revokeInvitation(
     @Param('orgId') orgId: string,

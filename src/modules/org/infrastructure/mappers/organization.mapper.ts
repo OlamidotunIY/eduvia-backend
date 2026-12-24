@@ -83,6 +83,11 @@ export class OrganizationMapper implements IMapper<
         reportRequiredWithinHours: record.reportRequiredWithinHours,
         orgId: record.id,
       }),
+      defaultLessonDurationMins: record.defaultLessonDurationMins,
+      lessonBufferMins: record.lessonBufferMins,
+      aiLessonNoteDrafting: record.aiLessonNoteDrafting,
+      autoRecordLiveLessons: record.autoRecordLiveLessons,
+      instantStudentBooking: record.instantStudentBooking,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
     });
@@ -116,6 +121,11 @@ export class OrganizationMapper implements IMapper<
       noShowWaitMinutes: entity.policy.noShowWaitMinutes,
       reportRequiredWithinHours: entity.policy.reportRequiredWithinHours,
       minimumBookingNoticeHours: entity.policy.minimumBookingNoticeHours,
+      defaultLessonDurationMins: entity.defaultLessonDurationMins,
+      lessonBufferMins: entity.lessonBufferMins,
+      aiLessonNoteDrafting: entity.aiLessonNoteDrafting,
+      autoRecordLiveLessons: entity.autoRecordLiveLessons,
+      instantStudentBooking: entity.instantStudentBooking,
       createdAt: entity.createdAt,
       updatedAt: entity.updatedAt,
     };

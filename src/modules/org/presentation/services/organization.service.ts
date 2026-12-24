@@ -15,6 +15,7 @@ import {
   ShowcaseUploadUrlResponseDTO,
   SupportedCountryDTO,
   UpdateOrganizationDTO,
+  UpdateOrganizationSettingsDTO,
   UpdatePolicyDTO,
   UpdateSubjectDTO,
   UpdateOrganizationRoleDTO,
@@ -40,6 +41,7 @@ import {
   SuspendMemberCommand,
   SelectActiveOrganizationCommand,
   UpdateOrganizationPolicyCommand,
+  UpdateOrganizationSettingsCommand,
   UpdateOrganizationProfileCommand,
   UpdateOrganizationSubjectCommand,
   UpdateOrganizationRoleCommand,
@@ -53,6 +55,8 @@ import {
   GetOrganizationMembersQuery,
   GetOrganizationRolesQuery,
   GetOrganizationPermissionsQuery,
+  GetOrganizationPolicyQuery,
+  GetOrganizationSettingsQuery,
   GetOrganizationSubjectsQuery,
   GetTeacherApplicationsQuery,
   GetTeacherApplicationSettingsQuery,
@@ -188,6 +192,10 @@ export class OrganizationService {
     );
   }
 
+  async getPolicy(orgId: string) {
+    return this.queryBus.execute(new GetOrganizationPolicyQuery(orgId));
+  }
+
   async updatePolicy(
     orgId: string,
     callerUserId: string,
@@ -205,6 +213,28 @@ export class OrganizationService {
         lessonPlanRequired: dto.lessonPlanRequired,
         reportRequiredWithinHours: dto.reportRequiredWithinHours,
         correlationId,
+      }),
+    );
+  }
+
+  async getSettings(orgId: string) {
+    return this.queryBus.execute(new GetOrganizationSettingsQuery(orgId));
+  }
+
+  async updateSettings(
+    orgId: string,
+    callerUserId: string,
+    dto: UpdateOrganizationSettingsDTO,
+  ) {
+    return this.commandBus.execute(
+      new UpdateOrganizationSettingsCommand({
+        orgId,
+        callerUserId,
+        defaultLessonDurationMins: dto.defaultLessonDurationMins,
+        lessonBufferMins: dto.lessonBufferMins,
+        aiLessonNoteDrafting: dto.aiLessonNoteDrafting,
+        autoRecordLiveLessons: dto.autoRecordLiveLessons,
+        instantStudentBooking: dto.instantStudentBooking,
       }),
     );
   }

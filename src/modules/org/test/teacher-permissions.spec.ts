@@ -1,4 +1,5 @@
 import {
+  ORGANIZATION_PERMISSION_CATALOG,
   ORGANIZATION_ROLE_DEFAULTS,
   OrganizationPermission,
   OrganizationRoleKey,
@@ -6,6 +7,31 @@ import {
 import { hasOrgWideAcademicManagement } from '@modules/shared';
 
 describe('Teacher Permissions & Org-Wide Academic Management', () => {
+  it('catalogs all canonical organization permissions and assigns newly added permissions cleanly', () => {
+    const allPermissions = Object.values(OrganizationPermission);
+    const catalogIds = ORGANIZATION_PERMISSION_CATALOG.map((item) => item.id);
+    expect(allPermissions).toHaveLength(49);
+    expect(new Set(catalogIds)).toEqual(new Set(allPermissions));
+
+    const ownerRole = ORGANIZATION_ROLE_DEFAULTS.find(
+      (role) => role.key === OrganizationRoleKey.ORG_OWNER,
+    )!;
+    const adminRole = ORGANIZATION_ROLE_DEFAULTS.find(
+      (role) => role.key === OrganizationRoleKey.ORG_ADMIN,
+    )!;
+    expect(ownerRole.permissions).toEqual(allPermissions);
+    expect(adminRole.permissions).toContain(
+      OrganizationPermission.ORGANIZATION_SCHEDULING_MANAGE,
+    );
+    expect(adminRole.permissions).toContain(
+      OrganizationPermission.ORGANIZATION_POLICY_READ,
+    );
+    expect(adminRole.permissions).toContain(OrganizationPermission.PARENTS_MANAGE);
+    expect(adminRole.permissions).not.toContain(
+      OrganizationPermission.BILLING_MANAGE,
+    );
+  });
+
   it('grants teachers classroom/lesson/assessment/report/AI permissions without org-wide management', () => {
     const teacherRole = ORGANIZATION_ROLE_DEFAULTS.find(
       (role) => role.key === OrganizationRoleKey.TEACHER,

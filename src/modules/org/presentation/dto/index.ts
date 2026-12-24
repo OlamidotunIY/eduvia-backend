@@ -2,6 +2,8 @@ export * from './create-organization.dto';
 export * from './receive-teacher-application.dto';
 export * from './update-organization.dto';
 export * from './update-policy.dto';
+export * from './organization-policy-response.dto';
+export * from './organization-settings.dto';
 export * from './create-subject.dto';
 export * from './update-subject.dto';
 export * from './send-invitation.dto';

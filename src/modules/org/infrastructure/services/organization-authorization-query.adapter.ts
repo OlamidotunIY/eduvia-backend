@@ -7,6 +7,7 @@ import {
   IOrganizationMembershipRepository,
   IOrganizationRoleRepository,
   ORGANIZATION_ROLE_DEFAULTS,
+  OrganizationPermission,
   OrganizationRole,
   OrganizationRoleKey,
 } from '../../domain';
@@ -38,11 +39,18 @@ export class OrganizationAuthorizationQueryAdapter
         );
     const fallback = role ? null : defaultRole(membership.role);
 
+    const isSystemOwner =
+      (role?.isSystem && role.key === OrganizationRoleKey.ORG_OWNER) ||
+      (!role && membership.role === OrganizationRole.OWNER);
+    const resolvedPermissions = isSystemOwner
+      ? Object.values(OrganizationPermission)
+      : (role?.permissions ?? fallback?.permissions ?? []);
+
     return {
       membershipId: membership.getId(),
       roleId: role?.getId() ?? membership.roleId?.value ?? null,
       roleName: role?.name ?? fallback?.name ?? membership.role,
-      permissions: role?.permissions ?? fallback?.permissions ?? [],
+      permissions: resolvedPermissions,
       isActive: membership.isActive(),
     };
   }

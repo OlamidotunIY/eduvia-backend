@@ -15,6 +15,7 @@ import {
   CorrelationId,
   CurrentUser,
   OrganizationPermissionGuard,
+  RequireAnyOrganizationPermissions,
   RequireOrganizationPermissions,
   type CurrentUserPayload,
 } from '@modules/shared';
@@ -31,7 +32,10 @@ import {
   ShowcaseUploadUrlResponseDTO,
   TeacherApplicationSettingsDTO,
   UpdateOrganizationDTO,
+  UpdateOrganizationSettingsDTO,
   UpdatePolicyDTO,
+  OrganizationPolicyResponseDTO,
+  OrganizationSettingsResponseDTO,
   UpdateSubjectDTO,
   UpdateOrganizationRoleDTO,
   UpdateTeacherApplicationSettingsDTO,
@@ -176,19 +180,67 @@ export class OrganizationController {
   }
 
   @UseGuards(AuthGuard, OrganizationPermissionGuard)
+  @RequireAnyOrganizationPermissions(
+    OrganizationPermission.ORGANIZATION_POLICY_READ,
+    OrganizationPermission.ORGANIZATION_POLICY_UPDATE,
+    OrganizationPermission.ORGANIZATION_READ,
+  )
+  @Get(':organizationId/policy')
+  @ApiOkResponse({ type: OrganizationPolicyResponseDTO })
+  async getPolicy(
+    @Param('organizationId') organizationId: string,
+  ): Promise<OrganizationPolicyResponseDTO> {
+    return this.organizationService.getPolicy(organizationId);
+  }
+
+  @UseGuards(AuthGuard, OrganizationPermissionGuard)
   @RequireOrganizationPermissions(OrganizationPermission.ORGANIZATION_POLICY_UPDATE)
   @Patch(':organizationId/policy')
+  @ApiOkResponse({ type: OrganizationPolicyResponseDTO })
   async updatePolicy(
     @CurrentUser() currentUser: CurrentUserPayload,
     @Param('organizationId') organizationId: string,
     @Body() dto: UpdatePolicyDTO,
     @CorrelationId() correlationId: string,
-  ) {
+  ): Promise<OrganizationPolicyResponseDTO> {
     return this.organizationService.updatePolicy(
       organizationId,
       currentUser.userId,
       dto,
       correlationId,
+    );
+  }
+
+  @UseGuards(AuthGuard, OrganizationPermissionGuard)
+  @RequireAnyOrganizationPermissions(
+    OrganizationPermission.ORGANIZATION_READ,
+    OrganizationPermission.ORGANIZATION_UPDATE,
+    OrganizationPermission.ORGANIZATION_SCHEDULING_MANAGE,
+  )
+  @Get(':organizationId/settings')
+  @ApiOkResponse({ type: OrganizationSettingsResponseDTO })
+  async getSettings(
+    @Param('organizationId') organizationId: string,
+  ): Promise<OrganizationSettingsResponseDTO> {
+    return this.organizationService.getSettings(organizationId);
+  }
+
+  @UseGuards(AuthGuard, OrganizationPermissionGuard)
+  @RequireAnyOrganizationPermissions(
+    OrganizationPermission.ORGANIZATION_SCHEDULING_MANAGE,
+    OrganizationPermission.ORGANIZATION_UPDATE,
+  )
+  @Patch(':organizationId/settings')
+  @ApiOkResponse({ type: OrganizationSettingsResponseDTO })
+  async updateSettings(
+    @CurrentUser() currentUser: CurrentUserPayload,
+    @Param('organizationId') organizationId: string,
+    @Body() dto: UpdateOrganizationSettingsDTO,
+  ): Promise<OrganizationSettingsResponseDTO> {
+    return this.organizationService.updateSettings(
+      organizationId,
+      currentUser.userId,
+      dto,
     );
   }
 

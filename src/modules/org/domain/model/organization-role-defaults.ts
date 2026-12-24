@@ -29,6 +29,8 @@ export const ORGANIZATION_ROLE_DEFAULTS: OrganizationRoleDefault[] = [
     name: 'Lead Teacher',
     description: 'Oversee teaching activities, review content and support other teachers.',
     permissions: [
+      OrganizationPermission.ORGANIZATION_POLICY_READ,
+      OrganizationPermission.PARENTS_READ,
       OrganizationPermission.SUBJECTS_READ,
       OrganizationPermission.CLASSROOMS_READ,
       OrganizationPermission.CLASSROOMS_CREATE,
@@ -54,6 +56,7 @@ export const ORGANIZATION_ROLE_DEFAULTS: OrganizationRoleDefault[] = [
     name: 'Teacher',
     description: 'Create and manage lessons, assessments and student progress for assigned classes.',
     permissions: [
+      OrganizationPermission.PARENTS_READ,
       OrganizationPermission.SUBJECTS_READ,
       OrganizationPermission.CLASSROOMS_READ,
       OrganizationPermission.CLASSROOMS_CREATE,
@@ -86,6 +89,8 @@ export const ORGANIZATION_ROLE_DEFAULTS: OrganizationRoleDefault[] = [
     name: 'Academic Coordinator',
     description: 'Coordinate academic planning, monitor teaching quality and ensure curriculum alignment.',
     permissions: [
+      OrganizationPermission.ORGANIZATION_POLICY_READ,
+      OrganizationPermission.PARENTS_READ,
       OrganizationPermission.SUBJECTS_READ,
       OrganizationPermission.CLASSROOMS_READ,
       OrganizationPermission.CLASSROOMS_CREATE,
