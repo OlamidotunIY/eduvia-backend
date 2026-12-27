@@ -135,7 +135,7 @@ export class UserService {
         echoCancellation: true,
         autoJoinAudio: true,
       },
-      teaching: (settings?.teaching as Record<string, unknown>) ?? {
+      teaching: {
         defaultDurationMins: 60,
         bufferMins: 10,
         autoRecord: false,
@@ -143,6 +143,16 @@ export class UserService {
         availabilityDays: ['mon', 'tue', 'wed', 'thu', 'fri'],
         startHour: '09:00',
         endHour: '17:00',
+        payoutSchedule: 'weekly',
+        bankAccount: null,
+        bookingPolicy: {
+          maxLessonsPerDay: 6,
+          maxAdvanceBookingDays: 30,
+          personalBufferMins: 0,
+          requireManualConfirmation: false,
+          bookingInstructions: '',
+        },
+        ...((settings?.teaching as Record<string, unknown>) ?? {}),
       },
       family: (settings?.family as Record<string, unknown>) ?? {
         requireApprovalForBookings: true,

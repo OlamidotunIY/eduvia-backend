@@ -9,3 +9,5 @@ export * from './get-marketplace-organization-detail';
 export * from './get-my-teacher-applications';
 export * from './get-organization-roles';
 export * from './get-organization-permissions';
+export * from './get-org-policy';
+export * from './get-org-settings';

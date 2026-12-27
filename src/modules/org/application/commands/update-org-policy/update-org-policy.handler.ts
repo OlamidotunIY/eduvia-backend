@@ -53,8 +53,16 @@ export class UpdateOrganizationPolicyHandler
 
     await this.orgRepository.save(org);
 
+    const policy = org.policy;
     return {
       id: org.getId(),
+      orgId: org.getId(),
+      minimumBookingNoticeHours: policy.minimumBookingNoticeHours,
+      cancellationWindowHours: policy.cancellationWindowHours,
+      noShowWaitMinutes: policy.noShowWaitMinutes,
+      autoRescheduleOnNoShow: policy.autoRescheduleOnNoShow,
+      lessonPlanRequired: policy.lessonPlanRequired,
+      reportRequiredWithinHours: policy.reportRequiredWithinHours,
     };
   }
 }

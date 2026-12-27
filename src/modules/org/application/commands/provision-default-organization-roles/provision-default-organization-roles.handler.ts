@@ -19,7 +19,18 @@ export class ProvisionDefaultOrganizationRolesHandler
     const roles = await Promise.all(
       ORGANIZATION_ROLE_DEFAULTS.map(async (definition) => {
         const existing = await this.roleRepository.findByOrgIdAndKey(orgId, definition.key);
-        if (existing) return existing;
+        if (existing) {
+          if (existing.isSystem) {
+            const merged = Array.from(
+              new Set([...existing.permissions, ...definition.permissions]),
+            );
+            if (merged.length !== existing.permissions.length) {
+              existing.updatePermissions(merged);
+              await this.roleRepository.save(existing);
+            }
+          }
+          return existing;
+        }
 
         const role = OrganizationAccessRole.create({
           id: OrganizationRoleId.create(),

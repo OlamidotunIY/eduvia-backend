@@ -40,6 +40,11 @@ export class Organization extends AggregateRoot<OrganizationId> {
   private _acceptingTeachers: boolean;
   private _acceptingTeachersFor: OrganizationSubjectId[];
   private _policy: OrganizationPolicy | null;
+  private _defaultLessonDurationMins: number;
+  private _lessonBufferMins: number;
+  private _aiLessonNoteDrafting: boolean;
+  private _autoRecordLiveLessons: boolean;
+  private _instantStudentBooking: boolean;
   public readonly createdAt: Date;
   private _updatedAt: Date;
 
@@ -64,6 +69,11 @@ export class Organization extends AggregateRoot<OrganizationId> {
     acceptingTeachers: boolean;
     acceptingTeachersFor: OrganizationSubjectId[];
     policy: OrganizationPolicy | null;
+    defaultLessonDurationMins: number;
+    lessonBufferMins: number;
+    aiLessonNoteDrafting: boolean;
+    autoRecordLiveLessons: boolean;
+    instantStudentBooking: boolean;
     createdAt: Date;
     updatedAt: Date;
   }) {
@@ -88,6 +98,11 @@ export class Organization extends AggregateRoot<OrganizationId> {
     this._acceptingTeachers = params.acceptingTeachers;
     this._acceptingTeachersFor = params.acceptingTeachersFor;
     this._policy = params.policy;
+    this._defaultLessonDurationMins = params.defaultLessonDurationMins;
+    this._lessonBufferMins = params.lessonBufferMins;
+    this._aiLessonNoteDrafting = params.aiLessonNoteDrafting;
+    this._autoRecordLiveLessons = params.autoRecordLiveLessons;
+    this._instantStudentBooking = params.instantStudentBooking;
     this.createdAt = params.createdAt;
     this._updatedAt = params.updatedAt;
   }
@@ -131,6 +146,11 @@ export class Organization extends AggregateRoot<OrganizationId> {
       acceptingTeachers: params.acceptingTeachers ?? false,
       acceptingTeachersFor: [],
       policy: null,
+      defaultLessonDurationMins: 60,
+      lessonBufferMins: 10,
+      aiLessonNoteDrafting: true,
+      autoRecordLiveLessons: false,
+      instantStudentBooking: false,
       createdAt: now,
       updatedAt: now,
     });
@@ -172,6 +192,11 @@ export class Organization extends AggregateRoot<OrganizationId> {
     acceptingTeachers: boolean;
     acceptingTeachersFor: OrganizationSubjectId[];
     policy: OrganizationPolicy;
+    defaultLessonDurationMins?: number;
+    lessonBufferMins?: number;
+    aiLessonNoteDrafting?: boolean;
+    autoRecordLiveLessons?: boolean;
+    instantStudentBooking?: boolean;
     createdAt: Date;
     updatedAt: Date;
   }): Organization {
@@ -181,6 +206,11 @@ export class Organization extends AggregateRoot<OrganizationId> {
       marketplaceFaqs: params.marketplaceFaqs ?? [],
       publicContactEmail: params.publicContactEmail ?? null,
       supportedCountries: params.supportedCountries ?? [],
+      defaultLessonDurationMins: params.defaultLessonDurationMins ?? 60,
+      lessonBufferMins: params.lessonBufferMins ?? 10,
+      aiLessonNoteDrafting: params.aiLessonNoteDrafting ?? true,
+      autoRecordLiveLessons: params.autoRecordLiveLessons ?? false,
+      instantStudentBooking: params.instantStudentBooking ?? false,
     });
   }
 
@@ -200,6 +230,31 @@ export class Organization extends AggregateRoot<OrganizationId> {
       this.addPolicy();
     }
     this._policy = this._policy.update(params);
+    this._updatedAt = new Date();
+  }
+
+  public updateSchedulingSettings(params: {
+    defaultLessonDurationMins?: number;
+    lessonBufferMins?: number;
+    aiLessonNoteDrafting?: boolean;
+    autoRecordLiveLessons?: boolean;
+    instantStudentBooking?: boolean;
+  }): void {
+    if (params.defaultLessonDurationMins !== undefined) {
+      this._defaultLessonDurationMins = params.defaultLessonDurationMins;
+    }
+    if (params.lessonBufferMins !== undefined) {
+      this._lessonBufferMins = params.lessonBufferMins;
+    }
+    if (params.aiLessonNoteDrafting !== undefined) {
+      this._aiLessonNoteDrafting = params.aiLessonNoteDrafting;
+    }
+    if (params.autoRecordLiveLessons !== undefined) {
+      this._autoRecordLiveLessons = params.autoRecordLiveLessons;
+    }
+    if (params.instantStudentBooking !== undefined) {
+      this._instantStudentBooking = params.instantStudentBooking;
+    }
     this._updatedAt = new Date();
   }
 
@@ -445,6 +500,26 @@ export class Organization extends AggregateRoot<OrganizationId> {
 
   public get policy(): OrganizationPolicy {
     return this._policy as OrganizationPolicy;
+  }
+
+  public get defaultLessonDurationMins(): number {
+    return this._defaultLessonDurationMins;
+  }
+
+  public get lessonBufferMins(): number {
+    return this._lessonBufferMins;
+  }
+
+  public get aiLessonNoteDrafting(): boolean {
+    return this._aiLessonNoteDrafting;
+  }
+
+  public get autoRecordLiveLessons(): boolean {
+    return this._autoRecordLiveLessons;
+  }
+
+  public get instantStudentBooking(): boolean {
+    return this._instantStudentBooking;
   }
 
   public get updatedAt(): Date {

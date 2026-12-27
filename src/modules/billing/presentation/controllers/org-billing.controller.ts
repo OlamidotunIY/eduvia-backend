@@ -13,8 +13,12 @@ import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import {
   AuthGuard,
   CurrentUser,
+  OrganizationPermissionGuard,
+  RequireAnyOrganizationPermissions,
+  RequireOrganizationPermissions,
   type CurrentUserPayload,
 } from '@modules/shared';
+import { OrganizationPermission } from '../../../org/domain';
 import { OrgBillingAccountDto, SubscriptionPlanDto } from '../../application/queries';
 import { BillingService } from '../services/billing.service';
 import {
@@ -51,22 +55,32 @@ import {
 } from '../dto';
 
 @Controller('orgs/:orgId')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, OrganizationPermissionGuard)
 export class OrgBillingController {
   constructor(private readonly billingService: BillingService) {}
 
   @Get('billing/plans')
+  @RequireAnyOrganizationPermissions(
+    OrganizationPermission.BILLING_READ,
+    OrganizationPermission.BILLING_MANAGE,
+  )
   @ApiOkResponse({ type: PlatformPlanCatalogResponseDto })
   async getPlanCatalog(): Promise<PlatformPlanCatalogResponseDto> {
     return this.billingService.getPlanCatalog();
   }
 
   @Get('billing/ai-quota')
+  @RequireAnyOrganizationPermissions(
+    OrganizationPermission.BILLING_READ,
+    OrganizationPermission.BILLING_MANAGE,
+    OrganizationPermission.AI_ASSISTANT_USE,
+  )
   async getOrgAiQuota(@Param('orgId') orgId: string) {
     return this.billingService.getOrgAiQuota(orgId);
   }
 
   @Post('billing/ai-tokens/top-up')
+  @RequireOrganizationPermissions(OrganizationPermission.BILLING_MANAGE)
   async purchaseAiTokenPack(
     @Param('orgId') orgId: string,
     @Body() dto: PurchaseAiTokenPackDto,
@@ -75,6 +89,7 @@ export class OrgBillingController {
   }
 
   @Post('billing/setup')
+  @RequireOrganizationPermissions(OrganizationPermission.BILLING_MANAGE)
   async setupOrgBilling(
     @Param('orgId') orgId: string,
     @Body() dto: SetupOrgBillingDto,
@@ -83,12 +98,20 @@ export class OrgBillingController {
   }
 
   @Get('billing')
+  @RequireAnyOrganizationPermissions(
+    OrganizationPermission.BILLING_READ,
+    OrganizationPermission.BILLING_MANAGE,
+  )
   @ApiOkResponse({ type: OrgBillingAccountDto })
   async getOrgBilling(@Param('orgId') orgId: string): Promise<OrgBillingAccountDto> {
     return this.billingService.getOrgBillingAccount(orgId);
   }
 
   @Get('billing/connect/status')
+  @RequireAnyOrganizationPermissions(
+    OrganizationPermission.BILLING_READ,
+    OrganizationPermission.BILLING_MANAGE,
+  )
   @ApiOkResponse({ type: ConnectAccountStatusDto })
   async getConnectStatus(
     @Param('orgId') orgId: string,
@@ -97,6 +120,7 @@ export class OrgBillingController {
   }
 
   @Post('billing/connect/account-session')
+  @RequireOrganizationPermissions(OrganizationPermission.BILLING_MANAGE)
   @ApiCreatedResponse({ type: ConnectAccountSessionResponseDto })
   async createConnectAccountSession(
     @Param('orgId') orgId: string,
@@ -105,6 +129,10 @@ export class OrgBillingController {
   }
 
   @Get('billing/payouts')
+  @RequireAnyOrganizationPermissions(
+    OrganizationPermission.BILLING_READ,
+    OrganizationPermission.BILLING_MANAGE,
+  )
   @ApiOkResponse({ type: OrgPayoutRecordDto, isArray: true })
   async listOrgPayouts(
     @Param('orgId') orgId: string,
@@ -113,6 +141,10 @@ export class OrgBillingController {
   }
 
   @Get('billing/transactions')
+  @RequireAnyOrganizationPermissions(
+    OrganizationPermission.BILLING_READ,
+    OrganizationPermission.BILLING_MANAGE,
+  )
   @ApiOkResponse({ type: PaymentTransactionDto, isArray: true })
   async listOrgTransactions(
     @Param('orgId') orgId: string,
@@ -121,6 +153,7 @@ export class OrgBillingController {
   }
 
   @Post('billing/stripe/connect')
+  @RequireOrganizationPermissions(OrganizationPermission.BILLING_MANAGE)
   async connectStripe(
     @Param('orgId') orgId: string,
     @Body() dto: ConnectStripeDto,
@@ -129,6 +162,7 @@ export class OrgBillingController {
   }
 
   @Post('billing/paypal/connect')
+  @RequireOrganizationPermissions(OrganizationPermission.BILLING_MANAGE)
   async connectPayPal(
     @Param('orgId') orgId: string,
     @Body() dto: ConnectPayPalDto,
@@ -137,6 +171,7 @@ export class OrgBillingController {
   }
 
   @Post('billing/upgrade')
+  @RequireOrganizationPermissions(OrganizationPermission.BILLING_MANAGE)
   async upgradeOrgTier(
     @Param('orgId') orgId: string,
     @Body() dto: UpgradeOrgTierDto,
@@ -145,6 +180,7 @@ export class OrgBillingController {
   }
 
   @Post('billing/platform-subscription/checkout-intent')
+  @RequireOrganizationPermissions(OrganizationPermission.BILLING_MANAGE)
   @ApiCreatedResponse({ type: PlatformSubscriptionIntentResponseDto })
   async createPlatformSubscriptionCheckoutIntent(
     @Param('orgId') orgId: string,
@@ -154,6 +190,7 @@ export class OrgBillingController {
   }
 
   @Post('billing/platform-subscription/change-plan')
+  @RequireOrganizationPermissions(OrganizationPermission.BILLING_MANAGE)
   @ApiOkResponse({ type: PlatformSubscriptionActionResponseDto })
   async changePlatformSubscriptionPlan(
     @Param('orgId') orgId: string,
@@ -163,6 +200,7 @@ export class OrgBillingController {
   }
 
   @Post('billing/platform-subscription/confirm')
+  @RequireOrganizationPermissions(OrganizationPermission.BILLING_MANAGE)
   async confirmPlatformSubscription(
     @Param('orgId') orgId: string,
   ): Promise<{ activated: boolean; planTier?: string }> {
@@ -170,6 +208,7 @@ export class OrgBillingController {
   }
 
   @Post('billing/platform-subscription/cancel')
+  @RequireOrganizationPermissions(OrganizationPermission.BILLING_MANAGE)
   @ApiOkResponse({ type: PlatformSubscriptionActionResponseDto })
   async cancelPlatformSubscription(
     @Param('orgId') orgId: string,
@@ -178,6 +217,7 @@ export class OrgBillingController {
   }
 
   @Post('billing/platform-subscription/resume')
+  @RequireOrganizationPermissions(OrganizationPermission.BILLING_MANAGE)
   @ApiOkResponse({ type: PlatformSubscriptionActionResponseDto })
   async resumePlatformSubscription(
     @Param('orgId') orgId: string,
@@ -186,6 +226,7 @@ export class OrgBillingController {
   }
 
   @Post('billing/portal-session')
+  @RequireOrganizationPermissions(OrganizationPermission.BILLING_MANAGE)
   @ApiCreatedResponse({ type: BillingPortalSessionResponseDto })
   async createBillingPortalSession(
     @Param('orgId') orgId: string,
@@ -195,6 +236,7 @@ export class OrgBillingController {
   }
 
   @Post('billing/ai-tokens/checkout-intent')
+  @RequireOrganizationPermissions(OrganizationPermission.BILLING_MANAGE)
   @ApiCreatedResponse({ type: AiTokenCheckoutIntentResponseDto })
   async createAiTokenCheckoutIntent(
     @Param('orgId') orgId: string,
@@ -208,6 +250,10 @@ export class OrgBillingController {
   }
 
   @Get('billing/payment-methods')
+  @RequireAnyOrganizationPermissions(
+    OrganizationPermission.BILLING_READ,
+    OrganizationPermission.BILLING_MANAGE,
+  )
   @ApiOkResponse({ type: PaymentMethodsListResponseDto })
   async listOrgPaymentMethods(
     @Param('orgId') orgId: string,
@@ -217,6 +263,7 @@ export class OrgBillingController {
   }
 
   @Post('billing/payment-methods/setup-intent')
+  @RequireOrganizationPermissions(OrganizationPermission.BILLING_MANAGE)
   @ApiCreatedResponse({ type: CreateSetupIntentResponseDto })
   async createOrgSetupIntent(
     @Param('orgId') orgId: string,
@@ -226,6 +273,7 @@ export class OrgBillingController {
   }
 
   @Post('billing/payment-methods/:paymentMethodId/confirm')
+  @RequireOrganizationPermissions(OrganizationPermission.BILLING_MANAGE)
   @ApiOkResponse({ type: SavedPaymentMethodDto })
   async confirmOrgPaymentMethod(
     @Param('orgId') orgId: string,
@@ -242,6 +290,7 @@ export class OrgBillingController {
   }
 
   @Post('billing/payment-methods/:paymentMethodId/default')
+  @RequireOrganizationPermissions(OrganizationPermission.BILLING_MANAGE)
   @ApiOkResponse({ type: PaymentMethodsListResponseDto })
   async setOrgDefaultPaymentMethod(
     @Param('orgId') orgId: string,
@@ -256,6 +305,7 @@ export class OrgBillingController {
   }
 
   @Delete('billing/payment-methods/:paymentMethodId')
+  @RequireOrganizationPermissions(OrganizationPermission.BILLING_MANAGE)
   @ApiOkResponse({ type: PaymentMethodsListResponseDto })
   async detachOrgPaymentMethod(
     @Param('orgId') orgId: string,
@@ -270,6 +320,10 @@ export class OrgBillingController {
   }
 
   @Get('billing/invoices')
+  @RequireAnyOrganizationPermissions(
+    OrganizationPermission.BILLING_READ,
+    OrganizationPermission.BILLING_MANAGE,
+  )
   @ApiOkResponse({ type: BillingInvoiceDto, isArray: true })
   async listOrgInvoices(
     @Param('orgId') orgId: string,
@@ -278,6 +332,7 @@ export class OrgBillingController {
   }
 
   @Post('billing/transactions/:txId/refund')
+  @RequireOrganizationPermissions(OrganizationPermission.BILLING_MANAGE)
   @ApiCreatedResponse({ type: RefundRecordDto })
   async issueTransactionRefund(
     @Param('orgId') orgId: string,
@@ -288,6 +343,10 @@ export class OrgBillingController {
   }
 
   @Post('billing/direct-invite-link')
+  @RequireAnyOrganizationPermissions(
+    OrganizationPermission.BILLING_MANAGE,
+    OrganizationPermission.PARENTS_MANAGE,
+  )
   @ApiCreatedResponse({ type: DirectInviteLinkResponseDto })
   async createDirectInviteLink(
     @Param('orgId') orgId: string,
@@ -296,6 +355,12 @@ export class OrgBillingController {
   }
 
   @Get('subscription-plans')
+  @RequireAnyOrganizationPermissions(
+    OrganizationPermission.BILLING_READ,
+    OrganizationPermission.BILLING_MANAGE,
+    OrganizationPermission.ORGANIZATION_MARKETPLACE_MANAGE,
+    OrganizationPermission.PARENTS_READ,
+  )
   @ApiOkResponse({ type: SubscriptionPlanDto, isArray: true })
   async listSubscriptionPlans(
     @Param('orgId') orgId: string,
@@ -305,6 +370,10 @@ export class OrgBillingController {
   }
 
   @Post('subscription-plans')
+  @RequireAnyOrganizationPermissions(
+    OrganizationPermission.BILLING_MANAGE,
+    OrganizationPermission.ORGANIZATION_MARKETPLACE_MANAGE,
+  )
   @ApiCreatedResponse({ type: CreateSubscriptionPlanResponseDto })
   async createSubscriptionPlan(
     @Param('orgId') orgId: string,
@@ -314,6 +383,10 @@ export class OrgBillingController {
   }
 
   @Patch('subscription-plans/:planId')
+  @RequireAnyOrganizationPermissions(
+    OrganizationPermission.BILLING_MANAGE,
+    OrganizationPermission.ORGANIZATION_MARKETPLACE_MANAGE,
+  )
   async updateSubscriptionPlan(
     @Param('orgId') orgId: string,
     @Param('planId') planId: string,
@@ -323,6 +396,10 @@ export class OrgBillingController {
   }
 
   @Post('subscription-plans/:planId/deactivate')
+  @RequireAnyOrganizationPermissions(
+    OrganizationPermission.BILLING_MANAGE,
+    OrganizationPermission.ORGANIZATION_MARKETPLACE_MANAGE,
+  )
   async deactivateSubscriptionPlan(
     @Param('orgId') orgId: string,
     @Param('planId') planId: string,
@@ -331,6 +408,10 @@ export class OrgBillingController {
   }
 
   @Post('subscription-plans/:planId/discounts')
+  @RequireAnyOrganizationPermissions(
+    OrganizationPermission.BILLING_MANAGE,
+    OrganizationPermission.ORGANIZATION_MARKETPLACE_MANAGE,
+  )
   async addPlanDiscount(
     @Param('orgId') orgId: string,
     @Param('planId') planId: string,

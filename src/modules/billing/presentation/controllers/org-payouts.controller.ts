@@ -13,8 +13,12 @@ import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import {
   AuthGuard,
   CurrentUser,
+  OrganizationPermissionGuard,
+  RequireAnyOrganizationPermissions,
+  RequireOrganizationPermissions,
   UserContext,
 } from '@modules/shared';
+import { OrganizationPermission } from '../../../org/domain';
 import {
   EnrollmentRefundRequestStatus,
   OrgPayoutRequestStatus,
@@ -40,6 +44,11 @@ export class OrgPayoutsController {
   constructor(private readonly orgPayoutsService: OrgPayoutsService) {}
 
   @Get('orgs/:orgId/billing/payout-profile')
+  @UseGuards(OrganizationPermissionGuard)
+  @RequireAnyOrganizationPermissions(
+    OrganizationPermission.BILLING_READ,
+    OrganizationPermission.BILLING_MANAGE,
+  )
   @ApiOkResponse({ type: OrgPayoutProfileDto })
   async getOrgPayoutProfile(
     @Param('orgId') orgId: string,
@@ -48,6 +57,8 @@ export class OrgPayoutsController {
   }
 
   @Put('orgs/:orgId/billing/payout-profile')
+  @UseGuards(OrganizationPermissionGuard)
+  @RequireOrganizationPermissions(OrganizationPermission.BILLING_MANAGE)
   @ApiOkResponse({ type: OrgPayoutProfileDto })
   async upsertOrgPayoutProfile(
     @Param('orgId') orgId: string,
@@ -58,6 +69,11 @@ export class OrgPayoutsController {
   }
 
   @Get('orgs/:orgId/billing/wallet')
+  @UseGuards(OrganizationPermissionGuard)
+  @RequireAnyOrganizationPermissions(
+    OrganizationPermission.BILLING_READ,
+    OrganizationPermission.BILLING_MANAGE,
+  )
   @ApiOkResponse({ type: OrgWalletSummaryDto })
   async getOrgWalletSummary(
     @Param('orgId') orgId: string,
@@ -66,6 +82,8 @@ export class OrgPayoutsController {
   }
 
   @Post('orgs/:orgId/billing/payout-requests')
+  @UseGuards(OrganizationPermissionGuard)
+  @RequireOrganizationPermissions(OrganizationPermission.BILLING_MANAGE)
   @ApiCreatedResponse({ type: OrgPayoutRequestDto })
   async requestOrgPayout(
     @Param('orgId') orgId: string,
@@ -76,6 +94,11 @@ export class OrgPayoutsController {
   }
 
   @Get('orgs/:orgId/billing/refund-requests')
+  @UseGuards(OrganizationPermissionGuard)
+  @RequireAnyOrganizationPermissions(
+    OrganizationPermission.BILLING_READ,
+    OrganizationPermission.BILLING_MANAGE,
+  )
   @ApiOkResponse({ type: EnrollmentRefundRequestDto, isArray: true })
   async listOrgRefundRequests(
     @Param('orgId') orgId: string,

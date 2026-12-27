@@ -1,6 +1,8 @@
 export enum OrganizationPermission {
   ORGANIZATION_READ = 'organization:read',
   ORGANIZATION_UPDATE = 'organization:update',
+  ORGANIZATION_SCHEDULING_MANAGE = 'organization:scheduling:manage',
+  ORGANIZATION_POLICY_READ = 'organization:policy:read',
   ORGANIZATION_POLICY_UPDATE = 'organization:policy:update',
   ORGANIZATION_MARKETPLACE_MANAGE = 'organization:marketplace:manage',
   ROLES_READ = 'roles:read',
@@ -8,6 +10,8 @@ export enum OrganizationPermission {
   MEMBERS_READ = 'members:read',
   MEMBERS_INVITE = 'members:invite',
   MEMBERS_MANAGE = 'members:manage',
+  PARENTS_READ = 'parents:read',
+  PARENTS_MANAGE = 'parents:manage',
   APPLICATIONS_READ = 'applications:read',
   APPLICATIONS_REVIEW = 'applications:review',
   SUBJECTS_READ = 'subjects:read',

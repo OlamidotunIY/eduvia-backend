@@ -24,6 +24,11 @@ model Organization {
   autoRescheduleOnNoShow    Boolean
   lessonPlanRequired        Boolean
   reportRequiredWithinHours Int
+  defaultLessonDurationMins Int       @default(60)
+  lessonBufferMins          Int       @default(10)
+  aiLessonNoteDrafting      Boolean   @default(true)
+  autoRecordLiveLessons     Boolean   @default(false)
+  instantStudentBooking     Boolean   @default(false)
   createdAt                 DateTime  @default(now())
   updatedAt                 DateTime  @updatedAt
   @@map("organizations")

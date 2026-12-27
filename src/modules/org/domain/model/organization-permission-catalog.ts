@@ -212,6 +212,18 @@ export const ORGANIZATION_PERMISSION_CATALOG: OrganizationPermissionDefinition[]
     description: 'Modify name, logo, contact information, and timezones',
   },
   {
+    id: OrganizationPermission.ORGANIZATION_SCHEDULING_MANAGE,
+    name: 'Manage scheduling & automations',
+    category: 'Organization Management',
+    description: 'Configure default lesson duration, buffer times, and classroom booking automations',
+  },
+  {
+    id: OrganizationPermission.ORGANIZATION_POLICY_READ,
+    name: 'View organization policies',
+    category: 'Organization Management',
+    description: 'View booking notice, cancellation, no-show, lesson plan, and reporting policies',
+  },
+  {
     id: OrganizationPermission.ORGANIZATION_POLICY_UPDATE,
     name: 'Update organization policy',
     category: 'Organization Management',
@@ -252,6 +264,18 @@ export const ORGANIZATION_PERMISSION_CATALOG: OrganizationPermissionDefinition[]
     name: 'Manage members',
     category: 'Organization Management',
     description: 'Change roles or suspend/remove organization members',
+  },
+  {
+    id: OrganizationPermission.PARENTS_READ,
+    name: 'View parents & invitations',
+    category: 'Organization Management',
+    description: 'View enrolled parents, linked learners, and parent invitation status',
+  },
+  {
+    id: OrganizationPermission.PARENTS_MANAGE,
+    name: 'Manage parent invitations',
+    category: 'Organization Management',
+    description: 'Send, resend, and revoke direct parent enrollment invitations',
   },
   {
     id: OrganizationPermission.APPLICATIONS_READ,

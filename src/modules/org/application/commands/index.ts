@@ -7,6 +7,7 @@ export * from './update-org-profile';
 export * from './list-org-marketplace';
 export * from './delist-org-marketplace';
 export * from './update-org-policy';
+export * from './update-org-settings';
 export * from './create-org-subject';
 export * from './approve-teacher-application';
 export * from './reject-teacher-application';
