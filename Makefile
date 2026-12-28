@@ -38,7 +38,7 @@ LOG_TAIL ?= 200
 .PHONY: start stop deploy-stack build-image build-backup-image prune-runtime-images \
         backup-db restore-db reset-db seed snapshot-ebs sync-dns configure-cloudflare configure-tls \
         status state ip pods ssh mysql-tunnel \
-        logs logs-ai logs-mysql logs-redis logs-es logs-elasticsearch \
+        logs logs-migrate logs-ai logs-mysql logs-redis logs-es logs-elasticsearch \
         logs-cron logs-backup logs-prometheus logs-tempo logs-grafana \
         keepalive auto-shutdown-status destroy-all
 
@@ -178,7 +178,7 @@ configure-tls:
 
 define tail_app_logs
 	$(call require_vm_ip)
-	$(SSH) $(SSH_OPTIONS) -t -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && POD=$$(kubectl get pods -l app=$(1) --sort-by=.metadata.creationTimestamp -o name | tail -n 1) && if [ -z \"$$POD\" ]; then echo 'No pod found for app=$(1).'; exit 1; fi && echo \"Following $$POD\" && kubectl logs \"$$POD\" --all-containers=true --prefix=true --tail=$(LOG_TAIL) --follow"
+	$(SSH) $(SSH_OPTIONS) -t -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && POD=$$(kubectl get pods -l app=$(1) --sort-by=.metadata.creationTimestamp -o name | tail -n 1) && if [ -z \"$$POD\" ]; then echo 'No pod found for app=$(1).'; exit 1; fi && echo \"Following $$POD ($(1))\" && kubectl logs \"$$POD\" -c $(1) --prefix=true --tail=$(LOG_TAIL) --follow"
 endef
 
 define require_vm_ip
@@ -233,6 +233,10 @@ endif
 
 logs:
 	$(call tail_app_logs,eduvia-app)
+
+logs-migrate:
+	$(call require_vm_ip)
+	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && POD=$$(kubectl get pods -l app=eduvia-app --sort-by=.metadata.creationTimestamp -o name | tail -n 1) && if [ -z \"$$POD\" ]; then echo 'No pod found for app=eduvia-app.'; exit 1; fi && echo \"Showing prisma-migrate logs for $$POD\" && kubectl logs \"$$POD\" -c prisma-migrate --tail=$(LOG_TAIL)"
 
 logs-ai:
 	$(call tail_app_logs,eduvia-ai)
