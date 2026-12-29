@@ -1,5 +1,6 @@
-TF_DIR = infrastructure/terraform-aws
+TF_DIR = infrastructure/terraform
 AWS_OPS = powershell -NoProfile -ExecutionPolicy Bypass -File infrastructure/scripts/aws-ops.ps1
+SECRETS_SYNC = powershell -NoProfile -ExecutionPolicy Bypass -File infrastructure/scripts/sync-secrets.ps1 -Prefix /eduvia/eduvia-backend -Region eu-north-1
 SSH_OPTIONS = -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=2 -o StrictHostKeyChecking=no
 MYSQL_TUNNEL_PORT ?= 3307
 MYSQL_SERVICE ?= mysql
@@ -40,7 +41,7 @@ LOG_TAIL ?= 200
         status state ip pods ssh mysql-tunnel \
         logs logs-migrate logs-ai logs-mysql logs-redis logs-es logs-elasticsearch \
         logs-cron logs-backup logs-prometheus logs-tempo logs-grafana \
-        keepalive auto-shutdown-status destroy-all
+        keepalive auto-shutdown-status push-secrets pull-secrets list-secrets destroy-all
 
 # 1. Start (or provision on first run) the AWS EC2 Spot instance and sync Cloudflare DNS
 start:
@@ -275,6 +276,16 @@ keepalive:
 auto-shutdown-status:
 	$(call require_vm_ip)
 	@$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "UP=$$(awk '{print int($$1/60)}' /proc/uptime); . /etc/eduvia/autoshutdown.conf 2>/dev/null || true; LIMIT=$${AUTO_SHUTDOWN_MINUTES:-360}; if [ -f /tmp/eduvia-no-autoshutdown ]; then echo \"Auto-shutdown: PAUSED for this session (uptime $${UP}m)\"; else echo \"Auto-shutdown: $${UP}m / $${LIMIT}m elapsed\"; fi"
+
+# Sync gitignored secrets (.env, .env.production, tfvars, TLS, Firebase) to/from AWS SSM Parameter Store
+push-secrets:
+	$(SECRETS_SYNC) push
+
+pull-secrets:
+	$(SECRETS_SYNC) pull
+
+list-secrets:
+	$(SECRETS_SYNC) list
 
 # Destructive teardown (only run if you want to permanently remove EC2, VPC, and EBS)
 destroy-all:

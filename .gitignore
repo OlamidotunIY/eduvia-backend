@@ -73,7 +73,6 @@ dist/
 *.tfstate
 *.tfstate.*
 infrastructure/terraform/terraform.tfvars
-infrastructure/terraform-aws/terraform.tfvars
 
 # Infrastructure secrets & keys
 infrastructure/Firebase/*.json

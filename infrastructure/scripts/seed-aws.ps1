@@ -1,5 +1,5 @@
 param(
-    [string]$TfDir = "infrastructure/terraform-aws",
+    [string]$TfDir = "infrastructure/terraform",
     [string]$EnvFile = ".env.production",
     [int]$TunnelPort = 3307
 )

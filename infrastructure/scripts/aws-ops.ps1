@@ -3,7 +3,7 @@ param(
     [ValidateSet("ip", "state", "status", "start", "stop", "snapshot", "sync-dns", "region", "bucket", "instance-id")]
     [string]$Action,
 
-    [string]$TfDir = "infrastructure/terraform-aws",
+    [string]$TfDir = "infrastructure/terraform",
     [string]$CloudflareEnv = "infrastructure/tls/cloudflare.env"
 )
 
