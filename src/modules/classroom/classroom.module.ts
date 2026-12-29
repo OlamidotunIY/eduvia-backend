@@ -29,6 +29,7 @@ import {
   AddAvailabilityExceptionHandler,
   RemoveAvailabilityExceptionHandler,
   ReopenClassroomHandler,
+  ReconcileLessonLifecycleHandler,
   SyncLessonEventHandler,
 } from './application/commands';
 import {
@@ -101,6 +102,7 @@ const commandHandlers = [
   AddAvailabilityExceptionHandler,
   RemoveAvailabilityExceptionHandler,
   ReopenClassroomHandler,
+  ReconcileLessonLifecycleHandler,
   SyncLessonEventHandler,
 ];
 
