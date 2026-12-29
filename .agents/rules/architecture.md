@@ -374,7 +374,36 @@ It MUST NOT export:
 
 ---
 
-## 10. Git Commit Workflow Rule
+## 10. Documentation, File Size & Cross-Platform Parity Rules
+
+### 10.1 Detailed Header Comments (MANDATORY)
+Every new or modified source file must begin with a concise, informative header comment explaining:
+- **Purpose:** why the file exists.
+- **Responsibilities:** what it owns and executes.
+- **Non-responsibilities:** what it deliberately delegates elsewhere.
+- **Collaborators:** key ports, aggregates, repositories, or services it interacts with.
+
+```typescript
+/**
+ * Purpose: ...
+ * Responsibilities: ...
+ * Non-responsibilities: ...
+ * Collaborators: ...
+ */
+```
+
+Existing comments must never be deleted unless the code they describe is removed.
+
+### 10.2 File Size & Separation of Concerns (No God Files)
+- Target **≤ 250 lines** per file; hard cap **~400 lines**.
+- Any file over the cap that is modified for a feature or bug fix must be decomposed into cohesive units during the same phase.
+
+### 10.3 No Hardcoded Values
+- Never hardcode pagination limits, URLs, roles, country codes, or business rules that belong in configuration, policy, or the database.
+
+---
+
+## 11. Git Commit Workflow Rule
 
 - **All completed code and rule edits must be committed immediately in mini chunks before running any test, build, or typecheck script whatsoever.**
 - Do not defer `git commit` until after test scripts run; commit the completed changes first, then execute verification scripts afterward.
