@@ -251,6 +251,11 @@ resource "aws_iam_role_policy" "k3s_node_backup" {
   })
 }
 
+resource "aws_iam_role_policy_attachment" "ssm_core" {
+  role       = aws_iam_role.k3s_node.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+}
+
 resource "aws_iam_instance_profile" "k3s_node" {
   name = "eduvia-k3s-node-profile"
   role = aws_iam_role.k3s_node.name
