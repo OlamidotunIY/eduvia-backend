@@ -5,14 +5,13 @@ const ORG_WIDE_ACADEMIC_MANAGEMENT_PERMISSIONS = [
   'organization:update',
   'members:manage',
   'roles:manage',
-  'curriculum:manage',
 ];
 
 const ORG_WIDE_ACADEMIC_ROLE_NAMES = new Set([
   'Owner',
   'Admin',
+  'OrgAdmin',
   'Academic Coordinator',
-  'Lead Teacher',
 ]);
 
 export function hasOrgWideAcademicManagement(

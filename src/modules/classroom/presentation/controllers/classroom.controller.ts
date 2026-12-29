@@ -70,8 +70,17 @@ export class ClassroomController {
   async listClassrooms(
     @Param('organizationId') organizationId: string,
     @Query('teacherId') teacherId?: string,
+    @CurrentUser() currentUser?: CurrentUserPayload,
+    @CurrentOrganizationAuthorization() auth?: OrganizationAuthorizationDTO,
   ) {
-    return this.classroomService.listClassrooms(organizationId, teacherId);
+    const canViewAllOrgClassrooms = hasOrgWideAcademicManagement(auth);
+    const effectiveTeacherId = canViewAllOrgClassrooms
+      ? teacherId
+      : (currentUser?.userId ?? teacherId);
+    return this.classroomService.listClassrooms(
+      organizationId,
+      effectiveTeacherId,
+    );
   }
 
   @Get('classrooms/:classroomId')
@@ -279,10 +288,16 @@ export class ClassroomController {
     @Query('teacherId') teacherId?: string,
     @Query('fromDate') fromDate?: string,
     @Query('toDate') toDate?: string,
+    @CurrentUser() currentUser?: CurrentUserPayload,
+    @CurrentOrganizationAuthorization() auth?: OrganizationAuthorizationDTO,
   ) {
+    const canViewAllOrgLessons = hasOrgWideAcademicManagement(auth);
+    const effectiveTeacherId = canViewAllOrgLessons
+      ? teacherId
+      : (currentUser?.userId ?? teacherId);
     return this.classroomService.listLessons(organizationId, {
       status,
-      teacherId,
+      teacherId: effectiveTeacherId,
       fromDate: fromDate ? new Date(fromDate) : undefined,
       toDate: toDate ? new Date(toDate) : undefined,
     });
