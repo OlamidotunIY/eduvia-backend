@@ -63,14 +63,18 @@ export class SyncOrgEventHandler
 
         case 'invitation-accepted': {
           const data = payload.data;
-          const role =
-            data.role === InvitationRole.TEACHING_ASSISTANT
-              ? OrganizationRole.TEACHING_ASSISTANT
-              : OrganizationRole.TEACHER;
-          const roleKey =
-            role === OrganizationRole.TEACHING_ASSISTANT
-              ? OrganizationRoleKey.TEACHING_ASSISTANT
-              : OrganizationRoleKey.TEACHER;
+          let role = OrganizationRole.TEACHER;
+          let roleKey = OrganizationRoleKey.TEACHER;
+          if (data.role === InvitationRole.ORG_ADMIN) {
+            role = OrganizationRole.ADMIN;
+            roleKey = OrganizationRoleKey.ORG_ADMIN;
+          } else if (data.role === InvitationRole.LEAD_TEACHER) {
+            role = OrganizationRole.LEAD_TEACHER;
+            roleKey = OrganizationRoleKey.LEAD_TEACHER;
+          } else if (data.role === InvitationRole.TEACHING_ASSISTANT) {
+            role = OrganizationRole.TEACHING_ASSISTANT;
+            roleKey = OrganizationRoleKey.TEACHING_ASSISTANT;
+          }
           const accessRole = await this.roleRepository.findByOrgIdAndKey(
             data.orgId,
             roleKey,

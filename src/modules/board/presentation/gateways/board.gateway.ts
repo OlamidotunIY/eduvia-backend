@@ -61,48 +61,87 @@ export class BoardGateway implements OnGatewayConnection, OnGatewayDisconnect {
     if (this.prisma) {
       const board = await this.prisma.learningBoard.findUnique({
         where: { id: data.boardId },
-        select: { id: true, orgId: true, lessonId: true },
+        select: { id: true, orgId: true, lessonId: true, mode: true, isLocked: true },
       });
       if (!board) {
         return { error: 'Board not found' };
       }
 
       const [membership, lesson] = await Promise.all([
-        this.prisma.organizationMember.findFirst({
+        this.prisma.organizationMembership.findFirst({
           where: { orgId: board.orgId, userId, status: 'active' },
-          select: { id: true },
+          select: { id: true, role: true },
         }),
         this.prisma.lesson.findUnique({
           where: { id: board.lessonId },
-          select: { classroomId: true, teacherId: true, coverTeacherId: true },
+          select: {
+            classroomId: true,
+            teacherId: true,
+            coverTeacherId: true,
+            classroom: { select: { primaryTeacherId: true } },
+          },
         }),
       ]);
 
-      let isAuthorized =
-        Boolean(membership) ||
+      const isOrgAdmin =
+        membership?.role === 'OrgOwner' || membership?.role === 'OrgAdmin';
+      const isLessonTeacher =
         lesson?.teacherId === userId ||
-        lesson?.coverTeacherId === userId;
+        lesson?.coverTeacherId === userId ||
+        lesson?.classroom?.primaryTeacherId === userId;
+      const canManageBoard = isOrgAdmin || isLessonTeacher;
 
-      if (!isAuthorized && lesson?.classroomId) {
-        const enrollment = await this.prisma.classroomEnrollment.findFirst({
+      let isStudent = false;
+      if (!canManageBoard && lesson?.classroomId) {
+        const directEnrollment = await this.prisma.studentEnrollment.findFirst({
           where: {
             classroomId: lesson.classroomId,
+            studentId: userId,
             status: 'active',
-            student: {
-              OR: [{ userId }, { parentId: userId }],
-            },
           },
           select: { id: true },
         });
-        isAuthorized = Boolean(enrollment);
+        if (directEnrollment) {
+          isStudent = true;
+        } else {
+          // Also allow parent of an enrolled student to view if applicable
+          const parentProfile = await this.prisma.parentProfile.findFirst({
+            where: { userId },
+            select: { id: true },
+          });
+          const parentIds = parentProfile ? [userId, parentProfile.id] : [userId];
+          const childProfiles = await this.prisma.studentProfile.findMany({
+            where: { parentId: { in: parentIds } },
+            select: { id: true },
+          });
+          if (childProfiles.length > 0) {
+            const childEnrollment = await this.prisma.studentEnrollment.findFirst({
+              where: {
+                classroomId: lesson.classroomId,
+                studentId: { in: childProfiles.map((c) => c.id) },
+                status: 'active',
+              },
+              select: { id: true },
+            });
+            isStudent = Boolean(childEnrollment);
+          }
+        }
       }
 
-      if (!isAuthorized) {
+      if (!canManageBoard && !isStudent) {
         this.logger.warn(
           `Unauthorized board:join attempt by user ${userId} for board ${data.boardId}`,
         );
         return { error: 'Forbidden: not a member of this lesson classroom' };
       }
+
+      client.data = client.data ?? {};
+      client.data.boardAccess = client.data.boardAccess ?? {};
+      client.data.boardAccess[data.boardId] = {
+        canManageBoard,
+        isStudent,
+        userId,
+      };
     }
 
     const room = `board:${data.boardId}`;
@@ -115,7 +154,38 @@ export class BoardGateway implements OnGatewayConnection, OnGatewayDisconnect {
       joinedAt: new Date().toISOString(),
     });
 
-    return { status: 'ok' };
+    const access = client.data?.boardAccess?.[data.boardId];
+    return {
+      status: 'ok',
+      ...(access
+        ? {
+            permissions: {
+              canManageBoard: Boolean(access.canManageBoard),
+              isStudent: Boolean(access.isStudent),
+            },
+          }
+        : {}),
+    } as { status: 'ok' };
+  }
+
+  private canWriteWorkspace(
+    client: Socket,
+    boardId: string,
+    workspaceKey?: unknown,
+  ): boolean {
+    const access = client.data?.boardAccess?.[boardId] as
+      | { canManageBoard?: boolean; isStudent?: boolean; userId?: string }
+      | undefined;
+    if (!access) return !this.prisma;
+    if (access.canManageBoard) return true;
+    if (!access.isStudent || !access.userId) return false;
+    if (typeof workspaceKey !== 'string') return false;
+    return (
+      workspaceKey === `classwork:${access.userId}` ||
+      workspaceKey === `assignment:${access.userId}` ||
+      workspaceKey.startsWith(`classwork:${access.userId}:`) ||
+      workspaceKey.startsWith(`assignment:${access.userId}:`)
+    );
   }
 
   @SubscribeMessage('board:leave')
@@ -165,6 +235,9 @@ export class BoardGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     const room = `board:${data.boardId}`;
     if (!client.rooms.has(room)) return;
+    if (!this.canWriteWorkspace(client, data.boardId, data.stroke?.workspaceKey)) {
+      return;
+    }
     const userId = client.auth?.userId || client.auth?.sub;
 
     client.to(room).emit('board:stroke_drawn', {
@@ -179,17 +252,22 @@ export class BoardGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @SubscribeMessage('board:clear')
   handleBoardClear(
     @ConnectedSocket() client: Socket,
-    @MessageBody() data: { boardId: string; clientOpId?: string },
+    @MessageBody()
+    data: { boardId: string; workspaceKey?: string; clientOpId?: string },
   ): void {
     if (!data?.boardId) return;
 
     const room = `board:${data.boardId}`;
     if (!client.rooms.has(room)) return;
+    if (!this.canWriteWorkspace(client, data.boardId, data.workspaceKey)) {
+      return;
+    }
     const userId = client.auth?.userId || client.auth?.sub;
 
     client.to(room).emit('board:canvas_cleared', {
       boardId: data.boardId,
       userId,
+      workspaceKey: data.workspaceKey,
       clientOpId: data.clientOpId,
       timestamp: Date.now(),
     });
@@ -205,6 +283,9 @@ export class BoardGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     const room = `board:${data.boardId}`;
     if (!client.rooms.has(room)) return;
+    if (!this.canWriteWorkspace(client, data.boardId, 'shared')) {
+      return;
+    }
     const userId = client.auth?.userId || client.auth?.sub;
 
     client.to(room).emit('board:surface_changed', {
@@ -223,6 +304,7 @@ export class BoardGateway implements OnGatewayConnection, OnGatewayDisconnect {
     data: {
       boardId: string;
       strokes: Array<Record<string, unknown>>;
+      workspaceKey?: string;
       clientOpId?: string;
     },
   ): void {
@@ -230,12 +312,16 @@ export class BoardGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     const room = `board:${data.boardId}`;
     if (!client.rooms.has(room)) return;
+    if (!this.canWriteWorkspace(client, data.boardId, data.workspaceKey)) {
+      return;
+    }
     const userId = client.auth?.userId || client.auth?.sub;
 
     client.to(room).emit('board:canvas_replaced', {
       boardId: data.boardId,
       userId,
       strokes: data.strokes,
+      workspaceKey: data.workspaceKey,
       clientOpId: data.clientOpId,
       timestamp: Date.now(),
     });
@@ -251,6 +337,9 @@ export class BoardGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     const room = `board:${data.boardId}`;
     if (!client.rooms.has(room)) return;
+    if (!this.canWriteWorkspace(client, data.boardId, data.object?.workspaceKey)) {
+      return;
+    }
     const userId = client.auth?.userId || client.auth?.sub;
 
     client.to(room).emit('board:object_upserted', {
@@ -266,18 +355,27 @@ export class BoardGateway implements OnGatewayConnection, OnGatewayDisconnect {
   handleBoardObjectDelete(
     @ConnectedSocket() client: Socket,
     @MessageBody()
-    data: { boardId: string; objectId: string; clientOpId?: string },
+    data: {
+      boardId: string;
+      objectId: string;
+      workspaceKey?: string;
+      clientOpId?: string;
+    },
   ): void {
     if (!data?.boardId || !data?.objectId) return;
 
     const room = `board:${data.boardId}`;
     if (!client.rooms.has(room)) return;
+    if (!this.canWriteWorkspace(client, data.boardId, data.workspaceKey)) {
+      return;
+    }
     const userId = client.auth?.userId || client.auth?.sub;
 
     client.to(room).emit('board:object_deleted', {
       boardId: data.boardId,
       userId,
       objectId: data.objectId,
+      workspaceKey: data.workspaceKey,
       clientOpId: data.clientOpId,
       timestamp: Date.now(),
     });

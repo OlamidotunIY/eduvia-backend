@@ -1574,9 +1574,16 @@ export class BillingService {
       throw new BadRequestException('Select at least one child enrollment to check out.');
     }
 
+    const parentProfile = await this.prisma.parentProfile.findFirst({
+      where: { userId: parentUserId },
+      select: { id: true },
+    });
+    const validParentIds = parentProfile
+      ? [parentUserId, parentProfile.id]
+      : [parentUserId];
     const ownedChildren = await this.prisma.studentProfile.findMany({
       where: {
-        parentId: parentUserId,
+        parentId: { in: validParentIds },
         id: { in: dto.items.map((i) => i.studentId) },
       },
       select: { id: true },

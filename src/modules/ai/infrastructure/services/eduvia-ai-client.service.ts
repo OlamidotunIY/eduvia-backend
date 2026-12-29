@@ -160,11 +160,15 @@ export class EduviaAiClientService {
   }
 
   private buildTurnPayload(req: RunAgentTurnRemoteRequest): Record<string, any> {
+    const normalizedEffort =
+      req.effort === 'low' || req.effort === 'medium' || req.effort === 'high'
+        ? req.effort
+        : 'medium';
     const payload: Record<string, any> = {
       conversation_id: req.conversationId,
       message: req.message,
       input_mode: req.inputMode,
-      effort: req.effort ?? 'medium',
+      effort: normalizedEffort,
       correlation_id: req.correlationId,
       metadata: req.metadata ?? {},
     };

@@ -151,12 +151,116 @@ export class BoardService {
     }
   }
 
+  private async resolveBoardParticipantAccess(
+    orgId: string,
+    lessonId: string,
+    userId?: string,
+  ): Promise<{
+    isAuthorized: boolean;
+    canManageBoard: boolean;
+    isStudent: boolean;
+  }> {
+    if (!userId || !this.prisma) {
+      return { isAuthorized: true, canManageBoard: false, isStudent: false };
+    }
+
+    const [membership, lesson] = await Promise.all([
+      this.prisma.organizationMembership.findFirst({
+        where: { orgId, userId, status: 'active' },
+        select: { id: true, role: true },
+      }),
+      this.prisma.lesson.findUnique({
+        where: { id: lessonId },
+        select: {
+          classroomId: true,
+          teacherId: true,
+          coverTeacherId: true,
+          classroom: { select: { primaryTeacherId: true } },
+        },
+      }),
+    ]);
+
+    const isOrgAdmin =
+      membership?.role === 'OrgOwner' || membership?.role === 'OrgAdmin';
+    const isLessonTeacher =
+      lesson?.teacherId === userId ||
+      lesson?.coverTeacherId === userId ||
+      lesson?.classroom?.primaryTeacherId === userId;
+    const canManageBoard = isOrgAdmin || isLessonTeacher;
+
+    if (canManageBoard) {
+      return { isAuthorized: true, canManageBoard: true, isStudent: false };
+    }
+
+    if (lesson?.classroomId) {
+      const directEnrollment = await this.prisma.studentEnrollment.findFirst({
+        where: {
+          classroomId: lesson.classroomId,
+          studentId: userId,
+          status: 'active',
+        },
+        select: { id: true },
+      });
+      if (directEnrollment) {
+        return { isAuthorized: true, canManageBoard: false, isStudent: true };
+      }
+
+      const parentProfile = await this.prisma.parentProfile.findFirst({
+        where: { userId },
+        select: { id: true },
+      });
+      const parentIds = parentProfile ? [userId, parentProfile.id] : [userId];
+      const childProfiles = await this.prisma.studentProfile.findMany({
+        where: { parentId: { in: parentIds } },
+        select: { id: true },
+      });
+      if (childProfiles.length > 0) {
+        const childEnrollment = await this.prisma.studentEnrollment.findFirst({
+          where: {
+            classroomId: lesson.classroomId,
+            studentId: { in: childProfiles.map((c) => c.id) },
+            status: 'active',
+          },
+          select: { id: true },
+        });
+        if (childEnrollment) {
+          return { isAuthorized: true, canManageBoard: false, isStudent: true };
+        }
+      }
+    }
+
+    return { isAuthorized: false, canManageBoard: false, isStudent: false };
+  }
+
   async getBoard(boardId: string, orgId?: string) {
     return this.queryBus.execute(new GetBoardByIdQuery(boardId, orgId));
   }
 
-  async getBoardByLesson(lessonId: string, orgId?: string) {
-    return this.queryBus.execute(new GetBoardByLessonIdQuery(lessonId, orgId));
+  async getBoardByLesson(lessonId: string, orgId?: string, userId?: string) {
+    const board = await this.queryBus.execute(
+      new GetBoardByLessonIdQuery(lessonId, orgId),
+    );
+    if (userId && this.prisma) {
+      const access = await this.resolveBoardParticipantAccess(
+        board.orgId,
+        board.lessonId,
+        userId,
+      );
+      if (!access.isAuthorized) {
+        throw new ForbiddenException(
+          'You do not have access to this lesson board',
+        );
+      }
+      return {
+        ...board,
+        permissions: {
+          canManageBoard: access.canManageBoard,
+          canWriteTeach: access.canManageBoard,
+          isStudent: access.isStudent,
+        },
+      };
+    }
+    return board;
   }
 
   async savePlan(
@@ -420,7 +524,23 @@ export class BoardService {
     dto: GetUploadUrlDto,
     context?: BoardActorContext,
   ) {
-    await this.assertBoardAccess(boardId, context);
+    const board = this.boardRepository
+      ? await this.boardRepository.findById(boardId)
+      : null;
+    if (board && context?.userId && this.prisma) {
+      const access = await this.resolveBoardParticipantAccess(
+        board.orgId,
+        board.lessonId,
+        context.userId,
+      );
+      if (!access.isAuthorized) {
+        throw new ForbiddenException(
+          'You do not have permission to upload to this board',
+        );
+      }
+    } else {
+      await this.assertBoardAccess(boardId, context);
+    }
     return this.storageService.getUploadUrl(boardId, dto.filename, dto.contentType);
   }
 
@@ -429,7 +549,76 @@ export class BoardService {
     dto: SaveCanvasStateDto,
     context?: BoardActorContext,
   ) {
-    await this.assertBoardAccess(boardId, context);
+    const board = this.boardRepository
+      ? await this.boardRepository.findById(boardId)
+      : null;
+
+    if (board && context?.userId && this.prisma) {
+      const access = await this.resolveBoardParticipantAccess(
+        board.orgId,
+        board.lessonId,
+        context.userId,
+      );
+      if (!access.isAuthorized) {
+        throw new ForbiddenException(
+          'You do not have permission to modify this lesson board',
+        );
+      }
+
+      if (access.isStudent && !access.canManageBoard) {
+        // Enrolled students may ONLY persist strokes/objects inside their own
+        // classwork:<userId> or assignment:<userId> workspaces — never Teach/shared.
+        const uid = context.userId;
+        const isOwnWorkspace = (wk: unknown): boolean =>
+          typeof wk === 'string' &&
+          (wk === `classwork:${uid}` ||
+            wk === `assignment:${uid}` ||
+            wk.startsWith(`classwork:${uid}:`) ||
+            wk.startsWith(`assignment:${uid}:`));
+
+        const existing = (board.canvasState ?? {}) as Record<string, unknown>;
+        const existingStrokes = Array.isArray(existing.strokes)
+          ? (existing.strokes as Array<Record<string, unknown>>)
+          : [];
+        const existingObjects = Array.isArray(existing.objects)
+          ? (existing.objects as Array<Record<string, unknown>>)
+          : [];
+
+        const incomingStrokes = (Array.isArray(dto.strokes) ? dto.strokes : []).filter(
+          (s) => isOwnWorkspace((s as Record<string, unknown>)?.workspaceKey),
+        );
+        const mergedStrokes = [
+          ...existingStrokes.filter((s) => !isOwnWorkspace(s?.workspaceKey)),
+          ...incomingStrokes,
+        ];
+
+        const incomingObjects = Array.isArray(dto.objects)
+          ? dto.objects.filter((o) =>
+              isOwnWorkspace((o as Record<string, unknown>)?.workspaceKey),
+            )
+          : null;
+        const mergedObjects = incomingObjects
+          ? [
+              ...existingObjects.filter((o) => !isOwnWorkspace(o?.workspaceKey)),
+              ...incomingObjects,
+            ]
+          : existingObjects;
+
+        return this.commandBus.execute(
+          new SaveCanvasStateCommand({
+            boardId,
+            canvasState: {
+              ...existing,
+              strokes: mergedStrokes,
+              objects: mergedObjects,
+            },
+          }),
+        );
+      }
+    } else {
+      await this.assertBoardAccess(boardId, context);
+    }
+
     return this.commandBus.execute(
       new SaveCanvasStateCommand({
         boardId,

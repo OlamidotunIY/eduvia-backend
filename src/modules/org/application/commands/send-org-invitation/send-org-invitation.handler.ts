@@ -40,12 +40,15 @@ export class SendOrganizationInvitationHandler
   ): Promise<SendOrganizationInvitationResult> {
     const { payload } = command;
 
-    if (
-      payload.role !== InvitationRole.TEACHER &&
-      payload.role !== InvitationRole.PARENT
-    ) {
+    const allowedTeamRoles: InvitationRole[] = [
+      InvitationRole.ORG_ADMIN,
+      InvitationRole.LEAD_TEACHER,
+      InvitationRole.TEACHER,
+      InvitationRole.TEACHING_ASSISTANT,
+    ];
+    if (!allowedTeamRoles.includes(payload.role)) {
       throw new OrganizationInvariantError(
-        'Invitations can only be sent with the Teacher or Parent role. Additional workspace roles can be assigned after joining.',
+        'Team invitations can only be sent with an organization team role (OrgAdmin, LeadTeacher, Teacher, or TeachingAssistant). Use Parent Invitations to invite parents.',
       );
     }
 

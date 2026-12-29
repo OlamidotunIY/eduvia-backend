@@ -14,6 +14,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import type { Response } from 'express';
 import { v4 as uuidv4 } from 'uuid';
@@ -47,7 +48,9 @@ const ALLOWED_FOLDERS = new Set<StoragePath>([
   'avatars',
 ]);
 
-const LOCAL_UPLOADS_DIR = path.resolve(process.cwd(), 'uploads');
+const LOCAL_UPLOADS_DIR = process.env.LOCAL_UPLOADS_DIR
+  ? path.resolve(process.env.LOCAL_UPLOADS_DIR)
+  : path.join(os.tmpdir(), 'eduvia-uploads');
 const SAFE_STORED_NAME_RE = /^[a-zA-Z0-9._-]+$/;
 
 function resolveFolder(raw?: string): StoragePath {

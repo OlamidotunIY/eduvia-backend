@@ -16,6 +16,8 @@ model OrganizationInvitation {
 }
 
 enum InvitationRole {
+  OrgAdmin
+  LeadTeacher
   Teacher
   TeachingAssistant
   parent

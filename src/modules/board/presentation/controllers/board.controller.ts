@@ -275,8 +275,15 @@ export class BoardController {
   // ---------------------------------------------------------------------------
 
   @Get('boards/lessons/:lessonId')
-  async getBoardByLesson(@Param('lessonId') lessonId: string) {
-    return this.boardService.getBoardByLesson(lessonId);
+  async getBoardByLesson(
+    @Param('lessonId') lessonId: string,
+    @CurrentUser() user: CurrentUserPayload,
+  ) {
+    return this.boardService.getBoardByLesson(
+      lessonId,
+      undefined,
+      user.userId ?? user.sub,
+    );
   }
 
   @Post('boards/:boardId/questions/:bqId/responses')

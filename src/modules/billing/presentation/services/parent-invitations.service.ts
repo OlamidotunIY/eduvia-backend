@@ -1203,8 +1203,15 @@ export class ParentInvitationsService {
     parentUserId: string,
     studentId: string,
   ): Promise<void> {
+    const parentProfile = await this.prisma.parentProfile.findFirst({
+      where: { userId: parentUserId },
+      select: { id: true },
+    });
+    const validParentIds = parentProfile
+      ? [parentUserId, parentProfile.id]
+      : [parentUserId];
     const student = await this.prisma.studentProfile.findFirst({
-      where: { id: studentId, parentId: parentUserId },
+      where: { id: studentId, parentId: { in: validParentIds } },
       select: { id: true },
     });
     if (!student) {
