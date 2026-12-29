@@ -5,7 +5,7 @@ model OrganizationInvitation {
   inviteeEmail   String
   role           InvitationRole
   subjects       Json
-  tokenHash      String
+  tokenHash      String           @unique
   status         InvitationStatus
   expiresAt      DateTime
   acceptedAt     DateTime?
