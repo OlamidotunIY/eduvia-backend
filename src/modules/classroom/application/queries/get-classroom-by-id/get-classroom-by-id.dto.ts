@@ -9,6 +9,7 @@ export interface ClassroomDto {
   status: ClassroomStatus;
   lessonDurationMins: number;
   maxStudents: number;
+  studentCount?: number;
   recurrence: {
     daysOfWeek: number[];
     dayOfWeek: number;
