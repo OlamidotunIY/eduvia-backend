@@ -1221,6 +1221,41 @@ export class ParentInvitationsService {
     return { parentProfileId: profile.id, stripeCustomerId: customerId };
   }
 
+  private async ensureParentOrgLink(
+    parentUserId: string,
+    orgId: string,
+    source = 'invite',
+  ): Promise<void> {
+    if (!parentUserId || !orgId) return;
+    let parent = await this.prisma.parentProfile.findUnique({
+      where: { userId: parentUserId },
+      select: { id: true },
+    });
+    if (!parent) {
+      parent = await this.prisma.parentProfile.create({
+        data: { id: randomUUID(), userId: parentUserId },
+        select: { id: true },
+      });
+    }
+    await this.prisma.parentOrganizationLink.upsert({
+      where: {
+        parentProfileId_orgId: { parentProfileId: parent.id, orgId },
+      },
+      create: {
+        id: randomUUID(),
+        parentProfileId: parent.id,
+        orgId,
+        status: 'active',
+        source,
+      },
+      update: { status: 'active' },
+    });
+    await this.prisma.user.updateMany({
+      where: { id: parentUserId, activeOrganizationId: null },
+      data: { activeOrganizationId: orgId },
+    });
+  }
+
   private async verifyStudentOwnedByParent(
     parentUserId: string,
     studentId: string,
@@ -1638,6 +1673,7 @@ export class ParentInvitationsService {
         enrollmentId: enrollmentResult.id,
       },
     });
+    await this.ensureParentOrgLink(parentUserId, invitation.orgId, 'invite');
 
     return {
       invitationId: invitation.id,
@@ -2115,6 +2151,7 @@ export class ParentInvitationsService {
         enrollmentId: first?.enrollmentId ?? null,
       },
     });
+    await this.ensureParentOrgLink(parentUserId, invitation.orgId, 'invite');
 
     return {
       invitationId: invitation.id,

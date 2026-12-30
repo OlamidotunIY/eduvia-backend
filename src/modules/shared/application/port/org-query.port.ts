@@ -47,6 +47,14 @@ export abstract class IOrganizationQueryPort {
   abstract getOrganizationsForUser(
     userId: string,
   ): Promise<UserOrganizationDTO[]>;
+  abstract listParentOrganizations(
+    parentUserId: string,
+  ): Promise<UserOrganizationDTO[]>;
+  abstract ensureParentOrganizationLink(
+    parentUserId: string,
+    orgId: string,
+    source?: string,
+  ): Promise<void>;
   abstract getActiveAdminUserIds(orgId: string): Promise<string[]>;
   abstract getActiveMemberUserIds(orgId: string): Promise<string[]>;
   abstract isMember(orgId: string, userId: string): Promise<boolean>;
