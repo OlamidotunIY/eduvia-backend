@@ -5,6 +5,7 @@ import { Question } from '../model/Question';
 export interface QuestionFilter {
   subject?: string;
   curriculumNodeId?: string;
+  curriculumNodeIds?: string[];
   difficultyLevel?: number;
   type?: QuestionType;
   ownerType?: QuestionOwnerType;

@@ -229,7 +229,9 @@ export class PrismaQuestionRepository implements IQuestionRepository {
     if (filter.subject) {
       where.subject = { contains: filter.subject };
     }
-    if (filter.curriculumNodeId) {
+    if (filter.curriculumNodeIds && filter.curriculumNodeIds.length > 0) {
+      where.curriculumNodeId = { in: filter.curriculumNodeIds };
+    } else if (filter.curriculumNodeId) {
       where.curriculumNodeId = filter.curriculumNodeId;
     }
     if (filter.difficultyLevel) {

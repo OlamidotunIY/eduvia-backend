@@ -1,4 +1,6 @@
+import { Optional } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
+import { ICurriculumQueryPort } from '@modules/shared';
 import { SearchQuestionsQuery } from './search-questions.query';
 import { SearchQuestionsResultDto } from './search-questions.dto';
 import { IQuestionRepository } from '../../../domain';
@@ -7,14 +9,23 @@ import { IQuestionRepository } from '../../../domain';
 export class SearchQuestionsHandler
   implements IQueryHandler<SearchQuestionsQuery, SearchQuestionsResultDto>
 {
-  constructor(private readonly questionRepository: IQuestionRepository) {}
+  constructor(
+    private readonly questionRepository: IQuestionRepository,
+    @Optional()
+    private readonly curriculumQuery?: ICurriculumQueryPort,
+  ) {}
 
   async execute(query: SearchQuestionsQuery): Promise<SearchQuestionsResultDto> {
     const roleUpper = query.userRole?.toUpperCase();
     const isLearner = roleUpper === 'STUDENT' || roleUpper === 'LEARNER';
-    const effectiveFilter = isLearner
-      ? { ...query.filter, isPublished: true }
-      : query.filter;
+    const expandedNodeIds = await this.expandCurriculumNodeIds(
+      query.filter.curriculumNodeIds,
+    );
+    const effectiveFilter = {
+      ...query.filter,
+      ...(expandedNodeIds ? { curriculumNodeIds: expandedNodeIds } : {}),
+      ...(isLearner ? { isPublished: true } : {}),
+    };
 
     const [questions, total] = query.orgId
       ? await Promise.all([
@@ -73,8 +84,42 @@ export class SearchQuestionsHandler
       total,
     };
   }
+
+  private async expandCurriculumNodeIds(
+    rawIds?: string[],
+  ): Promise<string[] | undefined> {
+    if (!rawIds || rawIds.length === 0) return undefined;
+    const cleaned = rawIds.map((id) => id.trim()).filter(Boolean);
+    if (cleaned.length === 0) return undefined;
+    if (!this.curriculumQuery) return cleaned;
+
+    const expanded = new Set<string>();
+    for (const nodeId of cleaned) {
+      const node = await this.curriculumQuery.getCurriculumNodeById(nodeId);
+      if (!node) {
+        expanded.add(nodeId);
+        continue;
+      }
+      const descendants = await this.curriculumQuery.getCurriculumNodesByPath(
+        node.path,
+      );
+      addDescendantIds(expanded, nodeId, descendants);
+    }
+    return Array.from(expanded);
+  }
 }
 
 function questionsCount(items: unknown[]): number {
   return items.length;
+}
+
+function addDescendantIds(
+  target: Set<string>,
+  rootId: string,
+  nodes: Array<{ id: string }>,
+): void {
+  target.add(rootId);
+  for (const n of nodes) {
+    target.add(n.id);
+  }
 }
