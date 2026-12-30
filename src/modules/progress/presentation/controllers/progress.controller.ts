@@ -21,6 +21,7 @@ import {
   hasOrgWideAcademicManagement,
   IOrganizationAuthorizationQueryPort,
   OrganizationPermissionGuard,
+  PrismaService,
   RequireOrganizationPermissions,
   type CurrentUserPayload,
   type OrganizationAuthorizationDTO,
@@ -51,6 +52,8 @@ export class ProgressController {
     @Optional()
     @Inject(IOrganizationAuthorizationQueryPort)
     private readonly orgAuthQueryPort?: IOrganizationAuthorizationQueryPort,
+    @Optional()
+    private readonly prisma?: PrismaService,
   ) {}
 
   private ownershipActor(
@@ -63,12 +66,35 @@ export class ProgressController {
     };
   }
 
+  private async isLinkedParentOfStudent(
+    userId: string,
+    studentId: string,
+  ): Promise<boolean> {
+    if (!this.prisma || !userId || !studentId) return false;
+    const parent = await this.prisma.parentProfile.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+    if (!parent) return false;
+    const child = await this.prisma.studentProfile.findFirst({
+      where: { id: studentId, parentId: parent.id },
+      select: { id: true },
+    });
+    return Boolean(child);
+  }
+
   private async assertStudentReadAccess(
     studentId: string,
     user: CurrentUserPayload,
     orgId?: string,
   ): Promise<string | undefined> {
     if (user?.userId === studentId) {
+      return orgId;
+    }
+    if (
+      user?.userId &&
+      (await this.isLinkedParentOfStudent(user.userId, studentId))
+    ) {
       return orgId;
     }
     if (!orgId) {
