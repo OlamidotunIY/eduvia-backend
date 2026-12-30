@@ -18,6 +18,7 @@ import { MessagingEventProcessor } from './infrastructure/messaging';
 import { CommandHandlers } from './application/commands';
 import { QueryHandlers } from './application/queries';
 import { ConversationsController } from './presentation/controllers';
+import { CustomOffersController } from './presentation/controllers/custom-offers.controller';
 import { ConversationsService } from './presentation/services';
 import { ChatGateway } from './presentation/gateways/chat.gateway';
 
@@ -30,7 +31,7 @@ import { ChatGateway } from './presentation/gateways/chat.gateway';
       name: 'messaging-events',
     }),
   ],
-  controllers: [ConversationsController],
+  controllers: [ConversationsController, CustomOffersController],
   providers: [
     AuthGuard,
     WsJwtGuard,
