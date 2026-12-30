@@ -23,7 +23,7 @@
 | **Question Bank** | `src/features/board/presentation/components/classwork/teacher-classwork-view.tsx` | `lib/features/lessons/presentation/widgets/question_bank_sheet.dart` | Server-paginated (never hardcoded `30`), search, scoped to active lesson curriculum strands. |
 | **Messaging** | `src/features/messages/` | `lib/features/messages/` | Role-scoped `GET /conversations/contacts`; grouped New Chat (`All` / `Direct` / `Group`); TipTap-compatible sanitized HTML rich-text composer (`flutter_quill` on Mobile); `<p>` stripped from previews; admin-only Custom Offer cards inside chat. |
 | **My Children & Parent Context** | `src/features/parent-workspace/` | `lib/features/profile/presentation/pages/parent_children_page.dart` | Context-aware active org via `ParentOrganizationLink`; Table + Card view toggle; enrollment status per org/classroom; plan-based self-enrollment (or Custom Offer when org has no plans); country inherited from parent. |
-| **Mastery Graph** | `src/features/student-progress/presentation/components/student-mastery-tree.tsx` | `lib/features/progress/presentation/widgets/mastery_path_graph.dart` | Duolingo-style winding unit/strand path graph (not flat table/card grid). |
+| **Mastery Graph** | `src/features/student-progress/presentation/components/student-mastery-tree.tsx` | `lib/features/progress/presentation/pages/student_mastery_page.dart` + `mastery_path_graph.dart` + `mastery_node_detail_sheet.dart` | Duolingo-style winding unit/strand path graph (not flat table/card grid); search & status filters (`All`/`Mastered`/`In Progress`/`Not Started`); enriched `GET /students/:id/mastery-graph` metadata; tap node → detail sheet & teacher override (`0.0–1.0` backend contract); role-aware `ProgressHubPage` (`/progress`). |
 
 ---
 
