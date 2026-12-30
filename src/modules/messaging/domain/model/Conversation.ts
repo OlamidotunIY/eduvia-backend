@@ -85,10 +85,13 @@ export class Conversation extends AggregateRoot<ConversationId> {
     if (!props.orgId) {
       throw new BusinessRuleViolationError('Organization ID is required to start a conversation.');
     }
-    if (props.type === ConversationType.classroom_group) {
+    if (
+      props.type === ConversationType.classroom_group ||
+      props.type === ConversationType.parent_group
+    ) {
       if (!props.participants || props.participants.length < 1) {
         throw new InvalidConversationParticipantsError(
-          'A classroom conversation must have at least one participant.',
+          'A group conversation must have at least one participant.',
         );
       }
     } else if (!props.participants || props.participants.length !== 2) {

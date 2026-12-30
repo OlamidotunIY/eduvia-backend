@@ -14,6 +14,7 @@ import {
   AuthGuard,
   CurrentUser,
   IOrganizationQueryPort,
+  PrismaService,
   type CurrentUserPayload,
 } from '@modules/shared';
 import { ConversationsService } from '../services/conversations.service';
@@ -32,7 +33,19 @@ export class ConversationsController {
     @Optional()
     @Inject(IOrganizationQueryPort)
     private readonly orgQueryPort?: IOrganizationQueryPort,
+    @Optional()
+    private readonly prisma?: PrismaService,
   ) {}
+
+  @Get('contacts')
+  async listContacts(
+    @CurrentUser() user: CurrentUserPayload,
+    @Query('orgId') orgId?: string,
+  ) {
+    const userId = user.userId ?? (user as any).id;
+    const userType = user.userType ?? (user as any).type;
+    return this.conversationsService.listContacts(userId, userType, orgId);
+  }
 
   @Get()
   async listConversations(
@@ -61,9 +74,36 @@ export class ConversationsController {
     if (dto.orgId && this.orgQueryPort) {
       const isMember = await this.orgQueryPort.isMember(dto.orgId, userId);
       if (!isMember) {
-        throw new ForbiddenException(
-          'You must be an active member of the organization to create a conversation',
-        );
+        let allowed = false;
+        if (userType === 'parent' && this.prisma) {
+          const parent = await this.prisma.parentProfile.findUnique({
+            where: { userId },
+            select: { id: true },
+          });
+          if (parent) {
+            const link = await this.prisma.parentOrganizationLink.findUnique({
+              where: {
+                parentProfileId_orgId: {
+                  parentProfileId: parent.id,
+                  orgId: dto.orgId,
+                },
+              },
+              select: { status: true },
+            });
+            allowed = link?.status === 'active';
+          }
+        } else if (userType === 'student' && this.prisma) {
+          const enrollment = await this.prisma.studentEnrollment.findFirst({
+            where: { orgId: dto.orgId, studentId: userId, status: 'active' },
+            select: { id: true },
+          });
+          allowed = Boolean(enrollment);
+        }
+        if (!allowed) {
+          throw new ForbiddenException(
+            'You must belong to this organization to start a conversation',
+          );
+        }
       }
     }
 
