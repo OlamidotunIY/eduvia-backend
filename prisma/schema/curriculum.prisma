@@ -1,24 +1,31 @@
 model CurriculumProfile {
-  id          String   @id
-  name        String
-  shortCode   String   @unique
-  countryCode String
+  id               String       @id
+  name             String
+  shortCode        String       @unique
+  countryCode      String
   /// Education jurisdiction, rather than the learner's broad country. Examples: CA-ON, GB-ENG.
   jurisdictionCode String
-  description String?  @db.Text
-  authority   String
-  isActive    Boolean  @default(true)
-  version     String?
-  sourceUrl   String?  @db.Text
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  gradingModel     GradingModel @default(graded)
+  description      String?      @db.Text
+  authority        String
+  isActive         Boolean      @default(true)
+  version          String?
+  sourceUrl        String?      @db.Text
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
 
-  nodes       CurriculumNode[]
-  mappings    SubjectCurriculumMapping[]
+  nodes            CurriculumNode[]
+  mappings         SubjectCurriculumMapping[]
 
   @@unique([jurisdictionCode, shortCode])
   @@index([countryCode, jurisdictionCode, isActive])
   @@map("curriculum_profiles")
+}
+
+enum GradingModel {
+  graded
+  levelled
+  ungraded
 }
 
 model CurriculumNode {
@@ -52,6 +59,7 @@ model CurriculumNode {
   platformTopic       PlatformSubjectTopic?     @relation(fields: [platformTopicId], references: [id], onDelete: SetNull)
   platformSubtopic    PlatformSubjectSubtopic?  @relation(fields: [platformSubtopicId], references: [id], onDelete: SetNull)
   platformObjective   PlatformSubjectObjective? @relation(fields: [platformObjectiveId], references: [id], onDelete: SetNull)
+  strandLessonGuides  StrandLessonGuide[]
 
   @@index([curriculumId, depth])
   @@index([curriculumId, courseCode])
@@ -179,4 +187,27 @@ model PlatformSeedRun {
   updatedAt   DateTime @updatedAt
 
   @@map("platform_seed_runs")
+}
+
+/// Read-only platform-seeded lesson guide attached to a curriculum strand node.
+/// Future org-authored overrides can set `orgId` while keeping `isPlatformDefault = false`.
+model StrandLessonGuide {
+  id                String   @id @default(uuid())
+  curriculumNodeId  String
+  orgId             String?
+  title             String   @db.VarChar(240)
+  summary           String?  @db.Text
+  objectives        Json?
+  keyConcepts       Json?
+  workedExamples    Json?
+  teachingSteps     Json?
+  isPlatformDefault Boolean  @default(true)
+  version           Int      @default(1)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  curriculumNode    CurriculumNode @relation(fields: [curriculumNodeId], references: [id], onDelete: Cascade)
+
+  @@index([curriculumNodeId, orgId])
+  @@map("strand_lesson_guides")
 }

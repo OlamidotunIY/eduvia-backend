@@ -3,6 +3,9 @@ model Classroom {
   orgId                    String
   name                     String
   subjectId                String
+  countryCode              String?
+  jurisdictionCode         String?
+  curriculumId             String?
   primaryTeacherId         String
   status                   ClassroomStatus
   lessonDurationMins       Int
@@ -74,6 +77,7 @@ model Lesson {
   reportedAt      DateTime?
   archivedAt      DateTime?
   isRecurring     Boolean        @default(true)
+  strandNodeIds   Json?
   origin          LessonOrigin   @default(RECURRING_GENERATION)
   createdAt       DateTime       @default(now())
   updatedAt       DateTime       @updatedAt
