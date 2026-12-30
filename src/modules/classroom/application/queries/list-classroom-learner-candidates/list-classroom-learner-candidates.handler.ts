@@ -1,7 +1,9 @@
+import { Optional } from '@nestjs/common';
 import { IQueryHandler, QueryHandler } from '@nestjs/cqrs';
 import {
   IOrganizationQueryPort,
   IUserQueryPort,
+  PrismaService,
   UserType,
 } from '@modules/shared';
 import {
@@ -22,6 +24,8 @@ export class ListClassroomLearnerCandidatesHandler implements IQueryHandler<
     private readonly enrollmentRepository: IStudentEnrollmentRepository,
     private readonly organizationQueryPort: IOrganizationQueryPort,
     private readonly userQueryPort: IUserQueryPort,
+    @Optional()
+    private readonly prisma?: PrismaService,
   ) {}
 
   async execute(
@@ -42,8 +46,50 @@ export class ListClassroomLearnerCandidatesHandler implements IQueryHandler<
         .filter((enrollment) => enrollment.status === 'active')
         .map((enrollment) => enrollment.studentId),
     );
+
+    const candidateIds = new Set<string>(memberIds);
+    if (this.prisma) {
+      const [parentLinks, orgSubscriptions, orgEnrollments, acceptedInvites] =
+        await Promise.all([
+          this.prisma.parentOrganizationLink.findMany({
+            where: { orgId: query.orgId, status: 'active' },
+            select: { parentProfileId: true },
+          }),
+          this.prisma.parentSubscription.findMany({
+            where: { orgId: query.orgId },
+            select: { studentId: true },
+          }),
+          this.prisma.studentEnrollment.findMany({
+            where: { orgId: query.orgId },
+            select: { studentId: true },
+          }),
+          this.prisma.parentEnrollmentInvitation.findMany({
+            where: {
+              orgId: query.orgId,
+              status: 'accepted',
+              enrolledStudentId: { not: null },
+            },
+            select: { enrolledStudentId: true },
+          }),
+        ]);
+
+      const parentProfileIds = parentLinks.map((link) => link.parentProfileId);
+      if (parentProfileIds.length > 0) {
+        const linkedChildren = await this.prisma.studentProfile.findMany({
+          where: { parentId: { in: parentProfileIds } },
+          select: { id: true },
+        });
+        for (const child of linkedChildren) candidateIds.add(child.id);
+      }
+      for (const sub of orgSubscriptions) candidateIds.add(sub.studentId);
+      for (const enr of orgEnrollments) candidateIds.add(enr.studentId);
+      for (const inv of acceptedInvites) {
+        if (inv.enrolledStudentId) candidateIds.add(inv.enrolledStudentId);
+      }
+    }
+
     const users = await Promise.all(
-      memberIds
+      Array.from(candidateIds)
         .filter((id) => !enrolledIds.has(id))
         .map((id) => this.userQueryPort.getUserById(id)),
     );

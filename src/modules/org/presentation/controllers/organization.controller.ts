@@ -455,6 +455,17 @@ export class OrganizationController {
   }
 
   @UseGuards(AuthGuard, OrganizationPermissionGuard)
+  @RequireAnyOrganizationPermissions(
+    OrganizationPermission.MEMBERS_READ,
+    OrganizationPermission.CLASSROOMS_READ,
+    OrganizationPermission.PROGRESS_READ,
+  )
+  @Get(':organizationId/students')
+  async getStudents(@Param('organizationId') organizationId: string) {
+    return this.organizationService.listOrganizationStudents(organizationId);
+  }
+
+  @UseGuards(AuthGuard, OrganizationPermissionGuard)
   @RequireOrganizationPermissions(OrganizationPermission.ROLES_READ)
   @ApiOkResponse({ type: [OrganizationRoleResponseDTO] })
   @Get(':organizationId/roles')

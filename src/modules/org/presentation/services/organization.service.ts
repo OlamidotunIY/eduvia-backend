@@ -1,5 +1,6 @@
 import { Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
+import { PrismaService } from '@modules/shared';
 import { FirebaseStorageService } from '@modules/shared';
 import { TeacherPortfolioService } from '../../../user/presentation/services';
 import {
@@ -73,6 +74,8 @@ export class OrganizationService {
     private readonly teacherPortfolioService?: TeacherPortfolioService,
     @Optional()
     private readonly firebaseStorage?: FirebaseStorageService,
+    @Optional()
+    private readonly prisma?: PrismaService,
   ) {}
 
   async createOrganization(
@@ -447,6 +450,123 @@ export class OrganizationService {
     return this.queryBus.execute(
       new GetOrganizationMembersQuery(orgId, callerUserId),
     );
+  }
+
+  async listOrganizationStudents(organizationId: string) {
+    if (!this.prisma) return [];
+    const [parentLinks, orgSubscriptions, orgEnrollments, acceptedInvites] =
+      await Promise.all([
+        this.prisma.parentOrganizationLink.findMany({
+          where: { orgId: organizationId, status: 'active' },
+          select: { parentProfileId: true },
+        }),
+        this.prisma.parentSubscription.findMany({
+          where: { orgId: organizationId },
+          select: { studentId: true },
+        }),
+        this.prisma.studentEnrollment.findMany({
+          where: { orgId: organizationId, status: 'active' },
+          select: { studentId: true, classroomId: true },
+        }),
+        this.prisma.parentEnrollmentInvitation.findMany({
+          where: {
+            orgId: organizationId,
+            status: 'accepted',
+            enrolledStudentId: { not: null },
+          },
+          select: { enrolledStudentId: true },
+        }),
+      ]);
+
+    const studentIds = new Set<string>();
+    const parentProfileIds = parentLinks.map((l) => l.parentProfileId);
+    if (parentProfileIds.length > 0) {
+      const children = await this.prisma.studentProfile.findMany({
+        where: { parentId: { in: parentProfileIds } },
+        select: { id: true },
+      });
+      for (const c of children) studentIds.add(c.id);
+    }
+    for (const s of orgSubscriptions) studentIds.add(s.studentId);
+    for (const e of orgEnrollments) studentIds.add(e.studentId);
+    for (const inv of acceptedInvites) {
+      if (inv.enrolledStudentId) studentIds.add(inv.enrolledStudentId);
+    }
+    if (studentIds.size === 0) return [];
+
+    const idList = Array.from(studentIds);
+    const [users, profiles] = await Promise.all([
+      this.prisma.user.findMany({
+        where: { id: { in: idList }, userType: 'student' },
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          email: true,
+          image: true,
+          status: true,
+          createdAt: true,
+        },
+        orderBy: [{ firstName: 'asc' }, { lastName: 'asc' }],
+      }),
+      this.prisma.studentProfile.findMany({
+        where: { id: { in: idList } },
+        select: { id: true, parentId: true, gradeLevel: true, countryCode: true },
+      }),
+    ]);
+
+    const profileMap = new Map(profiles.map((p) => [p.id, p]));
+    const classroomCounts = new Map<string, number>();
+    for (const e of orgEnrollments) {
+      classroomCounts.set(e.studentId, (classroomCounts.get(e.studentId) ?? 0) + 1);
+    }
+
+    const pIds = Array.from(new Set(profiles.map((p) => p.parentId)));
+    const parentProfiles =
+      pIds.length > 0
+        ? await this.prisma.parentProfile.findMany({
+            where: { id: { in: pIds } },
+            select: { id: true, userId: true },
+          })
+        : [];
+    const parentUserIds = parentProfiles.map((p) => p.userId);
+    const parentUsers =
+      parentUserIds.length > 0
+        ? await this.prisma.user.findMany({
+            where: { id: { in: parentUserIds } },
+            select: { id: true, firstName: true, lastName: true, email: true },
+          })
+        : [];
+    const parentUserByProfileId = new Map<string, { name: string; email: string }>();
+    const pUserMap = new Map(parentUsers.map((u) => [u.id, u]));
+    for (const pp of parentProfiles) {
+      const u = pUserMap.get(pp.userId);
+      if (u) {
+        parentUserByProfileId.set(pp.id, {
+          name: `${u.firstName} ${u.lastName}`.trim(),
+          email: u.email,
+        });
+      }
+    }
+
+    return users.map((u) => {
+      const prof = profileMap.get(u.id);
+      const parent = prof ? parentUserByProfileId.get(prof.parentId) : undefined;
+      return {
+        id: u.id,
+        firstName: u.firstName,
+        lastName: u.lastName,
+        email: u.email,
+        image: u.image,
+        status: u.status,
+        gradeLevel: prof?.gradeLevel ?? null,
+        countryCode: prof?.countryCode ?? null,
+        parentName: parent?.name ?? null,
+        parentEmail: parent?.email ?? null,
+        classroomCount: classroomCounts.get(u.id) ?? 0,
+        createdAt: u.createdAt,
+      };
+    });
   }
 
   async getRoles(orgId: string, callerUserId: string) {

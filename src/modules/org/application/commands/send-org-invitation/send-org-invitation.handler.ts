@@ -42,13 +42,14 @@ export class SendOrganizationInvitationHandler
 
     const allowedTeamRoles: InvitationRole[] = [
       InvitationRole.ORG_ADMIN,
+      InvitationRole.ACADEMIC_COORDINATOR,
       InvitationRole.LEAD_TEACHER,
       InvitationRole.TEACHER,
       InvitationRole.TEACHING_ASSISTANT,
     ];
     if (!allowedTeamRoles.includes(payload.role)) {
       throw new OrganizationInvariantError(
-        'Team invitations can only be sent with an organization team role (OrgAdmin, LeadTeacher, Teacher, or TeachingAssistant). Use Parent Invitations to invite parents.',
+        'Team invitations can only be sent with an organization team role (OrgAdmin, AcademicCoordinator, LeadTeacher, Teacher, or TeachingAssistant). Use Parent Invitations to invite parents.',
       );
     }
 
