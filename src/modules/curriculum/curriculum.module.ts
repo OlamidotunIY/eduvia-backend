@@ -89,11 +89,11 @@ const repositories = [
     PlatformAdminModule,
   ],
   controllers: [
+    StrandLessonGuideController,
     CurriculumController,
     CurriculumNodeController,
     OrganizationCurriculumController,
     PlatformSubjectController,
-    StrandLessonGuideController,
     StudentCurriculumController,
   ],
   providers: [
