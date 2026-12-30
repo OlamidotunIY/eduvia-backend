@@ -32,7 +32,7 @@ import {
   AddReportCommentDto,
 } from '../dto';
 import { CommentAuthorRole } from '../../domain';
-import { IAssessmentQueryPort } from '@modules/shared';
+import { IAssessmentQueryPort, ICurriculumQueryPort } from '@modules/shared';
 
 @Injectable()
 export class ProgressService {
@@ -42,6 +42,9 @@ export class ProgressService {
     @Optional()
     @Inject(IAssessmentQueryPort)
     private readonly assessmentQueryPort?: IAssessmentQueryPort,
+    @Optional()
+    @Inject(ICurriculumQueryPort)
+    private readonly curriculumQueryPort?: ICurriculumQueryPort,
   ) {}
 
   async createReport(
@@ -180,10 +183,62 @@ export class ProgressService {
   }
 
   async getStudentMasteryGraph(studentId: string, orgId?: string) {
-    if (this.assessmentQueryPort) {
-      return this.assessmentQueryPort.getStudentMasteryList(studentId, orgId);
+    if (!this.assessmentQueryPort) {
+      return [];
     }
-    return [];
+    const records = await this.assessmentQueryPort.getStudentMasteryList(
+      studentId,
+      orgId,
+    );
+    if (records.length === 0) {
+      return [];
+    }
+
+    const nodeCache = new Map<
+      string,
+      Awaited<ReturnType<ICurriculumQueryPort['getCurriculumNodeById']>>
+    >();
+    const loadNode = async (id: string) => {
+      if (!this.curriculumQueryPort) return null;
+      if (!nodeCache.has(id)) {
+        nodeCache.set(
+          id,
+          await this.curriculumQueryPort.getCurriculumNodeById(id),
+        );
+      }
+      return nodeCache.get(id) ?? null;
+    };
+
+    const enriched = await Promise.all(
+      records.map(async (record) => {
+        const node = await loadNode(record.curriculumNodeId);
+        const parentNode = node?.parentNodeId
+          ? await loadNode(node.parentNodeId)
+          : null;
+        const score = Math.round(
+          Math.min(1, Math.max(0, record.masteryLevel)) * 100,
+        );
+        const status: 'mastered' | 'in_progress' | 'not_started' =
+          score >= 80
+            ? 'mastered'
+            : score > 0 || record.assessmentCount > 0
+              ? 'in_progress'
+              : 'not_started';
+
+        return {
+          ...record,
+          nodeId: record.curriculumNodeId,
+          topicName: node?.name,
+          subjectName: parentNode?.name,
+          curriculumCode: node?.code ?? node?.courseCode ?? undefined,
+          score,
+          status,
+          lastEvaluatedAt: record.lastUpdatedAt,
+        };
+      }),
+    );
+
+    return enriched;
   }
 
   async getStudentLessonHistory(
