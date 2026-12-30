@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Get,
   Param,
@@ -16,8 +17,12 @@ export class StudentCurriculumController {
   @Get(':studentId/curriculum')
   async getStudentCurriculum(
     @Param('studentId') _studentId: string,
-    @Query('countryCode') countryCode: string,
+    @Query('countryCode') countryCode?: string,
   ) {
-    return this.curriculumService.resolveStudentCurriculum(countryCode ?? 'GB');
+    const normalized = countryCode?.trim().toUpperCase();
+    if (!normalized) {
+      throw new BadRequestException('countryCode query parameter is required.');
+    }
+    return this.curriculumService.resolveStudentCurriculum(normalized);
   }
 }
