@@ -4,9 +4,29 @@ model ParentProfile {
   id               String   @id
   userId           String   @unique
   phoneNumber      String?
+  countryCode      String?
   stripeCustomerId String?  @unique @map("stripe_customer_id")
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
+  organizationLinks ParentOrganizationLink[]
+
   @@map("parent_profiles")
+}
+
+/// Explicit link associating a Parent with an Organization (separate from staff OrganizationMembership).
+model ParentOrganizationLink {
+  id              String   @id @default(uuid())
+  parentProfileId String
+  orgId           String
+  status          String   @default("active")
+  source          String   @default("invite")
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  parentProfile   ParentProfile @relation(fields: [parentProfileId], references: [id], onDelete: Cascade)
+
+  @@unique([parentProfileId, orgId])
+  @@index([orgId, status])
+  @@map("parent_organization_links")
 }

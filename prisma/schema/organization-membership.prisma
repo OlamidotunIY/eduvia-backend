@@ -15,6 +15,7 @@ model OrganizationMembership {
 enum OrganizationRole {
   OrgOwner
   OrgAdmin
+  AcademicCoordinator
   LeadTeacher
   Teacher
   TeachingAssistant

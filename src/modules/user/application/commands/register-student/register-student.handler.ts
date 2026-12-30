@@ -83,7 +83,7 @@ export class RegisterStudentHandler
       id: StudentProfileId.from(studentUserId.value),
       parentId: parent.id,
       dateOfBirth: payload.dateOfBirth,
-      countryCode: payload.countryCode || 'GB',
+      countryCode: payload.countryCode || undefined,
       timezone: payload.timezone || 'UTC',
       gradeLevel: payload.gradeLevel,
     });

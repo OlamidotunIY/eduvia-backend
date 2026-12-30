@@ -604,16 +604,34 @@ export class ParentInvitationsService {
           })
         : [];
 
-    const parentIds = [
+    const rawParentIds = [
       ...new Set([
         ...subscriptions.map((s) => s.parentId),
         ...studentProfiles.map((sp) => sp.parentId),
       ]),
     ];
 
-    if (parentIds.length === 0) {
+    if (rawParentIds.length === 0) {
       return [];
     }
+
+    // `StudentProfile.parentId` stores `ParentProfile.id` whereas subscriptions store `User.id`.
+    // Resolve both to canonical `User.id` records so linked children always appear.
+    const matchedParentProfiles = await this.prisma.parentProfile.findMany({
+      where: {
+        OR: [{ userId: { in: rawParentIds } }, { id: { in: rawParentIds } }],
+      },
+      select: { id: true, userId: true, phoneNumber: true },
+    });
+
+    const profileIdToUserId = new Map(
+      matchedParentProfiles.map((p) => [p.id, p.userId]),
+    );
+    const parentIds = [
+      ...new Set(
+        rawParentIds.map((pid) => profileIdToUserId.get(pid) ?? pid),
+      ),
+    ];
 
     const subjectIds = [
       ...new Set(
@@ -623,40 +641,41 @@ export class ParentInvitationsService {
       ),
     ];
 
-    const [parentUsers, parentProfiles, studentUsers, subjects] =
-      await Promise.all([
-        this.prisma.user.findMany({
-          where: { id: { in: parentIds } },
-          select: {
-            id: true,
-            firstName: true,
-            lastName: true,
-            email: true,
-            image: true,
-            createdAt: true,
-          },
-        }),
-        this.prisma.parentProfile.findMany({
-          where: { userId: { in: parentIds } },
-          select: { userId: true, phoneNumber: true },
-        }),
-        enrolledStudentIds.length > 0
-          ? this.prisma.user.findMany({
-              where: { id: { in: enrolledStudentIds } },
-              select: { id: true, firstName: true, lastName: true },
-            })
-          : Promise.resolve([]),
-        subjectIds.length > 0
-          ? this.prisma.organizationSubject.findMany({
-              where: { id: { in: subjectIds } },
-              select: { id: true, name: true },
-            })
-          : Promise.resolve([]),
-      ]);
+    const [parentUsers, studentUsers, subjects] = await Promise.all([
+      this.prisma.user.findMany({
+        where: { id: { in: parentIds } },
+        select: {
+          id: true,
+          firstName: true,
+          lastName: true,
+          email: true,
+          image: true,
+          createdAt: true,
+        },
+      }),
+      enrolledStudentIds.length > 0
+        ? this.prisma.user.findMany({
+            where: { id: { in: enrolledStudentIds } },
+            select: { id: true, firstName: true, lastName: true },
+          })
+        : Promise.resolve([]),
+      subjectIds.length > 0
+        ? this.prisma.organizationSubject.findMany({
+            where: { id: { in: subjectIds } },
+            select: { id: true, name: true },
+          })
+        : Promise.resolve([]),
+    ]);
 
     const phoneMap = new Map(
-      parentProfiles.map((p) => [p.userId, p.phoneNumber ?? null]),
+      matchedParentProfiles.map((p) => [p.userId, p.phoneNumber ?? null]),
     );
+    const profileIdsByUserId = new Map<string, Set<string>>();
+    for (const p of matchedParentProfiles) {
+      const set = profileIdsByUserId.get(p.userId) ?? new Set<string>();
+      set.add(p.id);
+      profileIdsByUserId.set(p.userId, set);
+    }
     const studentUserMap = new Map(studentUsers.map((u) => [u.id, u]));
     const subjectMap = new Map(subjects.map((s) => [s.id, s.name]));
 
@@ -690,8 +709,11 @@ export class ParentInvitationsService {
       const activeSubs = parentSubs.filter(
         (s) => s.status === 'active' || s.status === 'trialing',
       );
+      const linkedProfileIds = profileIdsByUserId.get(parent.id);
       const childrenProfiles = studentProfiles.filter(
-        (sp) => sp.parentId === parent.id,
+        (sp) =>
+          sp.parentId === parent.id ||
+          Boolean(linkedProfileIds?.has(sp.parentId)),
       );
 
       const earliestSub = parentSubs[parentSubs.length - 1]?.createdAt;
