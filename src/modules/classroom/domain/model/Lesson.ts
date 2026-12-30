@@ -32,6 +32,7 @@ export interface LessonCreateProps {
   scheduledAt: Date;
   durationMins: number;
   isRecurring?: boolean;
+  strandNodeIds?: string[];
   origin?: LessonOrigin;
   correlationId?: string;
 }
@@ -61,6 +62,7 @@ export interface LessonReconstituteProps {
   studentJoinedAt?: Date | null;
   notHeldReason?: string | null;
   isRecurring: boolean;
+  strandNodeIds?: string[];
   origin: LessonOrigin;
   createdAt: Date;
   updatedAt: Date;
@@ -90,6 +92,7 @@ export class Lesson extends AggregateRoot<LessonId> {
   private _studentJoinedAt: Date | null;
   private _notHeldReason: string | null;
   public readonly isRecurring: boolean;
+  private _strandNodeIds: string[];
   public readonly origin: LessonOrigin;
   public readonly createdAt: Date;
   private _updatedAt: Date;
@@ -119,6 +122,9 @@ export class Lesson extends AggregateRoot<LessonId> {
     this._studentJoinedAt = props.studentJoinedAt ?? null;
     this._notHeldReason = props.notHeldReason ?? null;
     this.isRecurring = props.isRecurring;
+    this._strandNodeIds = Array.isArray(props.strandNodeIds)
+      ? props.strandNodeIds
+      : [];
     this.origin = props.origin;
     this.createdAt = props.createdAt;
     this._updatedAt = props.updatedAt;
@@ -640,6 +646,17 @@ export class Lesson extends AggregateRoot<LessonId> {
 
   public get notHeldReason(): string | null {
     return this._notHeldReason;
+  }
+
+  public get strandNodeIds(): string[] {
+    return [...this._strandNodeIds];
+  }
+
+  public setStrandNodeIds(ids: string[]): void {
+    this._strandNodeIds = Array.from(
+      new Set(ids.map((id) => id.trim()).filter(Boolean)),
+    );
+    this._updatedAt = new Date();
   }
 
   public get updatedAt(): Date {

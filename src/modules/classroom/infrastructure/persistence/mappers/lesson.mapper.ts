@@ -38,6 +38,9 @@ export class LessonMapper implements IMapper<Lesson, PrismaLesson> {
       studentJoinedAt: record.studentJoinedAt,
       notHeldReason: record.notHeldReason,
       isRecurring: record.isRecurring,
+      strandNodeIds: Array.isArray(record.strandNodeIds)
+        ? record.strandNodeIds.map((v) => String(v))
+        : [],
       origin: record.origin as LessonOrigin,
       createdAt: record.createdAt,
       updatedAt: record.updatedAt,
@@ -69,6 +72,7 @@ export class LessonMapper implements IMapper<Lesson, PrismaLesson> {
       studentJoinedAt: entity.studentJoinedAt,
       notHeldReason: entity.notHeldReason,
       isRecurring: entity.isRecurring,
+      strandNodeIds: entity.strandNodeIds,
       origin: entity.origin,
       createdAt: entity.createdAt,
       updatedAt: entity.updatedAt,

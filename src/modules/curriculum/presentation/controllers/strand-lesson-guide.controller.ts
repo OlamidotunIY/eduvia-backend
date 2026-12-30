@@ -19,6 +19,7 @@ import {
   BadRequestException,
   Controller,
   Get,
+  Param,
   Query,
   UseGuards,
 } from '@nestjs/common';
@@ -30,6 +31,99 @@ import { AuthGuard, PrismaService } from '@modules/shared';
 @UseGuards(AuthGuard)
 export class StrandLessonGuideController {
   constructor(private readonly prisma: PrismaService) {}
+
+  @Get('jurisdictions')
+  @ApiQuery({ name: 'countryCode', required: false, type: String })
+  @ApiOkResponse({ description: 'Active jurisdiction codes seeded in CurriculumProfile.' })
+  async listJurisdictions(@Query('countryCode') countryCode?: string) {
+    const country = countryCode?.trim().toUpperCase();
+    const profiles = await this.prisma.curriculumProfile.findMany({
+      where: {
+        isActive: true,
+        ...(country ? { countryCode: country } : {}),
+      },
+      select: {
+        countryCode: true,
+        jurisdictionCode: true,
+      },
+      distinct: ['jurisdictionCode'],
+      orderBy: [{ countryCode: 'asc' }, { jurisdictionCode: 'asc' }],
+    });
+    return profiles;
+  }
+
+  @Get(':curriculumId/strands')
+  @ApiQuery({
+    name: 'gradeNumbers',
+    required: false,
+    type: String,
+    description: 'Comma-separated numeric grades (ignored for ungraded curricula).',
+  })
+  @ApiOkResponse({ description: 'Active strand nodes grouped by grade (or flat tracks for ungraded).' })
+  async listCurriculumStrands(
+    @Param('curriculumId') curriculumId: string,
+    @Query('gradeNumbers') gradeNumbersParam?: string,
+  ) {
+    const profile = await this.prisma.curriculumProfile.findUnique({
+      where: { id: curriculumId },
+      select: { id: true, name: true, gradingModel: true },
+    });
+    if (!profile) {
+      throw new BadRequestException(`Curriculum ${curriculumId} not found.`);
+    }
+
+    const gradeNumbers =
+      profile.gradingModel === 'ungraded'
+        ? []
+        : (gradeNumbersParam ?? '')
+            .split(',')
+            .map((v) => parseInt(v.trim(), 10))
+            .filter((n) => !Number.isNaN(n));
+
+    const nodes = await this.prisma.curriculumNode.findMany({
+      where: {
+        curriculumId,
+        nodeType: 'strand',
+        isActive: true,
+        ...(gradeNumbers.length > 0
+          ? { gradeNumber: { in: gradeNumbers } }
+          : {}),
+      },
+      select: {
+        id: true,
+        name: true,
+        code: true,
+        gradeNumber: true,
+        gradeLevel: true,
+        courseCode: true,
+        path: true,
+      },
+      orderBy: [{ gradeNumber: 'asc' }, { courseCode: 'asc' }, { code: 'asc' }],
+    });
+
+    const groups = new Map<string, typeof nodes>();
+    for (const node of nodes) {
+      const key =
+        profile.gradingModel === 'ungraded'
+          ? 'All tracks'
+          : node.gradeNumber !== null
+            ? `Grade ${node.gradeNumber}`
+            : 'General';
+      const bucket = groups.get(key) ?? [];
+      bucket.push(node);
+      groups.set(key, bucket);
+    }
+
+    return {
+      curriculumId: profile.id,
+      curriculumName: profile.name,
+      gradingModel: profile.gradingModel,
+      groups: Array.from(groups.entries()).map(([label, items]) => ({
+        label,
+        strands: items,
+      })),
+    };
+  }
 
   @Get('resolve')
   @ApiQuery({ name: 'platformSubjectId', required: true, type: String })
