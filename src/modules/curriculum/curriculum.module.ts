@@ -29,11 +29,13 @@ import {
 import { CurriculumEventProcessor } from './infrastructure/messaging/listeners';
 import { CurriculumQueryAdapter } from './infrastructure/services/curriculum-query.adapter';
 import { CurriculumTreeSeederService } from './infrastructure/seeding/curriculum-tree-seeder.service';
+import { StrandLessonGuideSeederService } from './infrastructure/seeding/strand-lesson-guide-seeder.service';
 import {
   CurriculumController,
   CurriculumNodeController,
   OrganizationCurriculumController,
   PlatformSubjectController,
+  StrandLessonGuideController,
   StudentCurriculumController,
 } from './presentation/controllers';
 import { CurriculumService } from './presentation/services';
@@ -91,6 +93,7 @@ const repositories = [
     CurriculumNodeController,
     OrganizationCurriculumController,
     PlatformSubjectController,
+    StrandLessonGuideController,
     StudentCurriculumController,
   ],
   providers: [
@@ -104,6 +107,7 @@ const repositories = [
     ...repositories,
     CurriculumEventProcessor,
     CurriculumTreeSeederService,
+    StrandLessonGuideSeederService,
     {
       provide: ICurriculumQueryPort,
       useClass: CurriculumQueryAdapter,
