@@ -25,6 +25,10 @@ enum ConversationType {
   student_teacher
   parent_admin
   classroom_group
+  teacher_teacher
+  teacher_admin
+  parent_student
+  parent_group
 }
 
 enum ConversationStatus {

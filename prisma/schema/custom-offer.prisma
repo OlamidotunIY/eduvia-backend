@@ -1,0 +1,50 @@
+/// Purpose:
+///   Stores admin-authored custom tuition/enrollment offers sent inside messaging
+///   conversations so parents can review and accept/decline inline.
+///
+/// Responsibilities:
+///   - Record classroom placement, studentIds, pricing terms, expiry, and lifecycle status.
+///   - Link optionally to the messaging `Message.id` displaying the inline offer card.
+///
+/// Non-responsibilities:
+///   - Does not execute Stripe payments directly (handled by billing command handlers).
+///   - Does not mutate classroom enrollments directly (triggered via domain event on accept).
+///
+/// Collaborators:
+///   - Messaging module attaches `{ type: 'custom_offer', offerId }` onto `Message.attachments`.
+///   - Billing module transitions `status` from `pending` -> `accepted` / `declined` / `expired`.
+model CustomOffer {
+  id              String            @id @default(uuid())
+  orgId           String            @map("org_id")
+  conversationId  String?           @map("conversation_id")
+  messageId       String?           @map("message_id")
+  createdByUserId String            @map("created_by_user_id")
+  parentUserId    String            @map("parent_user_id")
+  classroomId     String            @map("classroom_id")
+  studentIds      Json              @map("student_ids")
+  title           String            @db.VarChar(180)
+  description     String?           @db.Text
+  priceAmount     Int               @map("price_amount")
+  currency        String            @default("CAD") @db.VarChar(8)
+  billingInterval String            @map("billing_interval") @db.VarChar(24)
+  lessonsPerWeek  Int               @default(1) @map("lessons_per_week")
+  isWaived        Boolean           @default(false) @map("is_waived")
+  status          CustomOfferStatus @default(pending)
+  expiresAt       DateTime?         @map("expires_at")
+  respondedAt     DateTime?         @map("responded_at")
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
+
+  @@index([orgId, status])
+  @@index([parentUserId, status])
+  @@index([conversationId])
+  @@map("custom_offers")
+}
+
+enum CustomOfferStatus {
+  pending
+  accepted
+  declined
+  expired
+  cancelled
+}
