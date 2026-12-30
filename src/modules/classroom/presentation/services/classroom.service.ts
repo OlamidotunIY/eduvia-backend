@@ -62,6 +62,8 @@ export class ClassroomService {
         orgId,
         name: dto.name,
         subjectId: dto.subjectId,
+        countryCode: dto.countryCode,
+        jurisdictionCode: dto.jurisdictionCode,
         primaryTeacherId: dto.primaryTeacherId,
         lessonDurationMins: dto.lessonDurationMins,
         maxStudents: dto.maxStudents,

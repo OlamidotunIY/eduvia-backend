@@ -28,6 +28,7 @@ export class CreateClassroomHandler implements ICommandHandler<
     const { payload } = command;
 
     const resolvedTeacherId = await this.resolvePrimaryTeacherId(payload);
+    const resolvedScope = await this.resolveCurriculumScope(payload);
 
     const recurrence = RecurrencePattern.create({
       daysOfWeek: payload.recurrenceDaysOfWeek,
@@ -42,6 +43,9 @@ export class CreateClassroomHandler implements ICommandHandler<
       orgId: payload.orgId,
       name: payload.name,
       subjectId: payload.subjectId,
+      countryCode: resolvedScope.countryCode,
+      jurisdictionCode: resolvedScope.jurisdictionCode,
+      curriculumId: resolvedScope.curriculumId,
       primaryTeacherId: resolvedTeacherId,
       lessonDurationMins: payload.lessonDurationMins,
       maxStudents: payload.maxStudents ?? 1,
@@ -58,6 +62,45 @@ export class CreateClassroomHandler implements ICommandHandler<
 
     return {
       id: classroom.id.value,
+    };
+  }
+
+  private async resolveCurriculumScope(
+    payload: CreateClassroomCommand['payload'],
+  ): Promise<{
+    countryCode: string | null;
+    jurisdictionCode: string | null;
+    curriculumId: string | null;
+  }> {
+    const countryCode = payload.countryCode?.trim().toUpperCase() || null;
+    const jurisdictionCode = payload.jurisdictionCode?.trim().toUpperCase() || null;
+    if (!this.prisma || (!countryCode && !jurisdictionCode)) {
+      return { countryCode, jurisdictionCode, curriculumId: null };
+    }
+
+    // Resolve organization subject -> platformSubjectId -> SubjectCurriculumMapping.
+    const orgSubject = await this.prisma.organizationSubject.findUnique({
+      where: { id: payload.subjectId },
+      select: { platformSubjectId: true },
+    });
+    const platformSubjectId = orgSubject?.platformSubjectId ?? payload.subjectId;
+    const mapping = await this.prisma.subjectCurriculumMapping.findFirst({
+      where: {
+        platformSubjectId,
+        curriculum: {
+          isActive: true,
+          ...(jurisdictionCode
+            ? { jurisdictionCode }
+            : { countryCode: countryCode! }),
+        },
+      },
+      select: { curriculumId: true },
+    });
+
+    return {
+      countryCode,
+      jurisdictionCode,
+      curriculumId: mapping?.curriculumId ?? null,
     };
   }
 

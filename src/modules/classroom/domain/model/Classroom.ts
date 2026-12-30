@@ -15,6 +15,9 @@ export interface ClassroomCreateProps {
   orgId: string;
   name: string;
   subjectId: string;
+  countryCode?: string | null;
+  jurisdictionCode?: string | null;
+  curriculumId?: string | null;
   primaryTeacherId: string;
   lessonDurationMins: number;
   maxStudents?: number;
@@ -27,6 +30,9 @@ export interface ClassroomReconstituteProps {
   orgId: string;
   name: string;
   subjectId: string;
+  countryCode?: string | null;
+  jurisdictionCode?: string | null;
+  curriculumId?: string | null;
   primaryTeacherId: string;
   status: ClassroomStatus;
   lessonDurationMins: number;
@@ -40,6 +46,9 @@ export class Classroom extends AggregateRoot<ClassroomId> {
   public readonly orgId: string;
   private _name: string;
   private _subjectId: string;
+  private _countryCode: string | null;
+  private _jurisdictionCode: string | null;
+  private _curriculumId: string | null;
   private _primaryTeacherId: string;
   private _status: ClassroomStatus;
   private _lessonDurationMins: number;
@@ -53,6 +62,9 @@ export class Classroom extends AggregateRoot<ClassroomId> {
     orgId: string;
     name: string;
     subjectId: string;
+    countryCode?: string | null;
+    jurisdictionCode?: string | null;
+    curriculumId?: string | null;
     primaryTeacherId: string;
     status: ClassroomStatus;
     lessonDurationMins: number;
@@ -65,6 +77,9 @@ export class Classroom extends AggregateRoot<ClassroomId> {
     this.orgId = props.orgId;
     this._name = props.name;
     this._subjectId = props.subjectId;
+    this._countryCode = props.countryCode ?? null;
+    this._jurisdictionCode = props.jurisdictionCode ?? null;
+    this._curriculumId = props.curriculumId ?? null;
     this._primaryTeacherId = props.primaryTeacherId;
     this._status = props.status;
     this._lessonDurationMins = props.lessonDurationMins;
@@ -101,6 +116,9 @@ export class Classroom extends AggregateRoot<ClassroomId> {
       orgId: props.orgId,
       name: props.name.trim(),
       subjectId: props.subjectId,
+      countryCode: props.countryCode ?? null,
+      jurisdictionCode: props.jurisdictionCode ?? null,
+      curriculumId: props.curriculumId ?? null,
       primaryTeacherId: props.primaryTeacherId,
       status: ClassroomStatus.ACTIVE,
       lessonDurationMins: props.lessonDurationMins,
@@ -252,6 +270,18 @@ export class Classroom extends AggregateRoot<ClassroomId> {
 
   public get subjectId(): string {
     return this._subjectId;
+  }
+
+  public get countryCode(): string | null {
+    return this._countryCode;
+  }
+
+  public get jurisdictionCode(): string | null {
+    return this._jurisdictionCode;
+  }
+
+  public get curriculumId(): string | null {
+    return this._curriculumId;
   }
 
   public get primaryTeacherId(): string {
