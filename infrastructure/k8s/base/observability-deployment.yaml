@@ -1,26 +1,26 @@
 apiVersion: v1
-kind: ConfigMap
+kind: PersistentVolumeClaim
 metadata:
-  name: tempo-config
-data:
-  tempo.yaml: |
-    server:
-      http_listen_port: 3200
-    distributor:
-      receivers:
-        otlp:
-          protocols:
-            grpc:
-              endpoint: 0.0.0.0:4317
-            http:
-              endpoint: 0.0.0.0:4318
-    storage:
-      trace:
-        backend: local
-        local:
-          path: /var/tempo/traces
-        wal:
-          path: /var/tempo/wal
+  name: prometheus-data
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: tempo-data
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -30,6 +30,8 @@ metadata:
     app: tempo
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: tempo
@@ -38,6 +40,10 @@ spec:
       labels:
         app: tempo
     spec:
+      securityContext:
+        fsGroup: 10001
+        runAsUser: 10001
+        runAsGroup: 10001
       containers:
         - name: tempo
           image: grafana/tempo:2.6.1
@@ -63,7 +69,42 @@ spec:
           configMap:
             name: tempo-config
         - name: tempo-data
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: tempo-data
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: tempo-config
+data:
+  tempo.yaml: |
+    server:
+      http_listen_port: 3200
+    distributor:
+      receivers:
+        otlp:
+          protocols:
+            grpc:
+              endpoint: 0.0.0.0:4317
+            http:
+              endpoint: 0.0.0.0:4318
+    ingester:
+      trace_idle_period: 10s
+      max_block_bytes: 1_000_000
+      max_block_duration: 5m
+    compactor:
+      compaction:
+        compaction_window: 1h
+        max_block_bytes: 100_000_000
+        block_retention: 168h
+        compacted_block_retention: 10m
+    storage:
+      trace:
+        backend: local
+        local:
+          path: /var/tempo/blocks
+        wal:
+          path: /var/tempo/wal
 ---
 apiVersion: v1
 kind: Service
@@ -91,6 +132,7 @@ data:
   prometheus.yml: |
     global:
       scrape_interval: 15s
+      evaluation_interval: 15s
     scrape_configs:
       - job_name: eduvia-app
         metrics_path: /metrics
@@ -100,6 +142,15 @@ data:
         metrics_path: /metrics
         static_configs:
           - targets: ["eduvia-ai:8000"]
+      - job_name: prometheus
+        static_configs:
+          - targets: ["localhost:9090"]
+      - job_name: loki
+        static_configs:
+          - targets: ["loki:3100"]
+      - job_name: tempo
+        static_configs:
+          - targets: ["tempo:3200"]
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -109,6 +160,8 @@ metadata:
     app: prometheus
 spec:
   replicas: 1
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: prometheus
@@ -117,17 +170,24 @@ spec:
       labels:
         app: prometheus
     spec:
+      securityContext:
+        fsGroup: 65534
+        runAsUser: 65534
+        runAsGroup: 65534
       containers:
         - name: prometheus
           image: prom/prometheus:v2.55.1
           args:
             - "--config.file=/etc/prometheus/prometheus.yml"
+            - "--storage.tsdb.path=/prometheus"
             - "--storage.tsdb.retention.time=7d"
           ports:
             - containerPort: 9090
           volumeMounts:
             - name: prometheus-config
               mountPath: /etc/prometheus
+            - name: prometheus-data
+              mountPath: /prometheus
           resources:
             requests:
               cpu: "100m"
@@ -139,6 +199,9 @@ spec:
         - name: prometheus-config
           configMap:
             name: prometheus-config
+        - name: prometheus-data
+          persistentVolumeClaim:
+            claimName: prometheus-data
 ---
 apiVersion: v1
 kind: Service
@@ -160,17 +223,333 @@ data:
     apiVersion: 1
     datasources:
       - name: Prometheus
+        uid: prometheus
         type: prometheus
         access: proxy
         url: http://prometheus:9090
         isDefault: true
+        editable: false
+        jsonData:
+          timeInterval: 15s
+          httpMethod: POST
       - name: Tempo
+        uid: tempo
         type: tempo
         access: proxy
         url: http://tempo:3200
+        isDefault: false
+        editable: false
         jsonData:
           tracesToMetrics:
-            datasourceUid: Prometheus
+            datasourceUid: prometheus
+          tracesToLogsV2:
+            datasourceUid: loki
+            spanStartTimeShift: '-5m'
+            spanEndTimeShift: '5m'
+            filterByTraceID: true
+            filterBySpanID: false
+          serviceMap:
+            datasourceUid: prometheus
+      - name: Loki
+        uid: loki
+        type: loki
+        access: proxy
+        url: http://loki:3100
+        isDefault: false
+        editable: false
+        jsonData:
+          maxLines: 1000
+          derivedFields:
+            - datasourceUid: tempo
+              matcherRegex: '"?trace_?[iI]d"?[:=]\s*"?([0-9a-fA-F]{16,32})"?'
+              name: TraceID
+              url: '${__value.raw}'
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-providers
+data:
+  dashboards.yaml: |
+    apiVersion: 1
+    providers:
+      - name: eduvia
+        orgId: 1
+        folder: Eduvia
+        type: file
+        disableDeletion: false
+        editable: true
+        updateIntervalSeconds: 30
+        options:
+          path: /var/lib/grafana/dashboards
+          foldersFromFilesStructure: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-alerting
+data:
+  eduvia-alerts.yaml: |
+    apiVersion: 1
+    groups:
+      - orgId: 1
+        name: eduvia-sre-alerts
+        folder: Eduvia
+        interval: 1m
+        rules:
+          - uid: eduvia-app-down
+            title: Eduvia App Down
+            condition: C
+            for: 1m
+            noDataState: Alerting
+            execErrState: Alerting
+            annotations:
+              summary: "Eduvia API is down (Prometheus cannot scrape eduvia-app:3000/metrics)"
+              description: "Check pod status with 'kubectl get pods' and inspect logs in Eduvia — Multi-Pod Logs."
+            labels:
+              severity: critical
+              service: eduvia-app
+            data:
+              - refId: A
+                relativeTimeRange: { from: 300, to: 0 }
+                datasourceUid: prometheus
+                model:
+                  expr: up{job="eduvia-app"}
+                  refId: A
+              - refId: B
+                relativeTimeRange: { from: 300, to: 0 }
+                datasourceUid: __expr__
+                model:
+                  type: reduce
+                  expression: A
+                  reducer: last
+                  refId: B
+              - refId: C
+                relativeTimeRange: { from: 300, to: 0 }
+                datasourceUid: __expr__
+                model:
+                  type: threshold
+                  expression: B
+                  conditions:
+                    - evaluator: { params: [1], type: lt }
+                  refId: C
+          - uid: eduvia-ai-down
+            title: Eduvia AI Down
+            condition: C
+            for: 1m
+            noDataState: Alerting
+            execErrState: Alerting
+            annotations:
+              summary: "Eduvia AI is down (Prometheus cannot scrape eduvia-ai:8000/metrics)"
+              description: "Check eduvia-ai pods and NetworkPolicy."
+            labels:
+              severity: critical
+              service: eduvia-ai
+            data:
+              - refId: A
+                relativeTimeRange: { from: 300, to: 0 }
+                datasourceUid: prometheus
+                model:
+                  expr: min(up{job="eduvia-ai"})
+                  refId: A
+              - refId: B
+                relativeTimeRange: { from: 300, to: 0 }
+                datasourceUid: __expr__
+                model:
+                  type: reduce
+                  expression: A
+                  reducer: last
+                  refId: B
+              - refId: C
+                relativeTimeRange: { from: 300, to: 0 }
+                datasourceUid: __expr__
+                model:
+                  type: threshold
+                  expression: B
+                  conditions:
+                    - evaluator: { params: [1], type: lt }
+                  refId: C
+          - uid: eduvia-high-5xx
+            title: High 5xx Error Rate (>5%)
+            condition: C
+            for: 2m
+            noDataState: OK
+            execErrState: Error
+            annotations:
+              summary: "Eduvia API 5xx server error rate exceeded 5%"
+              description: "Open Eduvia Backend — Overview & SRE and Multi-Pod Logs to isolate the failure."
+            labels:
+              severity: critical
+              service: eduvia-app
+            data:
+              - refId: A
+                relativeTimeRange: { from: 600, to: 0 }
+                datasourceUid: prometheus
+                model:
+                  expr: 100 * (sum(rate(eduvia_http_requests_total{status=~"5.."}[5m])) or vector(0)) / clamp_min(sum(rate(eduvia_http_requests_total[5m])), 0.000001)
+                  refId: A
+              - refId: B
+                relativeTimeRange: { from: 600, to: 0 }
+                datasourceUid: __expr__
+                model:
+                  type: reduce
+                  expression: A
+                  reducer: last
+                  refId: B
+              - refId: C
+                relativeTimeRange: { from: 600, to: 0 }
+                datasourceUid: __expr__
+                model:
+                  type: threshold
+                  expression: B
+                  conditions:
+                    - evaluator: { params: [5], type: gt }
+                  refId: C
+          - uid: eduvia-high-latency
+            title: High p95 Latency (>2s)
+            condition: C
+            for: 5m
+            noDataState: OK
+            execErrState: Error
+            annotations:
+              summary: "Eduvia API p95 latency exceeded 2 seconds"
+              description: "Check slow requests and distributed traces in Tempo."
+            labels:
+              severity: warning
+              service: eduvia-app
+            data:
+              - refId: A
+                relativeTimeRange: { from: 600, to: 0 }
+                datasourceUid: prometheus
+                model:
+                  expr: histogram_quantile(0.95, sum by (le) (rate(eduvia_http_request_duration_seconds_bucket[5m])))
+                  refId: A
+              - refId: B
+                relativeTimeRange: { from: 600, to: 0 }
+                datasourceUid: __expr__
+                model:
+                  type: reduce
+                  expression: A
+                  reducer: last
+                  refId: B
+              - refId: C
+                relativeTimeRange: { from: 600, to: 0 }
+                datasourceUid: __expr__
+                model:
+                  type: threshold
+                  expression: B
+                  conditions:
+                    - evaluator: { params: [2], type: gt }
+                  refId: C
+          - uid: eduvia-high-memory
+            title: High API Memory (>1.2 GiB RSS)
+            condition: C
+            for: 5m
+            noDataState: OK
+            execErrState: Error
+            annotations:
+              summary: "eduvia-app resident memory is above 1.2 GiB"
+              description: "Pod is approaching potential OOM pressure. Inspect Memory (RSS / Heap) panel."
+            labels:
+              severity: warning
+              service: eduvia-app
+            data:
+              - refId: A
+                relativeTimeRange: { from: 600, to: 0 }
+                datasourceUid: prometheus
+                model:
+                  expr: process_resident_memory_bytes{job="eduvia-app"}
+                  refId: A
+              - refId: B
+                relativeTimeRange: { from: 600, to: 0 }
+                datasourceUid: __expr__
+                model:
+                  type: reduce
+                  expression: A
+                  reducer: last
+                  refId: B
+              - refId: C
+                relativeTimeRange: { from: 600, to: 0 }
+                datasourceUid: __expr__
+                model:
+                  type: threshold
+                  expression: B
+                  conditions:
+                    - evaluator: { params: [1288490188], type: gt }
+                  refId: C
+          - uid: eduvia-high-eventloop-lag
+            title: High Event Loop Lag (>250ms p99)
+            condition: C
+            for: 2m
+            noDataState: OK
+            execErrState: Error
+            annotations:
+              summary: "eduvia-app Node.js p99 event loop lag exceeded 250ms"
+              description: "Synchronous blocking work is stalling requests."
+            labels:
+              severity: warning
+              service: eduvia-app
+            data:
+              - refId: A
+                relativeTimeRange: { from: 300, to: 0 }
+                datasourceUid: prometheus
+                model:
+                  expr: nodejs_eventloop_lag_p99_seconds{job="eduvia-app"}
+                  refId: A
+              - refId: B
+                relativeTimeRange: { from: 300, to: 0 }
+                datasourceUid: __expr__
+                model:
+                  type: reduce
+                  expression: A
+                  reducer: last
+                  refId: B
+              - refId: C
+                relativeTimeRange: { from: 300, to: 0 }
+                datasourceUid: __expr__
+                model:
+                  type: threshold
+                  expression: B
+                  conditions:
+                    - evaluator: { params: [0.25], type: gt }
+                  refId: C
+          - uid: eduvia-error-log-spike
+            title: Error Log Spike (>10/min)
+            condition: C
+            for: 2m
+            noDataState: OK
+            execErrState: Error
+            annotations:
+              summary: "More than 10 error/exception log lines per minute across Eduvia pods"
+              description: "Open Eduvia — Multi-Pod Logs to search the failing pods."
+            labels:
+              severity: warning
+              service: eduvia
+            data:
+              - refId: A
+                relativeTimeRange: { from: 300, to: 0 }
+                datasourceUid: loki
+                model:
+                  expr: sum(count_over_time({app=~"eduvia-.*"} |~ "(?i)(error|exception|fatal|unhandled)" [1m]))
+                  queryType: instant
+                  refId: A
+              - refId: B
+                relativeTimeRange: { from: 300, to: 0 }
+                datasourceUid: __expr__
+                model:
+                  type: reduce
+                  expression: A
+                  reducer: last
+                  refId: B
+              - refId: C
+                relativeTimeRange: { from: 300, to: 0 }
+                datasourceUid: __expr__
+                model:
+                  type: threshold
+                  expression: B
+                  conditions:
+                    - evaluator: { params: [10], type: gt }
+                  refId: C
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -190,7 +569,7 @@ spec:
     spec:
       containers:
         - name: grafana
-          image: grafana/grafana:11.3.0
+          image: grafana/grafana:11.4.0
           ports:
             - containerPort: 3000
           env:
@@ -200,6 +579,10 @@ spec:
               value: "true"
             - name: GF_SERVER_ROOT_URL
               value: "https://metrics.eduvia.name.ng"
+            - name: GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH
+              value: "/var/lib/grafana/dashboards/eduvia-overview.json"
+            - name: GF_AUTH_ANONYMOUS_ENABLED
+              value: "false"
             - name: GF_SECURITY_ADMIN_USER
               valueFrom:
                 secretKeyRef:
@@ -215,6 +598,12 @@ spec:
           volumeMounts:
             - name: grafana-datasources
               mountPath: /etc/grafana/provisioning/datasources
+            - name: grafana-dashboard-providers
+              mountPath: /etc/grafana/provisioning/dashboards
+            - name: grafana-dashboards
+              mountPath: /var/lib/grafana/dashboards
+            - name: grafana-alerting
+              mountPath: /etc/grafana/provisioning/alerting
           resources:
             requests:
               cpu: "100m"
@@ -226,6 +615,15 @@ spec:
         - name: grafana-datasources
           configMap:
             name: grafana-datasources
+        - name: grafana-dashboard-providers
+          configMap:
+            name: grafana-dashboard-providers
+        - name: grafana-dashboards
+          configMap:
+            name: grafana-dashboards
+        - name: grafana-alerting
+          configMap:
+            name: grafana-alerting
 ---
 apiVersion: v1
 kind: Service

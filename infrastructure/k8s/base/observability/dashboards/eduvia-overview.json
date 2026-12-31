@@ -1,0 +1,413 @@
+{
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": { "type": "grafana", "uid": "-- Grafana --" },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "links": [
+    {
+      "asDropdown": false,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "Live Multi-Pod Logs",
+      "tooltip": "Open searchable log explorer across all pods",
+      "type": "link",
+      "url": "/d/eduvia-logs/eduvia-multi-pod-logs"
+    },
+    {
+      "asDropdown": false,
+      "icon": "external link",
+      "includeVars": false,
+      "keepTime": true,
+      "tags": [],
+      "targetBlank": false,
+      "title": "Explore Traces (Tempo)",
+      "tooltip": "Inspect OpenTelemetry distributed traces",
+      "type": "link",
+      "url": "/explore?left=%7B%22datasource%22:%22tempo%22%7D"
+    }
+  ],
+  "panels": [
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "id": 100,
+      "title": "Golden Signals & Availability",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Whether Prometheus can currently scrape eduvia-app:3000/metrics.",
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "options": { "0": { "color": "red", "text": "DOWN" }, "1": { "color": "green", "text": "UP" } }, "type": "value" }
+          ],
+          "noValue": "DOWN",
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] }
+        }
+      },
+      "gridPos": { "h": 4, "w": 4, "x": 0, "y": 1 },
+      "id": 1,
+      "options": { "colorMode": "background", "graphMode": "none", "justifyMode": "center", "reduceOptions": { "calcs": ["lastNotNull"] }, "textMode": "value" },
+      "targets": [{ "expr": "up{job=\"eduvia-app\"}", "refId": "A" }],
+      "title": "API Status",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Percentage of HTTP responses returning 5xx server errors (last 5m).",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 2,
+          "noValue": "0%",
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "orange", "value": 1 }, { "color": "red", "value": 5 }] },
+          "unit": "percent"
+        }
+      },
+      "gridPos": { "h": 4, "w": 4, "x": 4, "y": 1 },
+      "id": 2,
+      "options": { "colorMode": "value", "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [
+        {
+          "expr": "100 * (sum(rate(eduvia_http_requests_total{status=~\"5..\", method=~\"$method\"}[5m])) or vector(0)) / clamp_min(sum(rate(eduvia_http_requests_total{method=~\"$method\"}[5m])), 0.000001)",
+          "refId": "A"
+        }
+      ],
+      "title": "5xx Error Rate (5m)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Incoming HTTP request rate.",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 2,
+          "noValue": "0",
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "blue", "value": null }] },
+          "unit": "reqps"
+        }
+      },
+      "gridPos": { "h": 4, "w": 4, "x": 8, "y": 1 },
+      "id": 3,
+      "options": { "colorMode": "value", "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [{ "expr": "sum(rate(eduvia_http_requests_total{method=~\"$method\"}[5m])) or vector(0)", "refId": "A" }],
+      "title": "Request Rate (5m)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "95th percentile HTTP response latency (last 5m).",
+      "fieldConfig": {
+        "defaults": {
+          "decimals": 3,
+          "noValue": "No traffic",
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "orange", "value": 0.5 }, { "color": "red", "value": 2 }] },
+          "unit": "s"
+        }
+      },
+      "gridPos": { "h": 4, "w": 4, "x": 12, "y": 1 },
+      "id": 4,
+      "options": { "colorMode": "value", "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [{ "expr": "histogram_quantile(0.95, sum by (le) (rate(eduvia_http_request_duration_seconds_bucket{method=~\"$method\"}[5m])))", "refId": "A" }],
+      "title": "p95 Latency (5m)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Resident memory (RSS) used by eduvia-app.",
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "green", "value": null }, { "color": "orange", "value": 891289600 }, { "color": "red", "value": 1288490188 }] },
+          "unit": "bytes"
+        }
+      },
+      "gridPos": { "h": 4, "w": 4, "x": 16, "y": 1 },
+      "id": 5,
+      "options": { "colorMode": "value", "graphMode": "area", "reduceOptions": { "calcs": ["lastNotNull"] } },
+      "targets": [{ "expr": "process_resident_memory_bytes{job=\"eduvia-app\"}", "refId": "A" }],
+      "title": "API Memory (RSS)",
+      "type": "stat"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Whether Prometheus can currently scrape eduvia-ai:8000/metrics.",
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "options": { "0": { "color": "red", "text": "DOWN" }, "1": { "color": "green", "text": "UP" } }, "type": "value" }
+          ],
+          "noValue": "DOWN",
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] }
+        }
+      },
+      "gridPos": { "h": 4, "w": 4, "x": 20, "y": 1 },
+      "id": 6,
+      "options": { "colorMode": "background", "graphMode": "none", "justifyMode": "center", "reduceOptions": { "calcs": ["lastNotNull"] }, "textMode": "value" },
+      "targets": [{ "expr": "min(up{job=\"eduvia-ai\"})", "refId": "A" }],
+      "title": "Eduvia AI Status",
+      "type": "stat"
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 5 },
+      "id": 101,
+      "title": "Traffic, Errors & Latency (RED)",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Requests per second grouped by HTTP status class.",
+      "fieldConfig": {
+        "defaults": { "unit": "reqps", "custom": { "fillOpacity": 15, "lineWidth": 2 } },
+        "overrides": [
+          { "matcher": { "id": "byName", "options": "2xx" }, "properties": [{ "id": "color", "value": { "fixedColor": "green", "mode": "fixed" } }] },
+          { "matcher": { "id": "byName", "options": "3xx" }, "properties": [{ "id": "color", "value": { "fixedColor": "blue", "mode": "fixed" } }] },
+          { "matcher": { "id": "byName", "options": "4xx" }, "properties": [{ "id": "color", "value": { "fixedColor": "orange", "mode": "fixed" } }] },
+          { "matcher": { "id": "byName", "options": "5xx" }, "properties": [{ "id": "color", "value": { "fixedColor": "red", "mode": "fixed" } }] }
+        ]
+      },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 6 },
+      "id": 7,
+      "options": { "legend": { "calcs": ["mean", "max"], "displayMode": "table", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "expr": "sum(rate(eduvia_http_requests_total{status=~\"2..\", method=~\"$method\"}[1m]))", "legendFormat": "2xx", "refId": "A" },
+        { "expr": "sum(rate(eduvia_http_requests_total{status=~\"3..\", method=~\"$method\"}[1m]))", "legendFormat": "3xx", "refId": "B" },
+        { "expr": "sum(rate(eduvia_http_requests_total{status=~\"4..\", method=~\"$method\"}[1m]))", "legendFormat": "4xx", "refId": "C" },
+        { "expr": "sum(rate(eduvia_http_requests_total{status=~\"5..\", method=~\"$method\"}[1m]))", "legendFormat": "5xx", "refId": "D" }
+      ],
+      "title": "HTTP Requests by Status Class",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Response time percentiles across HTTP methods.",
+      "fieldConfig": { "defaults": { "unit": "s", "custom": { "fillOpacity": 10, "lineWidth": 2 } } },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 6 },
+      "id": 8,
+      "options": { "legend": { "calcs": ["mean", "max"], "displayMode": "table", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [
+        { "expr": "histogram_quantile(0.50, sum by (le) (rate(eduvia_http_request_duration_seconds_bucket{method=~\"$method\"}[5m])))", "legendFormat": "p50", "refId": "A" },
+        { "expr": "histogram_quantile(0.95, sum by (le) (rate(eduvia_http_request_duration_seconds_bucket{method=~\"$method\"}[5m])))", "legendFormat": "p95", "refId": "B" },
+        { "expr": "histogram_quantile(0.99, sum by (le) (rate(eduvia_http_request_duration_seconds_bucket{method=~\"$method\"}[5m])))", "legendFormat": "p99", "refId": "C" }
+      ],
+      "title": "API Latency Percentiles (p50 / p95 / p99)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 14 },
+      "id": 102,
+      "title": "Eduvia AI Telemetry",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Eduvia AI turns per minute broken down by out_of_scope flag.",
+      "fieldConfig": { "defaults": { "unit": "short", "custom": { "fillOpacity": 15, "lineWidth": 2 } } },
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 15 },
+      "id": 9,
+      "targets": [
+        { "expr": "sum by (out_of_scope) (rate(eduvia_ai_turns_total[5m]) * 60)", "legendFormat": "out_of_scope={{out_of_scope}}", "refId": "A" }
+      ],
+      "title": "AI Turns / min",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "LLM token consumption rate per minute.",
+      "fieldConfig": { "defaults": { "unit": "short", "custom": { "fillOpacity": 15, "lineWidth": 2 } } },
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 15 },
+      "id": 10,
+      "targets": [
+        { "expr": "sum(rate(eduvia_ai_tokens_total[5m]) * 60)", "legendFormat": "Tokens / min", "refId": "A" }
+      ],
+      "title": "AI Token Consumption / min",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "description": "Eduvia AI turn latency percentiles.",
+      "fieldConfig": { "defaults": { "unit": "s", "custom": { "fillOpacity": 10, "lineWidth": 2 } } },
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 15 },
+      "id": 11,
+      "targets": [
+        { "expr": "histogram_quantile(0.50, sum by (le) (rate(eduvia_ai_turn_latency_seconds_bucket[5m])))", "legendFormat": "p50", "refId": "A" },
+        { "expr": "histogram_quantile(0.95, sum by (le) (rate(eduvia_ai_turn_latency_seconds_bucket[5m])))", "legendFormat": "p95", "refId": "B" }
+      ],
+      "title": "AI Turn Latency (p50 / p95)",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 22 },
+      "id": 103,
+      "title": "Node.js Runtime & Saturation (eduvia-app)",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "percent", "custom": { "fillOpacity": 15, "lineWidth": 2 } } },
+      "gridPos": { "h": 7, "w": 6, "x": 0, "y": 23 },
+      "id": 12,
+      "targets": [
+        { "expr": "100 * rate(process_cpu_seconds_total{job=\"eduvia-app\"}[1m])", "legendFormat": "Total CPU %", "refId": "A" },
+        { "expr": "100 * rate(process_cpu_user_seconds_total{job=\"eduvia-app\"}[1m])", "legendFormat": "User CPU %", "refId": "B" },
+        { "expr": "100 * rate(process_cpu_system_seconds_total{job=\"eduvia-app\"}[1m])", "legendFormat": "System CPU %", "refId": "C" }
+      ],
+      "title": "API CPU Usage",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "bytes", "custom": { "fillOpacity": 10, "lineWidth": 2 } } },
+      "gridPos": { "h": 7, "w": 6, "x": 6, "y": 23 },
+      "id": 13,
+      "targets": [
+        { "expr": "process_resident_memory_bytes{job=\"eduvia-app\"}", "legendFormat": "RSS", "refId": "A" },
+        { "expr": "nodejs_heap_size_total_bytes{job=\"eduvia-app\"}", "legendFormat": "Heap Total", "refId": "B" },
+        { "expr": "nodejs_heap_size_used_bytes{job=\"eduvia-app\"}", "legendFormat": "Heap Used", "refId": "C" }
+      ],
+      "title": "Memory (RSS / Heap)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "s", "custom": { "lineWidth": 2 } } },
+      "gridPos": { "h": 7, "w": 6, "x": 12, "y": 23 },
+      "id": 14,
+      "targets": [
+        { "expr": "nodejs_eventloop_lag_p50_seconds{job=\"eduvia-app\"}", "legendFormat": "p50", "refId": "A" },
+        { "expr": "nodejs_eventloop_lag_p90_seconds{job=\"eduvia-app\"}", "legendFormat": "p90", "refId": "B" },
+        { "expr": "nodejs_eventloop_lag_p99_seconds{job=\"eduvia-app\"}", "legendFormat": "p99", "refId": "C" }
+      ],
+      "title": "Event Loop Lag",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": { "defaults": { "unit": "short", "custom": { "lineWidth": 2 } } },
+      "gridPos": { "h": 7, "w": 6, "x": 18, "y": 23 },
+      "id": 15,
+      "targets": [
+        { "expr": "nodejs_active_handles_total{job=\"eduvia-app\"}", "legendFormat": "Active Handles", "refId": "A" },
+        { "expr": "process_open_fds{job=\"eduvia-app\"}", "legendFormat": "Open FDs", "refId": "B" }
+      ],
+      "title": "Handles & Open FDs",
+      "type": "timeseries"
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 30 },
+      "id": 104,
+      "title": "Live Multi-Pod Logs & Errors (Loki)",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "loki", "uid": "loki" },
+      "description": "Count of log lines matching error/exception/fatal across all Eduvia pods per minute.",
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": { "drawStyle": "bars", "fillOpacity": 70 },
+          "color": { "fixedColor": "red", "mode": "fixed" }
+        }
+      },
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 31 },
+      "id": 16,
+      "targets": [
+        {
+          "expr": "sum by (app) (count_over_time({app=~\"eduvia-.*\"} |~ \"(?i)(error|exception|fatal|unhandled|econnrefused)\" [1m]))",
+          "legendFormat": "{{app}}",
+          "refId": "A"
+        }
+      ],
+      "title": "Error Log Rate (by App)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "loki", "uid": "loki" },
+      "description": "Recent error/warning log lines aggregated from eduvia-app and eduvia-ai pods.",
+      "gridPos": { "h": 8, "w": 16, "x": 8, "y": 31 },
+      "id": 17,
+      "options": {
+        "dedupStrategy": "none",
+        "enableLogDetails": true,
+        "prettifyLogMessage": false,
+        "showCommonLabels": false,
+        "showLabels": true,
+        "showTime": true,
+        "sortOrder": "Descending",
+        "wrapLogMessage": true
+      },
+      "targets": [
+        {
+          "expr": "{app=~\"eduvia-.*\"} |~ \"(?i)(error|warn|exception|fatal|fail|unhandled)\"",
+          "refId": "A"
+        }
+      ],
+      "title": "Recent Errors & Warnings (All Pods)",
+      "type": "logs"
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 39 },
+      "id": 105,
+      "title": "Observability Pipeline Health",
+      "type": "row"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "options": { "0": { "color": "red", "text": "DOWN" }, "1": { "color": "green", "text": "UP" } }, "type": "value" }
+          ],
+          "thresholds": { "mode": "absolute", "steps": [{ "color": "red", "value": null }, { "color": "green", "value": 1 }] }
+        }
+      },
+      "gridPos": { "h": 4, "w": 24, "x": 0, "y": 40 },
+      "id": 18,
+      "options": { "colorMode": "background", "graphMode": "none", "orientation": "horizontal", "reduceOptions": { "calcs": ["lastNotNull"] }, "textMode": "value_and_name" },
+      "targets": [{ "expr": "up", "legendFormat": "{{job}}", "refId": "A" }],
+      "title": "Scrape Targets",
+      "type": "stat"
+    }
+  ],
+  "refresh": "15s",
+  "schemaVersion": 39,
+  "tags": ["eduvia", "sre", "overview"],
+  "templating": {
+    "list": [
+      {
+        "current": { "selected": true, "text": ["All"], "value": ["$__all"] },
+        "datasource": { "type": "prometheus", "uid": "prometheus" },
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true,
+        "name": "method",
+        "label": "Method",
+        "query": "label_values(eduvia_http_requests_total, method)",
+        "refresh": 2,
+        "type": "query"
+      }
+    ]
+  },
+  "time": { "from": "now-1h", "to": "now" },
+  "title": "Eduvia Backend — Overview & SRE",
+  "uid": "eduvia-overview"
+}
