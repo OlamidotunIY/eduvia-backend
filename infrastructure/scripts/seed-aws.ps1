@@ -25,14 +25,36 @@ if (-not (Test-Path $sshExe)) {
 $sshOpts = @(
     "-o", "BatchMode=yes",
     "-o", "ConnectTimeout=15",
+    "-o", "ServerAliveInterval=15",
+    "-o", "ServerAliveCountMax=2",
     "-o", "StrictHostKeyChecking=no",
     "-i", $sshKey
 )
 
 Write-Host "=> Resolving MySQL ClusterIP on $ip..."
-$mysqlIp = (& $sshExe @sshOpts "ubuntu@$ip" "sudo k3s kubectl get svc mysql -o jsonpath='{.spec.clusterIP}'" 2>$null).Trim()
+$mysqlIp = ""
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+try {
+    for ($attempt = 1; $attempt -le 6; $attempt++) {
+        $resolved = (& $sshExe @sshOpts "ubuntu@$ip" "sudo k3s kubectl get svc mysql -o jsonpath='{.spec.clusterIP}'" 2>&1)
+        if ($LASTEXITCODE -eq 0) {
+            $candidate = ($resolved | Out-String).Trim()
+            if ($candidate -match '^\d{1,3}(\.\d{1,3}){3}$') {
+                $mysqlIp = $candidate
+                break
+            }
+        }
+        if ($attempt -lt 6) {
+            Write-Host "   SSH/K3s not ready yet (attempt $attempt/6). Retrying in 5s..."
+            Start-Sleep -Seconds 5
+        }
+    }
+} finally {
+    $ErrorActionPreference = $prevEap
+}
 if (-not $mysqlIp) {
-    Write-Error "Could not resolve Kubernetes MySQL service IP."
+    Write-Error "Could not resolve Kubernetes MySQL service IP on $ip. Ensure EC2 is running ('make start') and SSH is reachable."
     exit 1
 }
 
