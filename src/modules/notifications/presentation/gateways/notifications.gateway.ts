@@ -9,8 +9,9 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import { Logger, Optional, UseGuards, UseFilters } from '@nestjs/common';
-import { QueryBus } from '@nestjs/cqrs';
+import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { WsJwtGuard, WsExceptionFilter } from '@modules/shared';
+import { MarkNotificationReadCommand } from '../../application/commands';
 import { GetUnreadNotificationCountQuery } from '../../application/queries';
 
 @WebSocketGateway({
@@ -30,6 +31,7 @@ export class NotificationsGateway
   constructor(
     @Optional() private readonly wsJwtGuard?: WsJwtGuard,
     @Optional() private readonly queryBus?: QueryBus,
+    @Optional() private readonly commandBus?: CommandBus,
   ) {}
 
   async handleConnection(client: Socket): Promise<void> {
@@ -73,6 +75,24 @@ export class NotificationsGateway
     this.logger.log(
       `User ${userId} marked notification ${data?.notificationId} as read`,
     );
+
+    if (userId && data?.notificationId && this.commandBus) {
+      try {
+        await this.commandBus.execute(
+          new MarkNotificationReadCommand(data.notificationId, userId),
+        );
+        if (this.queryBus) {
+          const result = await this.queryBus.execute<{ unreadCount: number }>(
+            new GetUnreadNotificationCountQuery(userId),
+          );
+          this.updateUnreadCount(userId, result?.unreadCount ?? 0);
+        }
+      } catch (err) {
+        this.logger.warn(
+          `Failed to persist mark_read for notification ${data.notificationId}: ${(err as Error).message}`,
+        );
+      }
+    }
 
     client.emit('notification:marked_read', {
       notificationId: data?.notificationId,

@@ -1,5 +1,6 @@
 import { CommandHandler, ICommandHandler } from '@nestjs/cqrs';
-import { Logger } from '@nestjs/common';
+import { Logger, Optional } from '@nestjs/common';
+import { PrismaService } from '@modules/shared';
 import { DispatchNotificationCommand } from './dispatch-notification.command';
 import {
   IDeviceTokenRepository,
@@ -19,6 +20,7 @@ export class DispatchNotificationHandler
     private readonly pushPort: IPushNotificationPort,
     private readonly deviceTokenRepository: IDeviceTokenRepository,
     private readonly notificationRepository: INotificationRepository,
+    @Optional() private readonly prisma?: PrismaService,
   ) {}
 
   async execute(command: DispatchNotificationCommand): Promise<void> {
@@ -30,16 +32,48 @@ export class DispatchNotificationHandler
         case 'notification-created': {
           const recipientId = data.recipientId;
           if (recipientId) {
-            const activeTokens = await this.deviceTokenRepository.findActiveByUserId(recipientId);
-            if (activeTokens.length > 0) {
-              await this.pushPort.sendPushNotification(
-                activeTokens.map((t) => t.token),
-                {
-                  title: data.title ?? 'New Notification',
-                  body: data.body ?? '',
-                  data: data.data,
-                },
-              );
+            let pushEnabled = true;
+            if (this.prisma) {
+              const userSettings = await this.prisma.userSettings
+                .findUnique({
+                  where: { userId: recipientId },
+                  select: { notifications: true },
+                })
+                .catch(() => null);
+              const prefs = userSettings?.notifications as
+                | Record<string, unknown>
+                | null
+                | undefined;
+              if (prefs && prefs.push === false) {
+                pushEnabled = false;
+              }
+            }
+            if (pushEnabled) {
+              const activeTokens =
+                await this.deviceTokenRepository.findActiveByUserId(recipientId);
+              if (activeTokens.length > 0) {
+                const pushResult = await this.pushPort.sendPushNotification(
+                  activeTokens.map((t) => t.token),
+                  {
+                    title: data.title ?? 'New Notification',
+                    body: data.body ?? '',
+                    data: data.data,
+                  },
+                );
+                if (pushResult.invalidTokens.length > 0) {
+                  await Promise.all(
+                    pushResult.invalidTokens.map((token) =>
+                      this.deviceTokenRepository
+                        .deactivateToken(token)
+                        .catch((err) =>
+                          this.logger.warn(
+                            `Failed to deactivate invalid token: ${(err as Error).message}`,
+                          ),
+                        ),
+                    ),
+                  );
+                }
+              }
             }
           }
           break;

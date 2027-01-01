@@ -32,6 +32,7 @@ import {
 import {
   NotificationCleanupScheduler,
   NotificationEventProcessor,
+  LessonReminderScheduler,
 } from './infrastructure/messaging';
 
 // Application CQRS
@@ -96,6 +97,7 @@ import { NotificationsGateway } from './presentation/gateways/notifications.gate
     // Messaging Processors & Schedulers
     NotificationEventProcessor,
     NotificationCleanupScheduler,
+    LessonReminderScheduler,
   ],
   exports: [
     INotificationsQueryPort,
