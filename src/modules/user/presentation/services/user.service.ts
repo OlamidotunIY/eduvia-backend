@@ -89,7 +89,7 @@ export class UserService {
     const hasActivePushDevice = activePushDeviceCount > 0;
     const currentDeviceRegistered = deviceToken
       ? currentDeviceTokenCount > 0
-      : hasActivePushDevice;
+      : false;
     const storedNotifs = settings?.notifications as
       | Record<string, unknown>
       | undefined;
@@ -109,21 +109,21 @@ export class UserService {
         reducedMotion: false,
         highContrast: false,
       },
-      notifications: storedNotifs
-        ? {
-            ...storedNotifs,
-            push: hasActivePushDevice ? Boolean(storedNotifs.push) : false,
-          }
-        : {
-            email: false,
-            push: false,
-            sms: false,
-            lessonReminders: false,
-            messageAlerts: false,
-            weeklyDigest: false,
-            billingNotices: false,
-            marketingNews: false,
-          },
+      notifications: {
+        email: true,
+        push: true,
+        sms: false,
+        lessonReminders: true,
+        messageAlerts: true,
+        weeklyDigest: true,
+        billingNotices: true,
+        marketingNews: false,
+        ...(storedNotifs ?? {}),
+        push:
+          storedNotifs && storedNotifs.push !== undefined
+            ? Boolean(storedNotifs.push)
+            : true,
+      },
       learningBoard: (settings?.learningBoard as Record<string, unknown>) ?? {
         defaultSurface: 'whiteboard',
         showGrid: true,
@@ -241,7 +241,11 @@ export class UserService {
     };
   }
 
-  async updateSettings(userId: string, body: Record<string, unknown>) {
+  async updateSettings(
+    userId: string,
+    body: Record<string, unknown>,
+    deviceToken?: string,
+  ) {
     if (typeof body.timezone === 'string' && body.timezone.trim()) {
       await this.prisma.user.update({
         where: { id: userId },
@@ -269,6 +273,6 @@ export class UserService {
       update: data,
     });
 
-    return this.getSettings(userId);
+    return this.getSettings(userId, deviceToken);
   }
 }

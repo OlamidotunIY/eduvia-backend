@@ -69,8 +69,15 @@ export class UserController {
   async updateMySettings(
     @CurrentUser() currentUser: CurrentUserPayload,
     @Body() body: Record<string, unknown>,
+    @Headers('x-push-token') pushTokenHeader?: string,
+    @Query('pushToken') pushTokenQuery?: string,
   ) {
-    return this.userService.updateSettings(currentUser.userId, body);
+    const deviceToken = pushTokenHeader?.trim() || pushTokenQuery?.trim();
+    return this.userService.updateSettings(
+      currentUser.userId,
+      body,
+      deviceToken,
+    );
   }
 
   @UseGuards(AuthGuard)
