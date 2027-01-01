@@ -139,6 +139,8 @@ restore-db:
 # Reset pre-launch MySQL database cleanly (drops tables, clears stale S3 backup, applies single 0_init migration, re-seeds)
 reset-db:
 	$(call require_vm_ip)
+	@echo "=> Pausing auto-shutdown during database reset on $(VM_IP)..."
+	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "touch /tmp/eduvia-no-autoshutdown"
 	@echo "=> Dropping and recreating MySQL database 'eduvia' on $(VM_IP)..."
 	$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "export KUBECONFIG=/home/ubuntu/.kube/config && POD=$$(kubectl get pod -l app=mysql -o jsonpath='{.items[0].metadata.name}') && kubectl exec $$POD -- mysql -uroot -proot -e 'DROP DATABASE IF EXISTS eduvia; CREATE DATABASE eduvia CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;'"
 	@echo "=> Clearing stale S3 database backups so auto-restore does not replay old schemas..."
@@ -148,6 +150,8 @@ reset-db:
 	$(RUN_MAKE) seed
 	@echo "=> Taking fresh baseline S3 backup..."
 	$(RUN_MAKE) backup-db
+	@echo "=> Resuming normal auto-shutdown timer..."
+	-$(SSH) $(SSH_OPTIONS) -i $(SSH_KEY) ubuntu@$(VM_IP) "rm -f /tmp/eduvia-no-autoshutdown"
 	@echo "=> Database reset, migrated, seeded, and backed up cleanly!"
 
 # Create an EBS snapshot of the 40 GB disk (keeps 3 latest snapshots)
