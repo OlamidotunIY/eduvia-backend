@@ -33,15 +33,19 @@ $sshOpts = @(
 
 Write-Host "=> Resolving MySQL ClusterIP on $ip..."
 $mysqlIp = ""
+$createdKeepalive = $false
 $prevEap = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
 try {
     for ($attempt = 1; $attempt -le 6; $attempt++) {
-        $resolved = (& $sshExe @sshOpts "ubuntu@$ip" "sudo k3s kubectl get svc mysql -o jsonpath='{.spec.clusterIP}'" 2>&1)
+        $resolved = (& $sshExe @sshOpts "ubuntu@$ip" "if [ ! -f /tmp/eduvia-no-autoshutdown ]; then touch /tmp/eduvia-no-autoshutdown && echo __KA_CREATED__; fi; sudo k3s kubectl get svc mysql -o jsonpath='{.spec.clusterIP}'" 2>&1)
         if ($LASTEXITCODE -eq 0) {
-            $candidate = ($resolved | Out-String).Trim()
-            if ($candidate -match '^\d{1,3}(\.\d{1,3}){3}$') {
-                $mysqlIp = $candidate
+            $text = ($resolved | Out-String)
+            if ($text -match '__KA_CREATED__') {
+                $createdKeepalive = $true
+            }
+            if ($text -match '(\d{1,3}(?:\.\d{1,3}){3})') {
+                $mysqlIp = $Matches[1]
                 break
             }
         }
@@ -153,5 +157,14 @@ try {
 } finally {
     if ($tunnelProc -and -not $tunnelProc.HasExited) {
         Stop-Process -Id $tunnelProc.Id -Force -ErrorAction SilentlyContinue
+    }
+    if ($createdKeepalive) {
+        $prevEap2 = $ErrorActionPreference
+        $ErrorActionPreference = "Continue"
+        try {
+            & $sshExe @sshOpts "ubuntu@$ip" "rm -f /tmp/eduvia-no-autoshutdown" 2>$null | Out-Null
+        } finally {
+            $ErrorActionPreference = $prevEap2
+        }
     }
 }
