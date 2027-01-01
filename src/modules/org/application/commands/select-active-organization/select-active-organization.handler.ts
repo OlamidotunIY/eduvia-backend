@@ -23,6 +23,15 @@ export class SelectActiveOrganizationHandler implements ICommandHandler<SelectAc
     if (membership && membership.isActive()) {
       membership.selectAsActive(payload.correlationId);
       await this.organizationMembershipRepository.save(membership);
+      if (this.prisma) {
+        // Persist synchronously so an immediate GET /me after switching
+        // organizations always reflects the newly selected organization
+        // without racing the async outbox/BullMQ worker.
+        await this.prisma.user.update({
+          where: { id: payload.userId },
+          data: { activeOrganizationId: payload.organizationId },
+        });
+      }
       return {
         organizationId: payload.organizationId,
       };
