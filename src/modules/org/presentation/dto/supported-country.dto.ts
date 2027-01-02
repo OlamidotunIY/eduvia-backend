@@ -1,6 +1,20 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsIn, IsString } from 'class-validator';
 
+export class SupportedJurisdictionDTO {
+  @ApiProperty({ example: 'CA-ON', description: 'Jurisdiction code backed by an active CurriculumProfile' })
+  code!: string;
+
+  @ApiProperty({ example: 'Ontario' })
+  name!: string;
+
+  @ApiProperty({ example: 'CA' })
+  countryCode!: string;
+
+  @ApiProperty({ example: 3, description: 'Number of active curriculum profiles in this jurisdiction' })
+  activeProfileCount!: number;
+}
+
 export class SupportedCountryDTO {
   @ApiProperty({ example: 'CA', description: 'ISO 3166-1 alpha-2 country code' })
   code!: string;
@@ -13,6 +27,15 @@ export class SupportedCountryDTO {
 
   @ApiProperty({ example: 'CAD' })
   currency!: string;
+
+  @ApiProperty({
+    example: false,
+    description: 'True when the country has exactly one active curriculum jurisdiction and should auto-select',
+  })
+  singleRegion!: boolean;
+
+  @ApiProperty({ type: () => [SupportedJurisdictionDTO] })
+  jurisdictions!: SupportedJurisdictionDTO[];
 }
 
 export class RequestShowcaseUploadUrlDTO {

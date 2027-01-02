@@ -71,8 +71,18 @@ export class GetOrganizationCurriculumOverviewHandler
       GB: 'GB-ENG',
     };
 
-    // 2. Build explicit learning contexts. There is deliberately no fallback to
-    // every active profile: organizations should only see curricula they teach.
+    // 2. Build explicit learning contexts from supportedJurisdictions first
+    // (no hardcoded fallback to every active profile or single province).
+    const coveredJurisdictionsSet = new Set<string>();
+    const orgSupportedJurisdictions = Array.isArray(org.supportedJurisdictions)
+      ? org.supportedJurisdictions
+          .map((code) => code.trim().toUpperCase())
+          .filter(Boolean)
+      : [];
+    for (const j of orgSupportedJurisdictions) {
+      coveredJurisdictionsSet.add(j);
+    }
+
     const coveredCountriesSet = new Set<string>();
     const orgSupportedCountries = Array.isArray(org.supportedCountries)
       ? org.supportedCountries
@@ -86,15 +96,28 @@ export class GetOrganizationCurriculumOverviewHandler
     } else if (org.country) {
       coveredCountriesSet.add(normalizeCountry(org.country));
     }
+    for (const j of orgSupportedJurisdictions) {
+      const parentCountry = j.split('-')[0];
+      if (parentCountry) coveredCountriesSet.add(parentCountry);
+    }
     for (const learner of learnerContexts) {
       if (learner.countryCode) {
         coveredCountriesSet.add(normalizeCountry(learner.countryCode));
       }
     }
+
     const coveredCountries = Array.from(coveredCountriesSet);
-    const coveredJurisdictions = coveredCountries
-      .map((country) => jurisdictionByCountry[country])
-      .filter((value): value is string => Boolean(value));
+    // When org has explicit supportedJurisdictions, trust them directly; otherwise
+    // fall back to single-region defaults only for legacy rows not yet backfilled.
+    if (coveredJurisdictionsSet.size === 0) {
+      for (const country of coveredCountries) {
+        const defaultJurisdiction = jurisdictionByCountry[country];
+        if (defaultJurisdiction) {
+          coveredJurisdictionsSet.add(defaultJurisdiction);
+        }
+      }
+    }
+    const coveredJurisdictions = Array.from(coveredJurisdictionsSet);
     const learnerGrades = Array.from(
       new Set(
         learnerContexts

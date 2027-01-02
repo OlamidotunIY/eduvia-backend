@@ -39,6 +39,7 @@ export class OrganizationQueryAdapter implements IOrganizationQueryPort {
         status: org.status,
         country: org.country,
         supportedCountries: org.supportedCountries,
+        supportedJurisdictions: org.supportedJurisdictions,
         marketplaceListed: org.marketplaceListed,
       };
     } catch {
@@ -59,6 +60,7 @@ export class OrganizationQueryAdapter implements IOrganizationQueryPort {
       status: org.status,
       country: org.country,
       supportedCountries: org.supportedCountries,
+      supportedJurisdictions: org.supportedJurisdictions,
       marketplaceListed: org.marketplaceListed,
     };
   }

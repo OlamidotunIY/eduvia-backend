@@ -28,6 +28,7 @@ export class GetOrganizationBySlugHandler
       publicContactEmail: org.publicContactEmail,
       country: org.country,
       supportedCountries: org.supportedCountries,
+      supportedJurisdictions: org.supportedJurisdictions,
       timezone: org.timezone,
       status: org.status,
       marketplaceListed: org.marketplaceListed,

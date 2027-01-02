@@ -64,6 +64,7 @@ import {
   ListMarketplaceOrganizationsQuery,
 } from '../../application/queries';
 import { ApplicationStatus } from '../../domain';
+import { loadPlatformSupportedCountries } from './supported-jurisdictions.catalog';
 
 @Injectable()
 export class OrganizationService {
@@ -161,6 +162,7 @@ export class OrganizationService {
         contactPhone: dto.contactPhone,
         country: dto.country,
         supportedCountries: dto.supportedCountries,
+        supportedJurisdictions: dto.supportedJurisdictions,
         timezone: dto.timezone,
         correlationId,
       }),
@@ -664,21 +666,11 @@ export class OrganizationService {
     );
   }
 
-  getSupportedCountries(): SupportedCountryDTO[] {
-    return [
-      { code: 'CA', name: 'Canada', region: 'North America', currency: 'CAD' },
-      { code: 'NG', name: 'Nigeria', region: 'Africa', currency: 'NGN' },
-      { code: 'GB', name: 'United Kingdom', region: 'Europe', currency: 'GBP' },
-      { code: 'US', name: 'United States', region: 'North America', currency: 'USD' },
-      { code: 'GH', name: 'Ghana', region: 'Africa', currency: 'GHS' },
-      { code: 'KE', name: 'Kenya', region: 'Africa', currency: 'KES' },
-      { code: 'ZA', name: 'South Africa', region: 'Africa', currency: 'ZAR' },
-      { code: 'AU', name: 'Australia', region: 'Oceania', currency: 'AUD' },
-      { code: 'IE', name: 'Ireland', region: 'Europe', currency: 'EUR' },
-      { code: 'NZ', name: 'New Zealand', region: 'Oceania', currency: 'NZD' },
-      { code: 'SG', name: 'Singapore', region: 'Asia', currency: 'SGD' },
-      { code: 'IN', name: 'India', region: 'Asia', currency: 'INR' },
-    ];
+  async getSupportedCountries(): Promise<SupportedCountryDTO[]> {
+    if (!this.prisma) {
+      return [];
+    }
+    return loadPlatformSupportedCountries(this.prisma);
   }
 
   async requestShowcaseImageUploadUrl(

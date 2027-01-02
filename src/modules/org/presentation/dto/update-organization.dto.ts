@@ -86,6 +86,15 @@ export class UpdateOrganizationDTO {
   @IsString({ each: true })
   supportedCountries?: string[];
 
+  @ApiPropertyOptional({
+    type: [String],
+    description: 'Active curriculum jurisdiction codes supported by this organization (e.g. CA-ON, CA-AB, GB-ENG)',
+  })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  supportedJurisdictions?: string[];
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()

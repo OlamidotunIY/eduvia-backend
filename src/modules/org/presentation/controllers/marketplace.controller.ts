@@ -31,7 +31,7 @@ export class MarketplaceController {
     summary: 'List supported countries for Eduvia organizations and marketplace listings',
   })
   @ApiOkResponse({ type: SupportedCountryDTO, isArray: true })
-  listSupportedCountries(): SupportedCountryDTO[] {
+  async listSupportedCountries(): Promise<SupportedCountryDTO[]> {
     return this.organizationService.getSupportedCountries();
   }
 

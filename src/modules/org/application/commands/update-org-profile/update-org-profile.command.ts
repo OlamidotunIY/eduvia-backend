@@ -17,6 +17,7 @@ export class UpdateOrganizationProfileCommand extends Command<UpdateOrganization
       contactPhone?: string | null;
       country?: string;
       supportedCountries?: string[];
+      supportedJurisdictions?: string[];
       timezone?: string;
       correlationId: string;
     },

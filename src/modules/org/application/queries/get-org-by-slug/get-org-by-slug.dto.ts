@@ -38,6 +38,9 @@ export class OrganizationPublicProfileDTO {
   @ApiProperty({ type: [String] })
   supportedCountries!: string[];
 
+  @ApiProperty({ type: [String] })
+  supportedJurisdictions!: string[];
+
   @ApiProperty()
   timezone!: string;
 
