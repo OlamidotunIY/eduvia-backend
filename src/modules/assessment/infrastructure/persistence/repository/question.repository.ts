@@ -104,29 +104,49 @@ export class PrismaQuestionRepository implements IQuestionRepository {
   public async getSummaryForOrg(
     orgId: string,
     currentTeacherId?: string,
+    filter?: QuestionFilter,
   ): Promise<{
     totalAccessible: number;
     platformQuestions: number;
     orgQuestions: number;
     publishedOrgQuestions: number;
+    subjects: string[];
   }> {
-    const [platformCount, orgCount, publishedOrgCount, teacherCount] = await Promise.all([
-      this.prisma.question.count({
-        where: { ownerType: QuestionOwnerType.platform },
+    const platformWhere: any = { ownerType: QuestionOwnerType.platform };
+    const orgWhere: any = { ownerType: QuestionOwnerType.org, orgId };
+    const publishedOrgWhere: any = {
+      ownerType: QuestionOwnerType.org,
+      orgId,
+      isPublished: true,
+    };
+    const teacherWhere: any = currentTeacherId
+      ? { ownerType: QuestionOwnerType.teacher, orgId, ownerId: currentTeacherId }
+      : { ownerType: QuestionOwnerType.teacher, orgId };
+
+    this.applyCommonFilters(platformWhere, filter);
+    this.applyCommonFilters(orgWhere, filter);
+    this.applyCommonFilters(publishedOrgWhere, filter);
+    this.applyCommonFilters(teacherWhere, filter);
+
+    const accessibleScopeWhere = this.buildOrgScopeWhere(orgId, currentTeacherId);
+
+    const [
+      platformCount,
+      orgCount,
+      publishedOrgCount,
+      teacherCount,
+      subjectRows,
+    ] = await Promise.all([
+      this.prisma.question.count({ where: platformWhere }),
+      this.prisma.question.count({ where: orgWhere }),
+      this.prisma.question.count({ where: publishedOrgWhere }),
+      this.prisma.question.count({ where: teacherWhere }),
+      this.prisma.question.findMany({
+        where: accessibleScopeWhere,
+        distinct: ['subject'],
+        select: { subject: true },
+        orderBy: { subject: 'asc' },
       }),
-      this.prisma.question.count({
-        where: { ownerType: QuestionOwnerType.org, orgId },
-      }),
-      this.prisma.question.count({
-        where: { ownerType: QuestionOwnerType.org, orgId, isPublished: true },
-      }),
-      currentTeacherId
-        ? this.prisma.question.count({
-            where: { ownerType: QuestionOwnerType.teacher, orgId, ownerId: currentTeacherId },
-          })
-        : this.prisma.question.count({
-            where: { ownerType: QuestionOwnerType.teacher, orgId },
-          }),
     ]);
 
     return {
@@ -134,6 +154,7 @@ export class PrismaQuestionRepository implements IQuestionRepository {
       platformQuestions: platformCount,
       orgQuestions: orgCount + teacherCount,
       publishedOrgQuestions: publishedOrgCount,
+      subjects: subjectRows.map((row) => row.subject).filter(Boolean),
     };
   }
 

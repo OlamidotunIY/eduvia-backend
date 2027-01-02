@@ -3,4 +3,5 @@ export interface QuestionSummaryResultDto {
   platformQuestions: number;
   orgQuestions: number;
   publishedOrgQuestions: number;
+  subjects?: string[];
 }

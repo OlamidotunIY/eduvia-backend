@@ -20,6 +20,7 @@ export interface QuestionSummaryDto {
   platformQuestions: number;
   orgQuestions: number;
   publishedOrgQuestions: number;
+  subjects?: string[];
 }
 
 export abstract class IQuestionRepository extends BaseRepository<Question, QuestionId> {
@@ -39,6 +40,7 @@ export abstract class IQuestionRepository extends BaseRepository<Question, Quest
   public abstract getSummaryForOrg(
     orgId: string,
     currentTeacherId?: string,
+    filter?: QuestionFilter,
   ): Promise<QuestionSummaryDto>;
 
   public abstract findPlatformQuestions(

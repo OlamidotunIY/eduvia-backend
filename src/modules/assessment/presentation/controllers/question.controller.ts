@@ -68,11 +68,12 @@ export class QuestionController {
   @Get('summary')
   @RequireOrganizationPermissions(OrganizationPermission.QUESTIONS_READ)
   async getQuestionSummary(
+    @Query() dto: SearchQuestionsDto,
     @CurrentUser() user: CurrentUserPayload,
     @Req() req: Request,
   ) {
-    const orgId = this.extractOrgId(req);
-    return this.assessmentService.getQuestionSummary(orgId, user?.userId);
+    const orgId = this.extractOrgId(req, dto.orgId);
+    return this.assessmentService.getQuestionSummary(orgId, user?.userId, dto);
   }
 
   @Get()

@@ -10,6 +10,10 @@ export class GetQuestionSummaryHandler
   constructor(private readonly questionRepository: IQuestionRepository) {}
 
   async execute(query: GetQuestionSummaryQuery): Promise<QuestionSummaryResultDto> {
-    return this.questionRepository.getSummaryForOrg(query.orgId, query.teacherId);
+    return this.questionRepository.getSummaryForOrg(
+      query.orgId,
+      query.teacherId,
+      query.filter,
+    );
   }
 }

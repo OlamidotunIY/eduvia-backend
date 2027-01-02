@@ -88,9 +88,24 @@ export class AssessmentService {
     );
   }
 
-  async getQuestionSummary(orgId: string, teacherId?: string) {
+  async getQuestionSummary(
+    orgId: string,
+    teacherId?: string,
+    dto?: SearchQuestionsDto,
+  ) {
+    const filter = dto
+      ? {
+          subject: dto.subject,
+          curriculumNodeId: dto.curriculumNodeId,
+          curriculumNodeIds: dto.curriculumNodeIds,
+          difficultyLevel: dto.difficultyLevel,
+          type: dto.type,
+          isPublished: dto.isPublished,
+          search: dto.search,
+        }
+      : undefined;
     return this.queryBus.execute(
-      new GetQuestionSummaryQuery(orgId, teacherId),
+      new GetQuestionSummaryQuery(orgId, teacherId, filter),
     );
   }
 
