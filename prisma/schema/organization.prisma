@@ -13,6 +13,8 @@ model Organization {
   contactPhone              String?
   country                   String
   supportedCountries        Json?
+  /// Active curriculum jurisdiction codes this org supports (e.g. ["CA-ON", "CA-AB", "GB-ENG"]).
+  supportedJurisdictions    Json?
   timezone                  String
   status                    OrgStatus
   marketplaceListed         Boolean   @default(false)

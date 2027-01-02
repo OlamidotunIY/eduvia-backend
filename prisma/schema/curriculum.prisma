@@ -37,9 +37,13 @@ model CurriculumNode {
   code                String?
   description         String?   @db.Text
   gradeLevel          String?
-  /// Education stage the node belongs to, e.g. "primary" or "secondary". Denormalised onto every node of the subtree.
+  /// Regional/official grade alias (e.g. "Grade 10", "Year 10 (KS4)", "Math 20-1").
+  localGradeLabel     String?   @db.VarChar(80)
+  /// Pathway/stream within the same year & subject (e.g. "academic", "applied", "destreamed", "dash-1", "ke").
+  stream              String?   @db.VarChar(40)
+  /// Education stage the node belongs to, e.g. "primary", "lower_secondary", or "upper_secondary". Denormalised onto every node of the subtree.
   educationStage      String?
-  /// Numeric grade (e.g. 10) so a learner's grade can be matched without parsing text. Denormalised onto every node of the subtree.
+  /// Canonical numeric year (0 = K/Reception, 1..12 = Year 1..12, 13 = Year 13 / A-Level). Denormalised onto every node of the subtree.
   gradeNumber         Int?
   /// Official course code (e.g. MPM2D). Set on the course node and denormalised onto every descendant so all content of one course is a single indexed lookup.
   courseCode          String?

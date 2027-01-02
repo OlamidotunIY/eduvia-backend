@@ -12,6 +12,7 @@ model Question {
   difficultyLevel       Int
   subject               String
   curriculumNodeId      String?
+  lessonGuideId         String?
   examBoard             String?
   yearGroup             String?
   tags                  Json
@@ -31,6 +32,8 @@ model Question {
 
   options               QuestionOption[]
 
+  @@index([curriculumNodeId, isPublished])
+  @@index([lessonGuideId])
   @@map("questions")
 }
 

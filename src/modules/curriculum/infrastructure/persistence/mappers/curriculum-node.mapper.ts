@@ -42,6 +42,8 @@ export class CurriculumNodeMapper implements IMapper<CurriculumNode, PrismaCurri
       code: entity.code,
       description: entity.description,
       gradeLevel: entity.gradeLevel,
+      localGradeLabel: null,
+      stream: null,
       educationStage: entity.educationStage,
       gradeNumber: entity.gradeNumber,
       courseCode: entity.courseCode,

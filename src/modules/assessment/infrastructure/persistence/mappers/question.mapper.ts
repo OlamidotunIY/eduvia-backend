@@ -84,6 +84,7 @@ export class QuestionMapper implements IMapper<Question, PrismaQuestion> {
       difficultyLevel: entity.difficultyLevel,
       subject: entity.subject,
       curriculumNodeId: entity.curriculumNodeId,
+      lessonGuideId: null,
       examBoard: entity.examBoard,
       yearGroup: entity.yearGroup,
       tags: entity.tags as any,
