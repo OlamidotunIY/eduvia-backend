@@ -1,0 +1,43 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: eduvia-curriculum-seed-job
+  labels:
+    app: eduvia-seed
+spec:
+  backoffLimit: 1
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app: eduvia-seed
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: seed
+          # Uses the exact same deployed image as eduvia-app; override tag in kustomize / kubectl apply
+          image: eduvia-app:latest
+          imagePullPolicy: IfNotPresent
+          command: ["/bin/sh", "-c"]
+          args:
+            - |
+              set -e
+              echo "=> Step 1/3: Seeding platform catalog..."
+              pnpm run seed:platform-catalog
+              echo "=> Step 2/3: Seeding source-backed curriculum catalog (CA-ON, CA-AB, GB-ENG)..."
+              pnpm run seed:curriculum-catalog
+              echo "=> Step 3/3: Re-linking verified MFM2P Trigonometry question bank..."
+              pnpm run seed:mfm2p-trig
+              echo "=> Cloud seed job completed cleanly!"
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: eduvia-secrets
+                  key: DATABASE_URL
+            - name: DEPLOYED_DATABASE_TUNNEL
+              value: "true"
+            - name: SEED_FORCE
+              value: "false"
